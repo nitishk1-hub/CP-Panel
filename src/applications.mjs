@@ -243,7 +243,7 @@ export async function scanApplications() {
     upstream: 'http://127.0.0.1:5000',
     publicUrl: algoRoute ? `https://${algoRoute.domain}` : 'https://algo.cyberpross.cc',
     domain: algoRoute?.domain || 'algo.cyberpross.cc',
-    wafStatus: 'OWASP CRS v4 Active',
+    wafStatus: 'Disabled (Security Stack Removed)',
     stack: {
       category: 'Hybrid (Python Backend + Node.js/React Frontend)',
       backend: {
@@ -339,7 +339,7 @@ export async function scanApplications() {
     upstream: 'http://127.0.0.1:5678',
     publicUrl: n8nRoute ? `https://${n8nRoute.domain}` : 'https://n8n.cyberpross.cc',
     domain: n8nRoute?.domain || 'n8n.cyberpross.cc',
-    wafStatus: 'OWASP CRS v4 Active',
+    wafStatus: 'Disabled (Security Stack Removed)',
     stack: {
       category: 'Docker Compose Multi-Container Workflow Engine',
       components: [
@@ -382,7 +382,7 @@ export async function scanApplications() {
     upstream: 'http://127.0.0.1:8096',
     publicUrl: jellyfinRoute ? `https://${jellyfinRoute.domain}` : 'https://jellyfin.cyberpross.cc',
     domain: jellyfinRoute?.domain || 'jellyfin.cyberpross.cc',
-    wafStatus: 'OWASP CRS v4 Active',
+    wafStatus: 'Disabled (Security Stack Removed)',
     stack: {
       category: 'Media Streaming Server',
       backend: { runtime: '.NET Core Jellyfin', port: 8096 }
@@ -415,7 +415,7 @@ export async function scanApplications() {
     ports: [80, 443],
     publicUrl: 'https://cyberpross.cc',
     domain: 'cyberpross.cc',
-    wafStatus: 'OWASP CRS v4 Active',
+    wafStatus: 'Disabled (Security Stack Removed)',
     stack: {
       category: 'High-Performance Static Web Application',
       serving: 'Nginx Native Static Asset Pipeline'
@@ -465,7 +465,7 @@ export async function scanApplications() {
       status: corazaService.ActiveState === 'active' ? 'running' : 'stopped',
       pid: corazaService.MainPID ? parseInt(corazaService.MainPID, 10) : null,
       ports: [19180],
-      wafStatus: 'OWASP Core Rule Set v4 Active',
+      wafStatus: 'Disabled (Security Stack Removed)',
       systemdUnit: 'cyberpross-coraza.service',
       configs: corazaConfigs
     });
@@ -511,7 +511,17 @@ export async function scanApplications() {
   const knownAppIds = new Set(applications.map(a => a.id));
   for (const [projName, proj] of composeProjects.entries()) {
     if (knownAppIds.has(projName)) continue;
-    const projRoute = nginxRoutes.find(r => r.domain.includes(projName) || proj.containers.some(c => (c.Ports || '').includes(r.upstream)));
+    const isGitea = projName === 'gitea';
+    const projRoute = nginxRoutes.find(r => {
+      if (r.domain.includes(projName)) return true;
+      if (isGitea && (r.domain.includes('git.') || r.domain.includes('gitea'))) return true;
+      return proj.containers.some(c => {
+        const ports = c.Ports || '';
+        if (!r.upstream) return false;
+        const match = r.upstream.match(/:(\d+)/);
+        return match ? (ports.includes(`:${match[1]}`) || ports.includes(`->${match[1]}`)) : false;
+      });
+    });
     const projDir = proj.workingDir || (proj.configFile ? path.dirname(proj.configFile) : null);
     const projConfigs = projDir ? await scanDirectoryConfigs(projDir) : [];
     if (projRoute?.path) {
@@ -523,20 +533,23 @@ export async function scanApplications() {
       });
     }
     const isRunning = proj.containers.some(c => c.State === 'running');
+    const domain = projRoute?.domain || (isGitea ? 'git.cyberpross.cc' : null);
+    const publicUrl = projRoute ? (domain?.startsWith('git.') ? `http://${domain}` : `https://${domain}`) : (isGitea ? 'http://git.cyberpross.cc' : null);
+
     applications.push({
       id: projName,
-      name: projName,
-      badge: 'Docker Compose Stack',
-      category: 'User Application',
+      name: isGitea ? 'Gitea DevOps & Git Server' : projName,
+      badge: isGitea ? 'DevOps & Git Hosting' : 'Docker Compose Stack',
+      category: isGitea ? 'DevOps & Git' : 'User Application',
       type: 'compose',
-      runtime: 'Docker Compose',
+      runtime: isGitea ? 'Gitea Engine (Docker)' : 'Docker Compose',
       status: isRunning ? 'running' : 'stopped',
       workingDirectory: projDir,
       composeFile: proj.configFile,
       containers: (proj.containers || []).map(c => ({ id: c.ID, name: c.Names, image: c.Image, status: c.Status, state: c.State })),
-      publicUrl: projRoute ? `https://${projRoute.domain}` : null,
-      domain: projRoute?.domain || null,
-      wafStatus: 'OWASP CRS v4 Active',
+      publicUrl,
+      domain,
+      wafStatus: 'Disabled (Security Stack Removed)',
       configs: projConfigs
     });
     knownAppIds.add(projName);
@@ -571,7 +584,7 @@ export async function scanApplications() {
       systemdUnit: svc.unit,
       publicUrl: svcRoute ? `https://${svcRoute.domain}` : null,
       domain: svcRoute?.domain || null,
-      wafStatus: 'OWASP CRS v4 Active',
+      wafStatus: 'Disabled (Security Stack Removed)',
       configs: svcConfigs
     });
     knownAppIds.add(svcId);
