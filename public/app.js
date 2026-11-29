@@ -211,7 +211,7 @@ function addUser(){openModal('Add panel user',`<form id="add-user-form"><div cla
 async function render(){if(!canLeaveWebsite())return;disposeSecurityCenter();disposeWebsiteEditor();disposeSystemTools();clearInterval(poll);const id=++generation;try{me=await api('/api/me');if(id!==generation)return;if(me.mustChangePassword){account();return;}setShell('ready');if(await showOAuthConsent())return;syncRouteState();$$('[data-view]').forEach(b=>{const selected=b.dataset.view===view&&(b.dataset.dockerNav?dockerTab===b.dataset.dockerNav:!b.dataset.dockerNav)&&(b.dataset.websiteNav?(b.dataset.websiteTabNav?websiteTab===b.dataset.websiteTabNav&&websiteCategory===b.dataset.websiteNav:websiteCategory===b.dataset.websiteNav):!b.dataset.websiteNav)&&(b.dataset.databaseNav?databaseCategory===b.dataset.databaseNav:!b.dataset.databaseNav)&&(b.dataset.monitoringNav?monitoringCategory===b.dataset.monitoringNav:!b.dataset.monitoringNav)&&(b.dataset.systemNav?sub===b.dataset.systemNav:!b.dataset.systemNav)&&(b.dataset.securityNav?(typeof securitySection==='string'?securitySection:'map')===b.dataset.securityNav:!b.dataset.securityNav);b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
  const dockerTitles={containers:['Containers','Live container state, published ports and resource consumption','Docker / Containers'],apps:['1-Click App Store','Curated open-source Docker application catalog with 1-click deployment','Docker / 1-Click App Store'],compose:['Compose projects','Multi-container stacks, environment files and image updates','Docker / Compose projects'],networks:['Container networks','Bridge, host and custom overlay networks','Docker / Networks'],images:['Container images','Cached images, tags and registry pulls','Docker / Images'],volumes:['Persistent volumes','Named volumes and mount points','Docker / Volumes'],cleanup:['Storage & cleanup','Reclaim unused images and build cache safely','Docker / Storage & cleanup']};
  const websiteTitles={all:['Websites','Virtual hosts, reverse proxies and isolated application runtimes','Websites / All websites'],proxy:['Reverse proxy sites','Upstream forwarding and TLS termination','Websites / Reverse proxy'],static:['Static websites','Atomic directory deployments with Nginx and Coraza validation','Websites / Static websites'],node:['Node.js applications','Isolated Node.js container runtimes','Websites / Node.js'],php:['PHP applications','Isolated PHP-FPM container runtimes','Websites / PHP'],python:['Python applications','Isolated Python container runtimes','Websites / Python'],runtimes:['Application runtimes','Official container images for Node.js, Python and PHP','Websites / Runtimes'],engine:['Web engine','Native Nginx / OpenResty routing engine and recovery','Websites / Web engine']};
- const monitoringTitles={console:['Grafana Console','Embedded real-time dashboards and AI-integrated server copilot','Monitoring / Grafana Console'],setup:['AI & Credentials','Configure AI API keys, Grafana Admin ID & password, and panel load polling','Monitoring / AI & Credentials'],metrics:['Metrics & Graphify','Prometheus exposition and Graphify 35x–77x token-optimized knowledge graph','Monitoring / Metrics & Graphify'],health:['Health & Repairs','Autonomous service, container, HTTP and storage health monitor','Monitoring / Health & Repairs']};
+ const monitoringTitles={console:['Monitoring Console','Inbuilt real-time host telemetry, live resource charts & AI Copilot','Monitoring / Inbuilt Console'],setup:['AI & Settings','Configure AI API keys, local telemetry and panel load polling','Monitoring / AI & Settings'],metrics:['Metrics & Graphify','Prometheus exposition and Graphify 35x–77x token-optimized knowledge graph','Monitoring / Metrics & Graphify'],health:['Health & Repairs','Autonomous service, container, HTTP and storage health monitor','Monitoring / Health & Repairs']};
  const systemTitles={firewall:['Firewall','UFW host packet filtering and port rules','System / Firewall'],terminal:['Terminal','Interactive root PTY shell, quick diagnostics and session logging','System / Terminal'],files:['File manager','Browse, edit, upload and atomically manage server files','System / File manager'],git:['Git Repositories','Local Git server, GitHub backup mirrors & offline disaster recovery','System / Git Repositories'],backups:['Cloud Backups & S3','Automated multi-target S3/R2 cloud backups with AES-256 encryption','System / Backups'],cron:['Crontab Tasks','Autonomous task scheduler, periodic maintenance and command execution','System / Crontab'],notifications:['Alert Notifications','Multi-channel dispatches (Telegram, Discord, Slack, SMTP)','System / Notifications'],tunnel:['Cloudflare Tunnel','Outbound edge connectors and public hostname routing','System / Cloudflare Tunnel'],wireguard:['WireGuard VPN','Private encrypted mesh interfaces and split-tunnel client profiles','System / WireGuard'],readiness:['Production readiness','Automated verification checks and release integrity','System / Readiness'],ai:['AI connections','Remote MCP server access, OAuth clients and Graphify tools','System / AI connections'],access:['Panel address','Trusted HTTPS origin for authentication, cookies and WebSockets','System / Panel address']};
  const dbNames={all:'All databases',mysql:'MySQL',postgresql:'PostgreSQL',redis:'Redis',mariadb:'MariaDB'};
  const headingMap={
@@ -562,6 +562,16 @@ async function gitPage(){
       return (n / (1024 * 1024)).toFixed(2) + ' GB';
     }
 
+    function fmtInterval(iv){
+      if(!iv) return 'Disabled';
+      if(iv==='24h0m0s'||iv==='24h') return 'Daily (24h)';
+      if(iv==='12h0m0s'||iv==='12h') return 'Every 12h';
+      if(iv==='8h0m0s'||iv==='8h') return 'Every 8h';
+      if(iv==='4h0m0s'||iv==='4h') return 'Every 4h';
+      if(iv==='1h0m0s'||iv==='1h') return 'Hourly';
+      return iv;
+    }
+
     $('#system-content').innerHTML=`
       <div class="card management-card">
         <div class="toolbar">
@@ -582,7 +592,7 @@ async function gitPage(){
             ${icon('check')}
             <span>
               <strong>Gitea Local Service</strong>
-              <small>${pill(git.active?'Active &amp; Online':'Offline', git.active?'green':'amber')} &middot; Self-hosted Git engine</small>
+              <small>${pill(git.active?'Active &amp; Online':'Offline', git.active?'green':'amber')} &middot; Public signup disabled (Private)</small>
             </span>
           </div>
           <div class="quick-link">
@@ -611,15 +621,24 @@ async function gitPage(){
         <div style="padding:20px;border-bottom:1px solid var(--border)">
           <h3 style="margin-bottom:8px">Mirror &amp; Backup Any GitHub Repository</h3>
           <p class="field-help" style="margin-bottom:16px">
-            Clone any public or private GitHub repository into your local server. Once mirrored, all commits, branches, and tags are permanently preserved on this server disk &mdash; <strong>even if GitHub deletes or suspends the repository or account</strong>. Automatic synchronization runs continuously in the background.
+            Provide any repository URL (e.g. <code>https://github.com/BaaRai/ARTEX</code> or <code>owner/repo</code>). The server will automatically clone, preserve all commits, and keep automated daily refresh syncing from GitHub.
           </p>
           <form id="git-mirror-form" style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end">
             <label style="flex:1;min-width:280px;margin-bottom:0">GitHub Repository URL or Name
-              <input id="git-mirror-url" placeholder="e.g. marketcalls/openalgo or https://github.com/torvalds/linux.git" required autocomplete="off">
+              <input id="git-mirror-url" placeholder="e.g. BaaRai/ARTEX or https://github.com/BaaRai/ARTEX.git" required autocomplete="off">
+            </label>
+            <label style="min-width:180px;margin-bottom:0">Automated Sync Schedule
+              <select id="git-mirror-interval">
+                <option value="24h0m0s" selected>Daily (every 24 hours)</option>
+                <option value="12h0m0s">Every 12 hours</option>
+                <option value="8h0m0s">Every 8 hours</option>
+                <option value="4h0m0s">Every 4 hours</option>
+                <option value="1h0m0s">Every hour</option>
+              </select>
             </label>
             <label style="display:flex;align-items:center;gap:8px;margin-bottom:6px;cursor:pointer">
               <input type="checkbox" id="git-mirror-sync" checked style="width:auto;margin:0">
-              <span>Auto-sync mirror (every 8 hrs)</span>
+              <span>Auto-sync mirror</span>
             </label>
             <label style="display:flex;align-items:center;gap:8px;margin-bottom:6px;cursor:pointer">
               <input type="checkbox" id="git-mirror-private" checked style="width:auto;margin:0">
@@ -639,7 +658,8 @@ async function gitPage(){
                 <th>REPOSITORY</th>
                 <th>TYPE &amp; PRIVACY</th>
                 <th>LOCAL DISK SIZE</th>
-                <th>LAST SYNC / UPDATED</th>
+                <th>SYNC SCHEDULE</th>
+                <th>LAST SYNC</th>
                 <th class="actions-column">ACTIONS</th>
               </tr>
             </thead>
@@ -662,8 +682,18 @@ async function gitPage(){
                   </td>
                   <td><span class="mono">${fmtSize(r.size)}</span></td>
                   <td>
+                    ${r.mirror ? `
+                      <select class="filters-select git-interval-select" data-repo="${esc(r.name)}" style="padding:4px 8px;font-size:12px;width:auto">
+                        <option value="24h0m0s" ${r.mirrorInterval==='24h0m0s'||r.mirrorInterval==='24h'?'selected':''}>Daily (24h)</option>
+                        <option value="12h0m0s" ${r.mirrorInterval==='12h0m0s'||r.mirrorInterval==='12h'?'selected':''}>Every 12h</option>
+                        <option value="8h0m0s" ${r.mirrorInterval==='8h0m0s'||r.mirrorInterval==='8h'?'selected':''}>Every 8h</option>
+                        <option value="4h0m0s" ${r.mirrorInterval==='4h0m0s'||r.mirrorInterval==='4h'?'selected':''}>Every 4h</option>
+                        <option value="1h0m0s" ${r.mirrorInterval==='1h0m0s'||r.mirrorInterval==='1h'?'selected':''}>Hourly</option>
+                      </select>
+                    ` : '<span class="muted">—</span>'}
+                  </td>
+                  <td>
                     <small>${r.mirrorLastSync ? new Date(r.mirrorLastSync).toLocaleString() : (r.updatedAt ? new Date(r.updatedAt).toLocaleString() : '—')}</small>
-                    ${r.mirrorInterval ? `<br><small class="muted">Interval: ${esc(r.mirrorInterval)}</small>` : ''}
                   </td>
                   <td class="actions-column">
                     <div style="display:inline-flex;gap:6px;align-items:center">
@@ -674,7 +704,7 @@ async function gitPage(){
                   </td>
                 </tr>
               `).join('') : `
-                <tr><td colspan="5" style="text-align:center;padding:24px" class="muted">No local repositories found yet. Mirror your first repository above!</td></tr>
+                <tr><td colspan="6" style="text-align:center;padding:24px" class="muted">No local repositories found yet. Mirror your first repository above!</td></tr>
               `}
             </tbody>
           </table>
@@ -709,12 +739,23 @@ async function gitPage(){
     form('git-mirror-form', async () => {
       const urlInput = $('#git-mirror-url');
       const url = urlInput ? urlInput.value.trim() : '';
+      const interval = $('#git-mirror-interval') ? $('#git-mirror-interval').value : '24h0m0s';
       const mirror = $('#git-mirror-sync') ? $('#git-mirror-sync').checked : true;
       const isPrivate = $('#git-mirror-private') ? $('#git-mirror-private').checked : true;
       if (!url) return;
-      const res = await post('/api/git/mirror', { url, mirror, private: isPrivate });
-      notify(res.message || 'Repository mirrored and saved to local server!');
+      const res = await post('/api/git/mirror', { url, interval, mirror, private: isPrivate });
+      notify(res.message || 'Repository mirrored and scheduled for automated backup!');
       await gitPage();
+    });
+
+    $$('.git-interval-select').forEach(sel => {
+      sel.onchange = action(async () => {
+        const repo = sel.dataset.repo;
+        const interval = sel.value;
+        await post('/api/git/interval', { repo, interval });
+        notify(`Updated sync schedule for ${repo} to ${fmtInterval(interval)}.`);
+        await gitPage();
+      });
     });
 
     $$('.git-sync-btn').forEach(btn => {

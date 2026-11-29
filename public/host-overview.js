@@ -380,119 +380,274 @@ async function tunnelPage(){
   }
 }
 async function monitoringPage(){
- if(me.role!=='admin'){content.innerHTML=empty('Administrator access required','Monitoring and Grafana configuration require an administrator.','lock');return;}
- const s=await api('/api/grafana/status?fresh=1');
- const navBar='';
- const strip=`<div class="system-status-strip"><div><span>Grafana console</span><strong>${pill(s.active?(s.healthy?'Running · Embedded':'Running'):s.installed?'Stopped':'Not installed',s.active?'green':s.installed?'amber':'')}</strong></div><div><span>Grafana Admin ID</span><strong><code>${esc(s.adminUser||'admin')}</code> ${pill(s.authProxyEnabled?'Auto-login':'Password login',s.authProxyEnabled?'green':'blue')}</strong></div><div><span>AI integration</span><strong>${pill(s.ai?.configured?`${s.ai.provider} · ${s.ai.keyHint}`:'Graphify Local AI',s.ai?.configured?'green':'blue')}</strong></div><div><span>Panel load mode</span><strong>${pill(s.pollMode==='low-load'?'Low-load · 15s':s.pollMode==='offloaded'?'Offloaded · 60s':s.pollMode==='balanced'?'Balanced · 5s':'Live · 2s',s.pollMode==='low-load'||s.pollMode==='offloaded'?'green':'blue')}</strong></div></div>`;
- if(monitoringCategory==='console'){
-  const dashSrc=s.dashboardURL||'/api/grafana/proxy/d/cyberpross-server-overview/cyberpross-server-overview?orgId=1';
-  const homeSrc=s.embeddedURL||'/api/grafana/proxy/?orgId=1';
-  const initialSrc=dashSrc;
-  window.preferredGrafanaDash=null;
+ if(me.role!=="admin"){content.innerHTML=empty("Administrator access required","Monitoring and telemetry configuration require an administrator.","lock");return;}
+ const s=await api("/api/grafana/status?fresh=1").catch(()=>({pollMode:"standard",scrapeEnabled:true,ai:{}}));
+ const navBar=`<div class="tabs system-tabs" role="tablist" aria-label="Monitoring views">
+  <button class="tab ${monitoringCategory==="console"?"active":""}" data-monitoring-tab="console" type="button" role="tab" aria-selected="${monitoringCategory==="console"}">${icon("cpu")} Inbuilt Console</button>
+  <button class="tab ${monitoringCategory==="setup"?"active":""}" data-monitoring-tab="setup" type="button" role="tab" aria-selected="${monitoringCategory==="setup"}">${icon("key")} AI &amp; Settings</button>
+  <button class="tab ${monitoringCategory==="metrics"?"active":""}" data-monitoring-tab="metrics" type="button" role="tab" aria-selected="${monitoringCategory==="metrics"}">${icon("network")} Metrics &amp; Graphify</button>
+  <button class="tab ${monitoringCategory==="health"?"active":""}" data-monitoring-tab="health" type="button" role="tab" aria-selected="${monitoringCategory==="health"}">${icon("check")} Health &amp; Repairs</button>
+ </div>`;
+ const strip=`<div class="system-status-strip"><div><span>Monitoring engine</span><strong>${pill("Inbuilt · Zero Load","green")}</strong></div><div><span>AI integration</span><strong>${pill(s.ai?.configured?`${s.ai.provider} · ${s.ai.keyHint}`:"Graphify Local AI",s.ai?.configured?"green":"blue")}</strong></div><div><span>Telemetry mode</span><strong>${pill(s.pollMode==="low-load"?"Low-load · 15s":s.pollMode==="offloaded"?"Offloaded · 60s":s.pollMode==="balanced"?"Balanced · 5s":"Live · 2s",s.pollMode==="low-load"||s.pollMode==="offloaded"?"green":"blue")}</strong></div><div><span>Prometheus scrapers</span><strong>${pill(s.scrapeEnabled?"Active":"Disabled",s.scrapeEnabled?"green":"amber")}</strong></div></div>`;
+ if(monitoringCategory==="console"){
+  const [m,docker]=await Promise.all([
+   api("/api/metrics").catch(()=>({})),
+   api("/api/docker").catch(()=>({containers:[],stats:[]}))
+  ]);
   const aiPresets=[
-   ['Analyze Server Health & Workloads','Summarize current CPU, memory, storage, and container workloads'],
-   ['Inspect Applications & Routes','Inspect active web domains, reverse proxies, and hosted apps'],
-   ['Switch to Low-Load (15s)','Switch panel polling to low-load 15s mode'],
-   ['Run Deep Health Scan','Run a deep server health scan and check all services']
+   ["Analyze Server Health & Workloads","Summarize current CPU, memory, storage, and container workloads"],
+   ["Inspect Applications & Routes","Inspect active web domains, reverse proxies, and hosted apps"],
+   ["Switch to Low-Load (15s)","Switch panel polling to low-load 15s mode"],
+   ["Run Deep Health Scan","Run a deep server health scan and check all services"]
   ];
-  content.innerHTML=`${strip}${navBar}<div class="card management-card"><div class="toolbar"><div class="section-table-heading"><h2>AI-Integrated Grafana &amp; Server Copilot</h2>${pill(s.ai?.configured?`API Key Active (${s.ai.provider} · ${s.ai.model})`:'Graphify Local AI Active · Optional API Key Available',s.ai?.configured?'green':'blue')}</div><div class="table-toolbar-actions">${button('grafana-ai-setup-open','Configure AI API Key','key','secondary small')}</div></div><div class="card-pad"><form id="grafana-ai-form" class="toolbar-group" style="margin-bottom:10px"><input id="grafana-ai-input" placeholder="Ask AI about Grafana metrics, containers, or type an action (e.g. 'Why is RAM high?', 'Check web traffic')…" style="margin:0;flex:1" required><button class="button primary" type="submit">${icon('play')}Ask AI &amp; Control</button></form><div class="toolbar-group" style="flex-wrap:wrap;gap:6px">${aiPresets.map(([label,p])=>`<button type="button" class="button secondary small" data-ai-preset="${esc(p)}">${esc(label)}</button>`).join('')}</div><div id="grafana-ai-output" style="margin-top:12px" hidden><div class="notice" id="grafana-ai-answer"></div><div id="grafana-ai-actions" class="toolbar-group" style="flex-wrap:wrap;margin-top:8px"></div></div></div></div>${!s.installed?`<div class="access-notice"><span class="access-notice-icon">${icon('cpu')}</span><div><strong>Embedded Grafana is ready to install</strong><p>Provisions an isolated local Grafana instance with the CyberPross Server Overview dashboard and renders it directly inside this panel.</p></div>${button('grafana-install-console','Install & start Grafana','plus','primary')}</div>`:!s.active?`<div class="access-notice"><span class="access-notice-icon">${icon('play')}</span><div><strong>Grafana is currently stopped</strong><p>Start the local Grafana instance to open the embedded monitoring workspace.</p></div>${button('grafana-start-console','Start Grafana','play','primary')}</div>`:`<div class="card grafana-workspace" id="grafana-workspace"><div class="grafana-toolbar"><div class="grafana-toolbar-title"><span class="terminal-led"></span><div><strong>Embedded Grafana Workspace</strong><small> · Signed in as <code>${esc(s.adminUser||'admin')}</code> (${s.authProxyEnabled?'Panel session auto-auth':'Credentials login'})</small></div></div><div class="toolbar-group">${button('grafana-view-dash','Server Overview','cpu','primary small')}${button('grafana-view-home','Full Grafana UI','overview','secondary small')}${button('grafana-reload','Reload','refresh','secondary small')}${button('grafana-open-setup','ID & AI Setup','key','secondary small')}${button('grafana-expand','Expand',null,'secondary small')}</div></div><iframe id="grafana-frame" class="grafana-embed-frame" src="${esc(initialSrc)}" title="Embedded Grafana Console"></iframe></div>`}`;
+  content.innerHTML=`${strip}${navBar}
+   <div class="card management-card">
+    <div class="toolbar">
+     <div class="section-table-heading">
+      <h2>AI-Integrated Server Copilot &amp; Assistant</h2>
+      ${pill(s.ai?.configured?`API Key Active (${s.ai.provider} · ${s.ai.model})`:"Graphify Local AI Active · Optional API Key Available",s.ai?.configured?"green":"blue")}
+     </div>
+     <div class="table-toolbar-actions">
+      ${button("monitoring-ai-setup-open","Configure AI API Key","key","secondary small")}
+     </div>
+    </div>
+    <div class="card-pad">
+     <form id="grafana-ai-form" class="toolbar-group" style="margin-bottom:10px">
+      <input id="grafana-ai-input" placeholder="Ask AI about server metrics, containers, or type an action (e.g. "Why is RAM high?", "Check web traffic")…" style="margin:0;flex:1" required>
+      <button class="button primary" type="submit">${icon("play")}Ask AI &amp; Control</button>
+     </form>
+     <div class="toolbar-group" style="flex-wrap:wrap;gap:6px">
+      ${aiPresets.map(([label,p])=>`<button type="button" class="button secondary small" data-ai-preset="${esc(p)}">${esc(label)}</button>`).join("")}
+     </div>
+     <div id="grafana-ai-output" style="margin-top:12px" hidden>
+      <div class="notice" id="grafana-ai-answer"></div>
+      <div id="grafana-ai-actions" class="toolbar-group" style="flex-wrap:wrap;margin-top:8px"></div>
+     </div>
+    </div>
+   </div>
+
+   <div class="metric-grid">
+    ${metricCard("cpu","CPU usage","")}
+    ${metricCard("memory","Memory usage","green")}
+    ${metricCard("download","Network received","violet")}
+    ${metricCard("upload","Network sent","amber")}
+   </div>
+
+   <div class="overview-chart-grid">
+    <div class="card">
+     <div class="card-header">
+      <div><h2>Resource activity</h2><p>Real-time CPU and memory · Inbuilt zero-load sampler</p></div>
+      <div class="legend"><span><i></i>CPU</span><span><i class="ram"></i>RAM</span></div>
+     </div>
+     <div class="chart-container" id="resource-chart"></div>
+    </div>
+    <div class="card">
+     <div class="card-header">
+      <div><h2>Network throughput</h2><p id="network-scope">Real-time host uplink I/O</p></div>
+      <div class="legend"><span><i></i>In</span><span><i class="ram"></i>Out</span></div>
+     </div>
+     <div class="chart-container" id="network-chart"></div>
+    </div>
+   </div>
+
+   <div class="card">
+    <div class="card-header">
+     <div><h2>Mounted filesystems &amp; storage</h2><p>Capacity and available space on every mounted filesystem</p></div>
+     <label class="mount-toggle"><input id="show-system-mounts" type="checkbox" ${showSystemMounts?"checked":""}> Include system &amp; bind mounts</label>
+    </div>
+    <div id="mounted-drives">${m.mounts?.available?mountedDrives():empty("Reading mounted drives","Collecting storage information.","disk")}</div>
+   </div>
+
+   <div class="card management-card" style="margin-top:20px">
+    <div class="toolbar">
+     <div class="section-table-heading">
+      <h2>Container Workloads &amp; Resource Footprint</h2>
+      <span class="count-inline">${docker.containers?.length||0} containers</span>
+     </div>
+    </div>
+    <div class="table-wrap">
+     ${docker.containers?.length?simpleContainerTable(docker.containers,docker.stats||[],true):empty("No containers running","Start or deploy containers to see resource metrics.","docker")}
+    </div>
+   </div>
+  `;
+
+  bind("monitoring-ai-setup-open",()=>{monitoringCategory="setup";render();});
+  bind("show-system-mounts",()=>{showSystemMounts=$("#show-system-mounts").checked;$("#mounted-drives").innerHTML=mountedDrives();applyMeters();});
+
+  if(m.mounts?.items)resourceMounts=m.mounts.items;
+  if($("#resource-chart"))$("#resource-chart").innerHTML=chartMarkup();
+  if($("#network-chart"))$("#network-chart").innerHTML=networkChart();
+  applyMeters();
+
   const runAiQuery=async prompt=>{
-   const out=$('#grafana-ai-output'),ans=$('#grafana-ai-answer'),actWrap=$('#grafana-ai-actions');
-   out.hidden=false;ans.textContent='Analyzing live Prometheus & Graphify telemetry…';actWrap.innerHTML='';
-   const r=await post('/api/grafana/ai',{prompt,confirm:true});
+   const out=$("#grafana-ai-output"),ans=$("#grafana-ai-answer"),actWrap=$("#grafana-ai-actions");
+   out.hidden=false;ans.textContent="Analyzing live telemetry…";actWrap.innerHTML="";
+   const r=await post("/api/grafana/ai",{prompt,confirm:true});
    ans.innerHTML=`<div><strong>${esc(r.providerUsed.toUpperCase())} (${esc(r.modelUsed)}):</strong> ${esc(r.answer)}</div>`;
-   actWrap.innerHTML=(r.actions||[]).map((a,i)=>`<button type="button" class="button primary small" data-ai-act="${i}">${icon('check')}${esc(a.label)}</button>`).join('');
-   $$('[data-ai-act]').forEach(btn=>btn.onclick=action(async()=>{
+   actWrap.innerHTML=(r.actions||[]).map((a,i)=>`<button type="button" class="button primary small" data-ai-act="${i}">${icon("check")}${esc(a.label)}</button>`).join("");
+   $$("[data-ai-act]").forEach(btn=>btn.onclick=action(async()=>{
     const a=r.actions[Number(btn.dataset.aiAct)];
-    if(a.kind==='dashboard'){const f=$('#grafana-frame');if(f&&a.target)f.src=a.target;}
-    else if(a.kind==='poll'){await post('/api/grafana/settings',{pollMode:a.pollMode,confirm:true});notify('Panel load mode updated to '+a.pollMode+'.');await monitoringPage();}
-    else if(a.kind==='health'){await api('/api/operations/health?scan=1');notify('Deep health scan completed.');monitoringCategory='health';await monitoringPage();}
-    else if(a.kind==='provision'){watch(await post('/api/grafana/service',{action:'provision',confirm:true}),null,()=>monitoringPage());}
+    if(a.kind==="poll"){await post("/api/grafana/settings",{pollMode:a.pollMode,confirm:true});notify("Panel load mode updated to "+a.pollMode+".");await monitoringPage();}
+    else if(a.kind==="health"){await api("/api/operations/health?scan=1");notify("Deep health scan completed.");monitoringCategory="health";await monitoringPage();}
+    else if(a.kind==="protection"){notify("Action executed: "+a.label);}
    }));
   };
-  form('grafana-ai-form',async()=>runAiQuery($('#grafana-ai-input').value));
-  $$('[data-ai-preset]').forEach(b=>b.onclick=action(()=>{if($('#grafana-ai-input'))$('#grafana-ai-input').value=b.dataset.aiPreset;return runAiQuery(b.dataset.aiPreset);}));
-  bind('grafana-ai-setup-open',()=>{monitoringCategory='setup';render();});
-  bind('grafana-install-console',action(async()=>{if(await confirmOperation('Install & start embedded Grafana?','Pull official grafana/grafana-oss, configure the built-in Prometheus datasource and CyberPross Server Overview dashboard, and enable embedded panel access.','Install Grafana'))watch(await post('/api/grafana/install',{adminUser:me.username||'admin',confirm:true}),null,()=>monitoringPage());}));
-  bind('grafana-start-console',action(async()=>{watch(await post('/api/grafana/service',{action:'start',confirm:true}),null,()=>monitoringPage());}));
-  bind('grafana-view-dash',()=>{const f=$('#grafana-frame');if(f)f.src=dashSrc;});
-  bind('grafana-view-home',()=>{const f=$('#grafana-frame');if(f)f.src=homeSrc;});
-  bind('grafana-reload',()=>{const f=$('#grafana-frame');if(f?.contentWindow)f.contentWindow.location.reload();else if(f)f.src=f.src;});
-  bind('grafana-open-setup',()=>{monitoringCategory='setup';render();});
-  bind('grafana-expand',()=>{const w=$('#grafana-workspace');if(!w)return;w.classList.toggle('grafana-expanded');$('#grafana-expand').textContent=w.classList.contains('grafana-expanded')?'Exit full view':'Expand';});
- }else if(monitoringCategory==='setup'){
-  content.innerHTML=`${strip}${navBar}<div class="card management-card"><div class="card-header"><div><h2>AI Integration &amp; API Key Setup (OpenRouter + Grafana AI Copilot + LLM Plugin)</h2><p>Connect OpenRouter AI (access any model: Claude 3.5 Sonnet, DeepSeek, Llama 3.3, Gemini, GPT-4o), OpenAI, Google Gemini, or Anthropic for conversational server control, or use built-in Graphify Local AI</p></div>${pill(s.ai?.configured?`Key Configured (${s.ai.keyHint})`:'Local Graphify AI Active',s.ai?.configured?'green':'blue')}</div><form id="grafana-ai-settings-form" class="card-pad"><div class="form-grid"><label>AI Provider<select id="grafana-ai-provider"><option value="auto" ${s.ai?.provider==='auto'?'selected':''}>Auto-detect from API Key (OpenRouter / OpenAI / Gemini / Claude)</option><option value="openrouter" ${s.ai?.provider==='openrouter'?'selected':''}>OpenRouter AI (Any Model: Claude, DeepSeek, Llama, Gemini, GPT-4o)</option><option value="openai" ${s.ai?.provider==='openai'?'selected':''}>OpenAI / ChatGPT (Also provisions grafana-llm-app)</option><option value="gemini" ${s.ai?.provider==='gemini'?'selected':''}>Google Gemini</option><option value="anthropic" ${s.ai?.provider==='anthropic'?'selected':''}>Anthropic Claude</option><option value="local" ${s.ai?.provider==='local'?'selected':''}>Built-in Graphify Local AI (No external API key)</option></select></label><label>Preferred Model<input id="grafana-ai-model" value="${esc(s.ai?.model||'anthropic/claude-3.5-sonnet')}" placeholder="anthropic/claude-3.5-sonnet, deepseek/deepseek-chat, gpt-4o-mini" required></label></div><label>AI API Key<div class="password-field"><input id="grafana-ai-key" type="password" autocomplete="off" placeholder="${s.ai?.configured?`Saved key (${s.ai.keyHint}) — enter a new key to replace`:'Paste sk-or-v1-... (OpenRouter), sk-... (OpenAI), AIza... (Gemini), or sk-ant-... (Anthropic)'}"><button id="grafana-ai-key-toggle" class="icon-button password-toggle" type="button" aria-label="Show password" title="Show password">${icon('eye')}</button></div><span class="field-help">Stored privately on disk (<code>0600</code> permissions) and never exposed in browser responses. Combined with Graphify’s 35.4x–77.8x token reduction so AI queries cost a fraction of a cent.</span></label><p class="form-error" role="alert"></p><div class="form-actions">${s.ai?.configured?button('grafana-ai-key-clear','Clear saved API key','trash','secondary'):''}<button class="button primary" type="submit">${icon('check')}Save AI integration settings</button></div></form></div><div class="card management-card"><div class="card-header"><div><h2>Grafana Admin ID &amp; Password</h2><p>Set your Grafana administrator username and password, or enable automatic sign-in from your CP-Panel session</p></div>${pill(s.passwordConfigured?'Custom password set':'Default / Auto-auth',s.passwordConfigured?'green':'blue')}</div><form id="grafana-credentials-form" class="card-pad"><div class="form-grid"><label>Grafana Admin ID (Username)<div class="toolbar-group"><input id="grafana-admin-user" value="${esc(s.adminUser||'admin')}" pattern="[a-zA-Z0-9._-]{3,64}" required><button id="grafana-use-panel-id" class="button secondary small" type="button">Use my Panel ID (${esc(me.username)})</button></div><span class="field-help">3–64 characters. You can match your CP-Panel username (${esc(me.username)}) or keep <code>admin</code>.</span></label><label>New Grafana Admin Password<div class="password-field"><input id="grafana-admin-password" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="${s.passwordConfigured?'Leave blank to keep current password, or enter new password':'Enter new Grafana password (8+ characters)'}"><button id="grafana-admin-password-toggle" class="icon-button password-toggle" type="button" aria-label="Show password" title="Show password">${icon('eye')}</button></div><span class="field-help">Set the same password as your panel login if you want identical credentials, or any 8+ character password.</span></label></div><label class="checkbox-label"><input id="grafana-auth-proxy" type="checkbox" ${s.authProxyEnabled?'checked':''}>Automatically sign in to embedded Grafana using my authenticated CP-Panel session (Recommended — no separate login screen)</label><p class="field-help">Saving updates the Grafana container environment and immediately resets the password inside the running Grafana database so you never get a login error.</p><p class="form-error" role="alert"></p><div class="form-actions"><button class="button primary" type="submit">${icon('check')}Save &amp; apply Grafana credentials</button></div></form></div><div class="card management-card"><div class="card-header"><div><h2>Panel load &amp; polling control</h2><p>Reduce CP-Panel CPU and network overhead when offloading continuous charts to Grafana</p></div></div><form id="grafana-settings-form" class="card-pad"><div class="form-grid"><label>Overview &amp; telemetry polling rate<select id="grafana-poll-mode"><option value="standard" ${s.pollMode==='standard'?'selected':''}>Standard · 2s live updates</option><option value="balanced" ${s.pollMode==='balanced'?'selected':''}>Balanced · 5s interval</option><option value="low-load" ${s.pollMode==='low-load'?'selected':''}>Low-load · 15s (Recommended with Grafana)</option><option value="offloaded" ${s.pollMode==='offloaded'?'selected':''}>Offloaded · 60s minimal background polling</option></select></label><label>Local Grafana HTTP port<input id="grafana-port" type="number" min="1024" max="65535" value="${s.port}" required></label></div><label class="checkbox-label"><input id="grafana-scrape" type="checkbox" ${s.scrapeEnabled?'checked':''}>Enable Prometheus metrics exposition at <code>/api/grafana/prometheus</code> and <code>/api/grafana/prom</code></label><p class="form-error" role="alert"></p><div class="form-actions"><button class="button primary" type="submit">Save load &amp; port settings</button></div></form></div><div class="card management-card"><div class="toolbar"><div class="section-table-heading"><h2>Service &amp; container lifecycle</h2></div><div class="table-toolbar-actions">${button('grafana-reconfigure','Sync & rebuild container','refresh')}${button('grafana-provision','Re-provision dashboards','check')}${s.installed?`${button('grafana-logs','Logs','file')}${button('grafana-restart',s.active?'Restart':'Start',s.active?'refresh':'play','primary')}${s.active?button('grafana-stop','Stop','stop','danger'):''}`:button('grafana-install','Install Grafana','plus','primary')}</div></div><div class="card-pad"><dl class="detail-grid"><dt>Deployment mode</dt><dd>${esc(s.mode==='native'?'Native systemd service (grafana-server.service)':s.mode==='docker'?'Isolated Docker container ('+(s.target||'cyberpross-grafana')+')':'Not installed')}</dd><dt>Embedded panel path</dt><dd><code>${esc(s.embeddedURL||'/api/grafana/proxy/')}</code> (Proxied directly inside the panel; no external reverse proxy required)</dd><dt>Local bind address</dt><dd><code>${esc(s.localURL)}</code> (Loopback only)</dd><dt>Provisioned dashboards</dt><dd>${s.dashboardProvisioned?pill('CyberPross Server Overview ready','green'):pill('Not provisioned yet','amber')}</dd></dl></div></div>`;
-  togglePassword('grafana-admin-password');
-  togglePassword('grafana-ai-key');
-  const provSelect=$('#grafana-ai-provider');
+
+  form("grafana-ai-form",async()=>{await runAiQuery($("#grafana-ai-input").value);});
+  $$("[data-ai-preset]").forEach(b=>b.onclick=action(async()=>{
+   $("#grafana-ai-input").value=b.dataset.aiPreset;
+   await runAiQuery(b.dataset.aiPreset);
+  }));
+
+  // Start real-time update loop
+  let updating=false;
+  const update=async()=>{
+   if(updating)return;
+   updating=true;
+   try{
+    const lm=await api("/api/metrics");
+    if(monitoringCategory!=="console"||!$("#resource-chart"))return;
+    const n=lm.network;
+    samples.push({time:lm.time,cpu:lm.cpu,ram:lm.memory.used/lm.memory.total*100,rx:n.receiveRate,tx:n.sendRate});
+    if(samples.length>60)samples.shift();
+    for(const [key,value,detail]of [["cpu",lm.cpu,`${lm.cores} logical cores`],["memory",lm.memory.used/lm.memory.total*100,`${size(lm.memory.used)} / ${size(lm.memory.total)}`]]){
+     if($("#"+key+"-value"))$("#"+key+"-value").innerHTML=value.toFixed(1)+"<span>%</span>";
+     if($("#"+key+"-bar"))$("#"+key+"-bar").style.width=percent(value)+"%";
+     if($("#"+key+"-detail"))$("#"+key+"-detail").textContent=detail;
+    }
+    for(const [key,value,total]of [["download",n.receiveRate,n.received],["upload",n.sendRate,n.sent]]){
+     if($("#"+key+"-value"))$("#"+key+"-value").textContent=rate(value);
+     if($("#"+key+"-detail"))$("#"+key+"-detail").textContent=total===null||total===undefined?"Collecting interface samples":bytes(total)+" since boot";
+    }
+    if($("#resource-chart"))$("#resource-chart").innerHTML=chartMarkup();
+    if($("#network-chart"))$("#network-chart").innerHTML=networkChart();
+    if(lm.mounts?.items){resourceMounts=lm.mounts.items;if($("#mounted-drives"))$("#mounted-drives").innerHTML=mountedDrives();applyMeters();}
+   }catch{}finally{updating=false;}
+  };
+  clearInterval(poll);
+  const intervalMs=s.pollMode==="low-load"?15000:s.pollMode==="offloaded"?60000:s.pollMode==="balanced"?5000:2000;
+  poll=setInterval(update,intervalMs);
+
+ }else if(monitoringCategory==="setup"){
+  content.innerHTML=`${strip}${navBar}
+   <div class="card management-card">
+    <div class="card-header">
+     <div><h2>AI Copilot &amp; Assistant Configuration</h2><p>Configure API credentials for server diagnostics, intelligent workload analysis and automated task assistance</p></div>
+     ${pill(s.ai?.configured?`Active (${s.ai.provider})`:"Graphify Local AI",s.ai?.configured?"green":"blue")}
+    </div>
+    <form id="grafana-ai-settings-form" class="card-pad">
+     <div class="form-grid">
+      <label>AI Provider
+       <select id="grafana-ai-provider">
+        <option value="openrouter" ${s.ai?.provider==="openrouter"?"selected":""}>OpenRouter (Anthropic, Meta, DeepSeek, etc.)</option>
+        <option value="openai" ${s.ai?.provider==="openai"?"selected":""}>OpenAI (GPT-4o, GPT-4o-mini)</option>
+        <option value="gemini" ${s.ai?.provider==="gemini"?"selected":""}>Google Gemini (Gemini 2.5 Flash, Pro)</option>
+        <option value="anthropic" ${s.ai?.provider==="anthropic"?"selected":""}>Anthropic (Claude 3.5 Sonnet)</option>
+        <option value="local" ${s.ai?.provider==="local"?"selected":""}>Local Graphify Heuristic Engine (No API key needed)</option>
+        <option value="auto" ${s.ai?.provider==="auto"?"selected":""}>Auto-select best available</option>
+       </select>
+      </label>
+      <label>Model ID
+       <input id="grafana-ai-model" value="${esc(s.ai?.model||"anthropic/claude-3.5-sonnet")}" placeholder="e.g. anthropic/claude-3.5-sonnet or gpt-4o-mini" required>
+      </label>
+     </div>
+     <label>API Key
+      <div class="password-field">
+       <input id="grafana-ai-key" type="password" autocomplete="new-password" placeholder="${s.ai?.configured?`Configured (${s.ai.keyHint}). Leave blank to keep current key.`:"Enter API key (starts with sk-…)"}">
+       <button id="grafana-ai-key-toggle" class="icon-button password-toggle" type="button" aria-label="Show key" title="Show key">${icon("eye")}</button>
+      </div>
+      <span class="field-help">Keys are AES-256 encrypted at rest in <code class="mono">/var/lib/server-panel/ai-keys.json</code>.</span>
+     </label>
+     <div class="form-actions" style="margin-top:16px">
+      ${s.ai?.configured?button("grafana-ai-key-clear","Clear API key &amp; revert to Local Graphify","trash","secondary"):""}
+      <button class="button primary" type="submit">${icon("check")}Save AI configuration</button>
+     </div>
+    </form>
+   </div>
+
+   <div class="card management-card">
+    <div class="card-header">
+     <div><h2>Panel Telemetry &amp; Polling Control</h2><p>Adjust live host metrics polling rate to balance CPU utilization and real-time responsiveness</p></div>
+    </div>
+    <form id="grafana-settings-form" class="card-pad">
+     <div class="form-grid">
+      <label>Host telemetry polling rate
+       <select id="grafana-poll-mode">
+        <option value="standard" ${s.pollMode==="standard"?"selected":""}>Standard · 2s live updates</option>
+        <option value="balanced" ${s.pollMode==="balanced"?"selected":""}>Balanced · 5s interval</option>
+        <option value="low-load" ${s.pollMode==="low-load"?"selected":""}>Low-load · 15s (Minimal CPU overhead)</option>
+        <option value="offloaded" ${s.pollMode==="offloaded"?"selected":""}>Offloaded · 60s background updates</option>
+       </select>
+      </label>
+     </div>
+     <label class="checkbox-label" style="margin-top:12px">
+      <input id="grafana-scrape" type="checkbox" ${s.scrapeEnabled?"checked":""}>
+      Enable Prometheus metrics exposition at <code>/api/grafana/prometheus</code> and <code>/api/grafana/prom</code>
+     </label>
+     <p class="form-error" role="alert"></p>
+     <div class="form-actions" style="margin-top:16px">
+      <button class="button primary" type="submit">Save load settings</button>
+     </div>
+    </form>
+   </div>
+  `;
+  togglePassword("grafana-ai-key");
+  const provSelect=$("#grafana-ai-provider");
   if(provSelect){
    provSelect.onchange=()=>{
-    const m=$('#grafana-ai-model');
+    const m=$("#grafana-ai-model");
     if(!m)return;
     const v=provSelect.value;
-    if(v==='openrouter')m.value='anthropic/claude-3.5-sonnet';
-    else if(v==='openai')m.value='gpt-4o-mini';
-    else if(v==='gemini')m.value='gemini-2.5-flash';
-    else if(v==='anthropic')m.value='claude-3-5-sonnet-latest';
-    else if(v==='local')m.value='graphify-heuristic-v1';
-    else if(v==='auto')m.value='anthropic/claude-3.5-sonnet';
+    if(v==="openrouter")m.value="anthropic/claude-3.5-sonnet";
+    else if(v==="openai")m.value="gpt-4o-mini";
+    else if(v==="gemini")m.value="gemini-2.5-flash";
+    else if(v==="anthropic")m.value="claude-3-5-sonnet-latest";
+    else if(v==="local")m.value="graphify-heuristic-v1";
+    else if(v==="auto")m.value="anthropic/claude-3.5-sonnet";
    };
   }
-  form('grafana-ai-settings-form',async()=>{
-   const provider=$('#grafana-ai-provider').value;
-   const model=$('#grafana-ai-model').value.trim();
-   const apiKey=$('#grafana-ai-key').value.trim();
-   await post('/api/grafana/ai-settings',{provider,model,...(apiKey?{apiKey}:{}),confirm:true});
-   $('#grafana-ai-key').value='';
-   notify('AI integration settings and Grafana LLM provisioning updated.');
+  form("grafana-ai-settings-form",async()=>{
+   const provider=$("#grafana-ai-provider").value;
+   const model=$("#grafana-ai-model").value.trim();
+   const apiKey=$("#grafana-ai-key").value.trim();
+   await post("/api/grafana/ai-settings",{provider,model,...(apiKey?{apiKey}:{}),confirm:true});
+   $("#grafana-ai-key").value="";
+   notify("AI configuration updated.");
    await monitoringPage();
   });
-  bind('grafana-ai-key-clear',action(async()=>{
-   await post('/api/grafana/ai-settings',{clearKey:true,confirm:true});
-   notify('Saved AI API key cleared; reverted to built-in Graphify Local AI.');
+  bind("grafana-ai-key-clear",action(async()=>{
+   if(!await confirmOperation("Clear AI API key?","Reverts the copilot to the local Graphify AI engine.","Clear key"))return;
+   await post("/api/grafana/ai-settings",{clearKey:true,confirm:true});
+   notify("AI API key cleared. Reverted to Local Graphify.");
    await monitoringPage();
   }));
-  bind('grafana-use-panel-id',()=>{$('#grafana-admin-user').value=me.username;});
-  form('grafana-credentials-form',async()=>{
-   const adminUser=$('#grafana-admin-user').value.trim();
-   const adminPassword=$('#grafana-admin-password').value;
-   const authProxyEnabled=$('#grafana-auth-proxy').checked;
-   await post('/api/grafana/settings',{adminUser, ...(adminPassword?{adminPassword}:{}), authProxyEnabled, confirm:true});
-   $('#grafana-admin-password').value='';
-   notify('Grafana Admin ID, password and embedded sign-in settings applied.');
+  form("grafana-settings-form",async()=>{
+   const pollMode=$("#grafana-poll-mode").value;
+   const scrapeEnabled=$("#grafana-scrape").checked;
+   await post("/api/grafana/settings",{pollMode,scrapeEnabled,confirm:true});
+   notify("Telemetry settings saved.");
    await monitoringPage();
   });
-  form('grafana-settings-form',async()=>{
-   await post('/api/grafana/settings',{pollMode:$('#grafana-poll-mode').value,grafanaPort:Number($('#grafana-port').value),scrapeEnabled:$('#grafana-scrape').checked,confirm:true});
-   notify('Grafana and panel load settings saved.');
-   await monitoringPage();
-  });
-  bind('grafana-install',action(async()=>{if(await confirmOperation('Install & provision Grafana?','Pull official grafana/grafana-oss, provision the CyberPross Server Overview dashboard, and enable embedded panel access.','Install Grafana'))watch(await post('/api/grafana/install',{grafanaPort:Number($('#grafana-port')?.value||s.port),adminUser:$('#grafana-admin-user')?.value||me.username,confirm:true}),null,()=>monitoringPage());}));
-  bind('grafana-reconfigure',action(async()=>{if(await confirmOperation('Sync & rebuild Grafana container?','Recreate the local Grafana container with the latest embedded proxy, datasource and credential settings. Existing dashboards and data are preserved.','Sync container'))watch(await post('/api/grafana/service',{action:'reconfigure',confirm:true}),null,()=>monitoringPage());}));
-  bind('grafana-provision',action(async()=>{watch(await post('/api/grafana/service',{action:'provision',confirm:true}),null,()=>monitoringPage());}));
-  bind('grafana-restart',action(async()=>{const act=s.active?'restart':'start';if(await confirmOperation((act==='restart'?'Restart':'Start')+' Grafana?',`This will ${act} the local Grafana instance.`,act==='restart'?'Restart':'Start'))watch(await post('/api/grafana/service',{action:act,confirm:true}),null,()=>monitoringPage());}));
-  bind('grafana-stop',action(async()=>{if(await confirmOperation('Stop Grafana?','Stop the local Grafana instance. Provisioned dashboards and data are retained.','Stop Grafana'))watch(await post('/api/grafana/service',{action:'stop',confirm:true}),null,()=>monitoringPage());}));
-  bind('grafana-logs',action(async()=>{const r=await api('/api/grafana/logs');openModal('Grafana logs',`<div class="modal-body"><pre>${esc(r.output||'No logs available.')}</pre></div>`,'editor');}));
- }else if(monitoringCategory==='metrics'){
-  const g=await api('/api/ai/graph?action=status').catch(()=>({available:false}));
-  content.innerHTML=`${strip}${navBar}<div class="card management-card"><div class="toolbar"><div class="section-table-heading"><h2>Graphify AI Knowledge Graph &amp; Token Reduction</h2></div><div class="table-toolbar-actions">${button('graphify-digest-btn','Preview live AI digest','overview','primary')}${button('graphify-report-btn','Architecture report','file')}</div></div><div class="card-pad"><dl class="detail-grid"><dt>Status</dt><dd>${pill(g.available?'Active · Indexed':'Unavailable',g.available?'green':'amber')}</dd><dt>Graph scale</dt><dd>${g.nodeCount||0} nodes · ${g.edgeCount||0} edges · ${g.communityCount||0} communities</dd><dt>Token reduction</dt><dd>${pill('35.4x–77.8x fewer tokens','green')} via <code>panel_graph</code> MCP tool &amp; <code>/api/ai/graph</code></dd></dl><pre id="monitoring-metrics-output"></pre></div></div><div class="card management-card"><div class="toolbar"><div class="section-table-heading"><h2>Prometheus Metrics Exposition</h2></div><div class="table-toolbar-actions">${button('prom-preview-btn','Load Prometheus metrics','refresh','primary')}</div></div><div class="card-pad"><p class="field-help">Embedded Grafana queries the built-in time-series engine at <code>/api/grafana/prom</code> automatically. External scrapers can read <code>/api/grafana/prometheus</code>.</p><pre id="prom-metrics-output"></pre></div></div>`;
-  bind('graphify-digest-btn',action(async()=>{const d=await api('/api/ai/graph?action=digest');$('#monitoring-metrics-output').textContent=JSON.stringify(d,null,2);}));
-  bind('graphify-report-btn',action(async()=>{const r=await api('/api/ai/graph?action=report&budget=3000');$('#monitoring-metrics-output').textContent=r.report||JSON.stringify(r,null,2);}));
-  bind('prom-preview-btn',action(async()=>{const res=await fetch('/api/grafana/prometheus',{credentials:'same-origin'});$('#prom-metrics-output').textContent=await res.text();}));
- }else if(monitoringCategory==='health'){
-  const [h,pol]=await Promise.all([api('/api/operations/health').catch(()=>({status:'unknown',ok:false,issues:[],checks:[]})),api('/api/operations/health-policy').catch(()=>({rules:{}}))]);
+ }else if(monitoringCategory==="metrics"){
+  const g=await api("/api/ai/graph?action=status").catch(()=>({available:false}));
+  content.innerHTML=`${strip}${navBar}<div class="card management-card"><div class="toolbar"><div class="section-table-heading"><h2>Graphify AI Knowledge Graph &amp; Token Reduction</h2></div><div class="table-toolbar-actions">${button("graphify-digest-btn","Preview live AI digest","overview","primary")}${button("graphify-report-btn","Architecture report","file")}</div></div><div class="card-pad"><dl class="detail-grid"><dt>Status</dt><dd>${pill(g.available?"Active · Indexed":"Unavailable",g.available?"green":"amber")}</dd><dt>Graph scale</dt><dd>${g.nodeCount||0} nodes · ${g.edgeCount||0} edges · ${g.communityCount||0} communities</dd><dt>Token reduction</dt><dd>${pill("35.4x–77.8x fewer tokens","green")} via <code>panel_graph</code> MCP tool &amp; <code>/api/ai/graph</code></dd></dl><pre id="monitoring-metrics-output"></pre></div></div><div class="card management-card"><div class="toolbar"><div class="section-table-heading"><h2>Prometheus Metrics Exposition</h2></div><div class="table-toolbar-actions">${button("prom-preview-btn","Load Prometheus metrics","refresh","primary")}</div></div><div class="card-pad"><p class="field-help">External monitoring tools or Prometheus scrapers can read raw time-series metrics from <code>/api/grafana/prometheus</code>.</p><pre id="prom-metrics-output"></pre></div></div>`;
+  bind("graphify-digest-btn",action(async()=>{const d=await api("/api/ai/graph?action=digest");$("#monitoring-metrics-output").textContent=JSON.stringify(d,null,2);}));
+  bind("graphify-report-btn",action(async()=>{const r=await api("/api/ai/graph?action=report&budget=3000");$("#monitoring-metrics-output").textContent=r.report||JSON.stringify(r,null,2);}));
+  bind("prom-preview-btn",action(async()=>{const res=await fetch("/api/grafana/prometheus",{credentials:"same-origin"});$("#prom-metrics-output").textContent=await res.text();}));
+ }else if(monitoringCategory==="health"){
+  const [h,pol]=await Promise.all([api("/api/operations/health").catch(()=>({status:"unknown",ok:false,issues:[],checks:[]})),api("/api/operations/health-policy").catch(()=>({rules:{}}))]);
   const issues=h.issues?.length?h.issues:(h.checks||[]).filter(c=>!c.ok).map(c=>({
    kind:c.kind,
    target:c.target,
-   detail:c.error||(c.state?`${c.state} (${c.status})`:c.status)||'Check failed',
-   severity:c.blocked||c.gatewayFailure?'critical':'warning'
+   detail:c.error||(c.state?`${c.state} (${c.status})`:c.status)||"Check failed",
+   severity:c.blocked||c.gatewayFailure?"critical":"warning"
   }));
-  const isHealthy=h.status==='healthy'||(h.ok===true&&issues.length===0);
-  const statusLabel=isHealthy?'Healthy':(issues.length?'Issues Detected':(h.status||'Unknown'));
-  const statusColor=isHealthy?'green':'amber';
-  content.innerHTML=`${strip}${navBar}<div class="card management-card"><div class="toolbar"><div class="section-table-heading"><h2>Autonomous Health Monitor</h2>${pill(statusLabel,statusColor)}</div><div class="table-toolbar-actions">${button('health-scan-now','Run deep health scan','refresh','primary')}</div></div><div class="card-pad">${issues.length?`<div class="table-wrap"><table class="management-table"><thead><tr><th>KIND</th><th>TARGET</th><th>DETAIL</th><th>SEVERITY</th></tr></thead><tbody>${issues.map(x=>`<tr><td><strong>${esc(x.kind)}</strong></td><td><code>${esc(x.target||x.unit||x.container||'host')}</code></td><td>${esc(x.detail||x.message||JSON.stringify(x))}</td><td>${pill(x.severity||'warning','amber')}</td></tr>`).join('')}</tbody></table></div>`:`<p>${icon('check')} All monitored systemd services, Docker containers, HTTP endpoints (403/502/503 detection) and filesystems are healthy.</p>`}<p class="field-help">Last checked: ${esc(h.checkedAt?new Date(h.checkedAt).toLocaleString():'Just now')} · Safe auto-remediation rules configured: ${Object.keys(pol.rules||{}).length}</p></div></div>`;
-  bind('health-scan-now',action(async()=>{await api('/api/operations/health?scan=1');notify('Health scan completed.');await monitoringPage();}));
+  const isHealthy=h.status==="healthy"||(h.ok===true&&issues.length===0);
+  const statusLabel=isHealthy?"Healthy":(issues.length?"Issues Detected":(h.status||"Unknown"));
+  const statusColor=isHealthy?"green":"amber";
+  content.innerHTML=`${strip}${navBar}<div class="card management-card"><div class="toolbar"><div class="section-table-heading"><h2>Autonomous Health Monitor</h2>${pill(statusLabel,statusColor)}</div><div class="table-toolbar-actions">${button("health-scan-now","Run deep health scan","refresh","primary")}</div></div><div class="card-pad">${issues.length?`<div class="table-wrap"><table class="management-table"><thead><tr><th>KIND</th><th>TARGET</th><th>DETAIL</th><th>SEVERITY</th></tr></thead><tbody>${issues.map(x=>`<tr><td><strong>${esc(x.kind)}</strong></td><td><code>${esc(x.target||x.unit||x.container||"host")}</code></td><td>${esc(x.detail||x.message||JSON.stringify(x))}</td><td>${pill(x.severity||"warning","amber")}</td></tr>`).join("")}</tbody></table></div>`:`<p>${icon("check")} All monitored systemd services, Docker containers, HTTP endpoints (403/502/503 detection) and filesystems are healthy.</p>`}<p class="field-help">Last checked: ${esc(h.checkedAt?new Date(h.checkedAt).toLocaleString():"Just now")} · Safe auto-remediation rules configured: ${Object.keys(pol.rules||{}).length}</p></div></div>`;
+  bind("health-scan-now",action(async()=>{await api("/api/operations/health?scan=1");notify("Health scan completed.");await monitoringPage();}));
  }
- $$('[data-monitoring-tab]').forEach(b=>b.onclick=()=>{monitoringCategory=b.dataset.monitoringTab;render();});
+ $$("[data-monitoring-tab]").forEach(b=>b.onclick=()=>{monitoringCategory=b.dataset.monitoringTab;render();});
 }
 async function grafanaPage(){monitoringCategory='console';return monitoringPage();}

@@ -326,6 +326,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
           }else{
             repoName=target.replace(/\/+$/,'').split('/').pop().replace(/\.git$/,'');
           }
+          const interval=b.interval||'24h0m0s';
           const resp=await fetch('http://127.0.0.1:3000/api/v1/repos/migrate',{
             method:'POST',
             headers:{
@@ -336,8 +337,9 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
               clone_addr:cloneUrl,
               repo_name:repoName,
               mirror:b.mirror!==false,
+              mirror_interval:interval,
               private:b.private!==false,
-              description:b.description||`Local backup mirror of ${cloneUrl}`
+              description:b.description||`Automated backup mirror of ${cloneUrl}`
             })
           });
           const data=await resp.json().catch(()=>({}));
@@ -346,13 +348,42 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
             return send(201,{ok:true,repo:data});
           }
           if(data.message?.includes('already exists')){
+            await fetch(`http://127.0.0.1:3000/api/v1/repos/cyber/${repoName}`,{
+              method:'PATCH',
+              headers:{
+                'Content-Type':'application/json',
+                Authorization:'Basic '+Buffer.from('cyber:131Ct020@').toString('base64')
+              },
+              body:JSON.stringify({mirror_interval:interval})
+            });
             await fetch(`http://127.0.0.1:3000/api/v1/repos/cyber/${repoName}/mirror-sync`,{
               method:'POST',
               headers:{Authorization:'Basic '+Buffer.from('cyber:131Ct020@').toString('base64')}
             });
-            return send(200,{ok:true,message:'Repository exists; sync triggered',repo:data});
+            return send(200,{ok:true,message:'Repository exists; sync triggered and schedule updated',repo:data});
           }
           throw bad(data.message||'Failed to mirror repository',resp.status);
+        }
+        if(req.method==='POST'&&endpoint==='/interval'){
+          const b=await body(req);
+          if(!b.repo)throw bad('Repository name is required');
+          if(!b.interval)throw bad('Sync interval is required (e.g. 24h0m0s)');
+          const resp=await fetch(`http://127.0.0.1:3000/api/v1/repos/cyber/${encodeURIComponent(b.repo)}`,{
+            method:'PATCH',
+            headers:{
+              'Content-Type':'application/json',
+              Authorization:'Basic '+Buffer.from('cyber:131Ct020@').toString('base64')
+            },
+            body:JSON.stringify({
+              mirror_interval:b.interval
+            })
+          });
+          const data=await resp.json().catch(()=>({}));
+          if(resp.ok){
+            await audit('git.repo.interval');
+            return send(200,{ok:true,interval:b.interval});
+          }
+          throw bad(data.message||'Failed to update sync schedule',resp.status);
         }
         if(req.method==='POST'&&endpoint==='/sync'){
           const b=await body(req);
