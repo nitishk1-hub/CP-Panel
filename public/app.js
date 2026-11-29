@@ -676,7 +676,7 @@ async function gitPage(){
                         <option value="4h0m0s" ${r.mirrorInterval==="4h0m0s"||r.mirrorInterval==="4h"?"selected":""}>Every 4h</option>
                         <option value="1h0m0s" ${r.mirrorInterval==="1h0m0s"||r.mirrorInterval==="1h"?"selected":""}>Hourly</option>
                       </select>
-                    ` : "<span class="muted mono">Primary</span>"}
+                    ` : '<span class="muted mono">Primary</span>'}
                   </td>
                   <td>
                     <small>${r.mirrorLastSync ? new Date(r.mirrorLastSync).toLocaleDateString([],{month:"short",day:"numeric"})+" "+new Date(r.mirrorLastSync).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}) : (r.updatedAt ? new Date(r.updatedAt).toLocaleDateString([],{month:"short",day:"numeric"}) : "—")}</small>
