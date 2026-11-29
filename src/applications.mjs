@@ -243,7 +243,6 @@ export async function scanApplications() {
     upstream: 'http://127.0.0.1:5000',
     publicUrl: algoRoute ? `https://${algoRoute.domain}` : 'https://algo.cyberpross.cc',
     domain: algoRoute?.domain || 'algo.cyberpross.cc',
-    wafStatus: 'Disabled (Security Stack Removed)',
     stack: {
       category: 'Hybrid (Python Backend + Node.js/React Frontend)',
       backend: {
@@ -301,7 +300,6 @@ export async function scanApplications() {
     upstream: 'http://127.0.0.1:8787',
     publicUrl: panelRoute ? `https://${panelRoute.domain}` : 'https://cyber.cyberpross.cc',
     domain: panelRoute?.domain || 'cyber.cyberpross.cc',
-    wafStatus: 'Bypass (Intentional Control Panel Route)',
     stack: {
       category: 'Node.js System Management Panel',
       backend: { runtime: 'Node.js 24', entrypoint: 'src/server.mjs', port: 8787 }
@@ -339,7 +337,6 @@ export async function scanApplications() {
     upstream: 'http://127.0.0.1:5678',
     publicUrl: n8nRoute ? `https://${n8nRoute.domain}` : 'https://n8n.cyberpross.cc',
     domain: n8nRoute?.domain || 'n8n.cyberpross.cc',
-    wafStatus: 'Disabled (Security Stack Removed)',
     stack: {
       category: 'Docker Compose Multi-Container Workflow Engine',
       components: [
@@ -382,7 +379,6 @@ export async function scanApplications() {
     upstream: 'http://127.0.0.1:8096',
     publicUrl: jellyfinRoute ? `https://${jellyfinRoute.domain}` : 'https://jellyfin.cyberpross.cc',
     domain: jellyfinRoute?.domain || 'jellyfin.cyberpross.cc',
-    wafStatus: 'Disabled (Security Stack Removed)',
     stack: {
       category: 'Media Streaming Server',
       backend: { runtime: '.NET Core Jellyfin', port: 8096 }
@@ -415,7 +411,6 @@ export async function scanApplications() {
     ports: [80, 443],
     publicUrl: 'https://cyberpross.cc',
     domain: 'cyberpross.cc',
-    wafStatus: 'Disabled (Security Stack Removed)',
     stack: {
       category: 'High-Performance Static Web Application',
       serving: 'Nginx Native Static Asset Pipeline'
@@ -437,57 +432,14 @@ export async function scanApplications() {
       ports: [3030],
       upstream: 'http://127.0.0.1:3030',
       publicUrl: 'http://127.0.0.1:3030',
-      wafStatus: 'Internal Telemetry Bus',
       stack: { category: 'Observability & Dashboards Engine' },
       configs: []
     });
   }
 
-  // G. Coraza WAF Caddy Gateway
-  const corazaService = appServices.find(s => s.unit === 'cyberpross-coraza.service');
-  if (corazaService) {
-    const corazaConfigs = [];
-    if (corazaService.FragmentPath) {
-      corazaConfigs.push({
-        name: 'cyberpross-coraza.service',
-        path: corazaService.FragmentPath,
-        type: 'systemd',
-        size: (await fs.stat(corazaService.FragmentPath).catch(() => ({ size: 0 }))).size
-      });
-    }
-    applications.push({
-      id: 'cyberpross-coraza',
-      name: 'Coraza WAF Caddy Gateway',
-      badge: 'Native Security Engine',
-      category: 'Security & Protection',
-      type: 'systemd',
-      runtime: 'Coraza Caddy Go Binary (CRS v4)',
-      status: corazaService.ActiveState === 'active' ? 'running' : 'stopped',
-      pid: corazaService.MainPID ? parseInt(corazaService.MainPID, 10) : null,
-      ports: [19180],
-      wafStatus: 'Disabled (Security Stack Removed)',
-      systemdUnit: 'cyberpross-coraza.service',
-      configs: corazaConfigs
-    });
-  }
 
-  // H. CrowdSec
-  const crowdsecService = appServices.find(s => s.unit === 'cyberpross-crowdsec.service');
-  if (crowdsecService) {
-    applications.push({
-      id: 'cyberpross-crowdsec',
-      name: 'CrowdSec Threat Intelligence',
-      badge: 'Native Security Engine',
-      category: 'Security & Protection',
-      type: 'systemd',
-      runtime: 'CrowdSec LAPI Go Binary',
-      status: crowdsecService.ActiveState === 'active' ? 'running' : 'stopped',
-      pid: crowdsecService.MainPID ? parseInt(crowdsecService.MainPID, 10) : null,
-      ports: [19580],
-      systemdUnit: 'cyberpross-crowdsec.service',
-      configs: []
-    });
-  }
+
+
 
   // I. Cloudflare Tunnel
   const cfService = appServices.find(s => s.unit === 'cloudflared.service');
@@ -549,8 +501,7 @@ export async function scanApplications() {
       containers: (proj.containers || []).map(c => ({ id: c.ID, name: c.Names, image: c.Image, status: c.Status, state: c.State })),
       publicUrl,
       domain,
-      wafStatus: 'Disabled (Security Stack Removed)',
-      configs: projConfigs
+        configs: projConfigs
     });
     knownAppIds.add(projName);
   }
@@ -584,8 +535,7 @@ export async function scanApplications() {
       systemdUnit: svc.unit,
       publicUrl: svcRoute ? `https://${svcRoute.domain}` : null,
       domain: svcRoute?.domain || null,
-      wafStatus: 'Disabled (Security Stack Removed)',
-      configs: svcConfigs
+        configs: svcConfigs
     });
     knownAppIds.add(svcId);
   }

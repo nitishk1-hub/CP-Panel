@@ -346,21 +346,21 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
   await fs.writeFile(datasourceFile,datasourceYaml,{mode:0o644});
   await fs.writeFile(providerFile,providerYaml,{mode:0o644});
   await fs.writeFile(dashboardFile,JSON.stringify(grafanaDashboard(),null,2),{mode:0o644});
-  await fs.writeFile(securityDashboardFile,JSON.stringify(grafanaSecurityDashboard(),null,2),{mode:0o644});
+  await fs.rm(securityDashboardFile,{force:true}).catch(()=>{});
   if(aiCfg.apiKey){
    const isOR=aiCfg.provider==='openrouter'||aiCfg.apiKey.startsWith('sk-or-v1-')||aiCfg.apiKey.startsWith('sk-or-');
    const llmUrl=isOR?'https://openrouter.ai/api/v1':(aiCfg.baseUrl||'https://api.openai.com');
    const llmYaml=`apiVersion: 1\napps:\n  - type: grafana-llm-app\n    org_id: 1\n    disabled: false\n    jsonData:\n      openAI:\n        provider: openai\n        url: ${llmUrl}\n    secureJsonData:\n      openAIKey: ${aiCfg.apiKey}\n`;
    await fs.writeFile(llmPluginFile,llmYaml,{mode:0o640});
   }
-  for(const f of [datasourceFile,providerFile,dashboardFile,securityDashboardFile])await fs.chmod(f,0o644);
+  for(const f of [datasourceFile,providerFile,dashboardFile])await fs.chmod(f,0o644);
   if(process.getuid?.()===0){
-   for(const p of [provRoot,provDatasources,provDashboards,provPlugins,dashboardsDir,dataStorage,datasourceFile,providerFile,dashboardFile,securityDashboardFile]){
+   for(const p of [provRoot,provDatasources,provDashboards,provPlugins,dashboardsDir,dataStorage,datasourceFile,providerFile,dashboardFile]){
     await fs.chown(p,472,472).catch(()=>{});
    }
   }
   stamp=0;
-  return {provisioned:true,dashboardFile,securityDashboardFile};
+  return {provisioned:true,dashboardFile};
  }
 
  async function probeHealth(port){
@@ -606,9 +606,6 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
   }else if(/turn\s+off\s+security|disable\s+(?:waf|security|protection)|mode\s+off/i.test(q)){
    actions.push({id:'protection-off',label:'Turn Off Security Protection',kind:'protection',mode:'off'});
   }
-  if(/security|waf|attack|coraza|crowdsec|ids|suricata/i.test(q)){
-   actions.push({id:'open-security-dash',label:'Open Security Center Dashboard in Grafana',kind:'dashboard',target:st.securityDashboardURL});
-  }
   if(/low[-\s]?load|offload|reduce\s+load|polling/i.test(q)){
    actions.push({id:'poll-low-load',label:'Switch Panel to Low-Load (15s)',kind:'poll',pollMode:'low-load'});
    actions.push({id:'poll-offloaded',label:'Switch Panel to Offloaded (60s)',kind:'poll',pollMode:'offloaded'});
@@ -632,7 +629,7 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
    },
    grafana:{active:st.active,healthy:st.healthy,pollMode:st.pollMode,intervalMs:st.effectiveIntervalMs}
   };
-  const systemInstruction='You are the CyberPross Server Panel & Grafana AI Copilot. Use the provided compact Graphify & Prometheus telemetry digest (~350 tokens) to answer concisely in plain text (3-6 sentences) with actionable server, Grafana, and Security Center guidance.';
+  const systemInstruction='You are the CyberPross Server Panel & Grafana AI Copilot. Use the provided compact Graphify & Prometheus telemetry digest (~350 tokens) to answer concisely in plain text (3-6 sentences) with actionable server and Grafana guidance.';
   let answer=null,providerUsed='graphify-local',modelUsed='graphify-heuristic-v1';
   const useProvider=aiCfg.apiKey&&(aiCfg.provider==='auto'?(aiCfg.apiKey.startsWith('sk-or-v1-')||aiCfg.apiKey.startsWith('sk-or-')?'openrouter':/^AIza/.test(aiCfg.apiKey)?'gemini':/^sk-ant/.test(aiCfg.apiKey)?'anthropic':'openai'):aiCfg.provider);
   if(useProvider&&useProvider!=='local'&&aiCfg.apiKey){
@@ -704,14 +701,12 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
    const runningCount=compactContext.containers.filter(c=>c.state==='running').length;
    answer=[
     `[Graphify + Prometheus Telemetry Summary] Host ${h?.hostname||'server'} is at ${h?.cpuPercent??0}% CPU, ${h?.ramUsedGiB??0}/${h?.ramTotalGiB??0} GiB RAM, and ${h?.diskFreeGiB??0} GiB free disk with ${runningCount}/${compactContext.containers.length} containers running.`,
-    `Security Center is in "${s.mode}" mode (Coraza WAF: ${s.corazaHealthy?'Healthy':'Check required'}) with ${s.events24h} events, ${s.wafBlocks24h} WAF blocks, ${s.idsAlerts24h} Suricata IDS alerts, and ${s.crowdsecActiveBans} active CrowdSec bans in the last 24h.`,
     `Grafana is ${st.active?'running embedded':'stopped'} with panel load set to "${st.pollMode}" (${Math.round(st.effectiveIntervalMs/1000)}s interval).`,
     actions.length?'Click any suggested action button below to execute the change immediately.':'Use the quick action buttons or add an OpenAI / Gemini / Anthropic API key in Credentials & Setup for deep conversational analysis.'
    ].join(' ');
   }
   if(!actions.length){
    actions.push(
-    {id:'open-security-dash',label:'View Security Center in Grafana',kind:'dashboard',target:st.securityDashboardURL},
     {id:'open-overview-dash',label:'View Server Overview in Grafana',kind:'dashboard',target:st.dashboardURL}
    );
   }

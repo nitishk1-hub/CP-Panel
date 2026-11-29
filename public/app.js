@@ -43,15 +43,15 @@ function setHeading(title,subtitle='',crumb=''){
  document.title=title+' · CP-Panel by CyberPross';
 }
 function syncRouteState(){
- const detail=view==='system'?sub:view==='monitoring'?monitoringCategory:view==='docker'?dockerTab:view==='databases'?databaseCategory:view==='websites'?(websiteTab!=='sites'?websiteTab:websiteCategory):view==='waf'?(typeof securitySection==='string'?securitySection:'map'):'';
+ const detail=view==='system'?sub:view==='monitoring'?monitoringCategory:view==='docker'?dockerTab:view==='databases'?databaseCategory:view==='websites'?(websiteTab!=='sites'?websiteTab:websiteCategory):'';
  const hash='#/'+view+(detail?'/'+detail:'');
  if(location.hash!==hash)try{history.replaceState(null,'',hash);}catch{}
- try{sessionStorage.setItem('panel-route-state',JSON.stringify({view,sub,dockerTab,websiteCategory,websiteTab,databaseCategory,nativeDatabaseTab,monitoringCategory,securitySection:typeof securitySection==='string'?securitySection:'map'}));}catch{}
+ try{sessionStorage.setItem('panel-route-state',JSON.stringify({view,sub,dockerTab,websiteCategory,websiteTab,databaseCategory,nativeDatabaseTab,monitoringCategory}));}catch{}
 }
 function restoreRouteState(){
- const validViews=['overview','docker','websites','databases','monitoring','waf','system','users','tasks','appearance'];
+ const validViews=['overview','docker','websites','databases','monitoring','system','users','tasks','appearance'];
  const h=location.hash.replace(/^#\/?/,'').split('/').filter(Boolean);
- if(h[0]==='security')h[0]='waf';
+ if(h[0]==='security'||h[0]==='waf'){h[0]='overview';location.hash='#/overview';}
  if(h[0]==='applications')h[0]='websites';
  if(h[0]&&validViews.includes(h[0])){
   view=h[0];
@@ -64,15 +64,12 @@ function restoreRouteState(){
    if(['runtimes','engine'].includes(d)){websiteCategory='all';websiteTab=d;}
    else if(['all','node','php','static','proxy','python'].includes(d)){websiteCategory=d;websiteTab='sites';}
   }
-  if(view==='waf'&&['map','access','domains','maintenance'].includes(d)){
-   if(typeof securitySection!=='undefined')securitySection=d;
-  }
   return;
  }
  try{
   const saved=JSON.parse(sessionStorage.getItem('panel-route-state')||'null');
   if(saved){
-   if(saved.view==='security')saved.view='waf';
+   if(saved.view==='security'||saved.view==='waf')saved.view='overview';
    if(validViews.includes(saved.view)){
     view=saved.view;
     if(saved.sub)sub=saved.sub;
@@ -82,7 +79,6 @@ function restoreRouteState(){
     if(saved.databaseCategory)databaseCategory=saved.databaseCategory;
     if(saved.nativeDatabaseTab)nativeDatabaseTab=saved.nativeDatabaseTab;
     if(saved.monitoringCategory)monitoringCategory=saved.monitoringCategory;
-    if(saved.securitySection&&typeof securitySection!=='undefined')securitySection=saved.securitySection;
    }
   }
  }catch{}
@@ -216,26 +212,20 @@ async function render(){if(!canLeaveWebsite())return;disposeSecurityCenter();dis
  const monitoringTitles={console:['Grafana Console','Embedded real-time dashboards and AI-integrated server copilot','Monitoring / Grafana Console'],setup:['AI & Credentials','Configure AI API keys, Grafana Admin ID & password, and panel load polling','Monitoring / AI & Credentials'],metrics:['Metrics & Graphify','Prometheus exposition and Graphify 35x–77x token-optimized knowledge graph','Monitoring / Metrics & Graphify'],health:['Health & Repairs','Autonomous service, container, HTTP and storage health monitor','Monitoring / Health & Repairs']};
  const systemTitles={firewall:['Firewall','UFW host packet filtering and port rules','System / Firewall'],terminal:['Terminal','Interactive root PTY shell, quick diagnostics and session logging','System / Terminal'],files:['File manager','Browse, edit, upload and atomically manage server files','System / File manager'],backups:['Cloud Backups & S3','Automated multi-target S3/R2 cloud backups with AES-256 encryption','System / Backups'],cron:['Crontab Tasks','Autonomous task scheduler, periodic maintenance and command execution','System / Crontab'],notifications:['Alert Notifications','Multi-channel dispatches (Telegram, Discord, Slack, SMTP)','System / Notifications'],tunnel:['Cloudflare Tunnel','Outbound edge connectors and public hostname routing','System / Cloudflare Tunnel'],wireguard:['WireGuard VPN','Private encrypted mesh interfaces and split-tunnel client profiles','System / WireGuard'],readiness:['Production readiness','Automated verification checks and release integrity','System / Readiness'],ai:['AI connections','Remote MCP server access, OAuth clients and Graphify tools','System / AI connections'],access:['Panel address','Trusted HTTPS origin for authentication, cookies and WebSockets','System / Panel address']};
  const dbNames={all:'All databases',mysql:'MySQL',postgresql:'PostgreSQL',redis:'Redis',mariadb:'MariaDB'};
- const securityTitles={
-  map:['Threat Intelligence Map','Autonomous Edge Firewall, Coraza WAF, Suricata IDS & Threat Mesh','Security Center / Threat Map'],
-  access:['Access Control & IP Reputation','Rapid IP triage, zero-trust allowlisting and CrowdSec active bans','Security Center / Access Control'],
-  domains:['Domain WAF Policies','Virtual host Coraza WAF rulesets, false-positive exclusions and CRS sensitivity','Security Center / Domain WAF'],
-  maintenance:['Security Engines & Signatures','Coraza WAF, Suricata Network IDS, CrowdSec Threat Mesh and GeoIP database health','Security Center / Engines & Signatures']
- };
  const headingMap={
   overview:['Overview','Real-time host telemetry, mounted storage and active workloads','Overview'],
   docker:dockerTitles[dockerTab]||dockerTitles.containers,
   websites:websiteTab!=='sites'?websiteTitles[websiteTab]:(websiteTitles[websiteCategory]||websiteTitles.all),
   databases:[dbNames[databaseCategory]||'Databases','Native APT-managed database services and cluster controls','Databases / '+(dbNames[databaseCategory]||'All')],
   monitoring:monitoringTitles[monitoringCategory]||monitoringTitles.console,
-  waf:securityTitles[typeof securitySection==='string'?securitySection:'map']||securityTitles.map,
   system:systemTitles[sub]||systemTitles.firewall,
   users:['Users & Roles','Manage panel administrators, operators and role permissions','Users & Roles'],
   tasks:['Tasks & Audit','Durable privileged jobs, transactional rollbacks and security audit trail','Tasks & Audit'],
   appearance:['Appearance & Themes','Personalize panel accent colors, dark/light mode, and interface density','Appearance & Themes']
  };
+ if(view==='waf'||view==='security'){view='overview';location.hash='#/overview';}
  setHeading(...(headingMap[view]||['Overview','','Overview']));
- document.body.dataset.view=view;content.innerHTML='<div class="loading-state">Loading your workspace…</div>';if(view==='overview')await overview(id);if(view==='applications'){view='websites';await websitesPage(id);}if(view==='docker')await docker(id);if(view==='monitoring')await monitoringPage();if(view==='system')await system();if(view==='websites')await websitesPage(id);if(view==='databases')await databasesPage(id);if(view==='tasks')await tasksPage();if(view==='users')await users();if(view==='waf'){view='overview';await overview(id);}if(view==='appearance')await appearancePage();}catch(e){if(id!==generation)return;if(e.status===401){await login();}else{content.innerHTML=`<div class="card">${empty('Unable to load this section',e.message,'info')}</div>`;notify(e.message);}}}
+ document.body.dataset.view=view;content.innerHTML='<div class="loading-state">Loading your workspace…</div>';if(view==='overview')await overview(id);if(view==='applications'){view='websites';await websitesPage(id);}if(view==='docker')await docker(id);if(view==='monitoring')await monitoringPage();if(view==='system')await system();if(view==='websites')await websitesPage(id);if(view==='databases')await databasesPage(id);if(view==='tasks')await tasksPage();if(view==='users')await users();if(view==='appearance')await appearancePage();}catch(e){if(id!==generation)return;if(e.status===401){await login();}else{content.innerHTML=`<div class="card">${empty('Unable to load this section',e.message,'info')}</div>`;notify(e.message);}}}
 const ACCENT_PRESETS=[
  {id:'gold',name:'Imperial Gold (Default)',desc:'Luxury brushed metallic gold & warm amber. Mission-control elegance with maximum readability.',primary:'#f59e0b',gradient:'linear-gradient(135deg, #f59e0b, #d97706)'},
  {id:'emerald',name:'Cyber Emerald',desc:'High-tech terminal emerald green. Matrix & hacker aesthetic.',primary:'#10b981',gradient:'linear-gradient(135deg, #10b981, #059669)'},
@@ -433,7 +423,7 @@ async function appearancePage(){
  });
 }
 icons();startTaskMonitor();startAutomaticUpdates();initAiAssistant();applyAppearanceSettings();
-$$('[data-view]').forEach(b=>b.onclick=()=>{if(!canLeaveWebsite())return;if(b.dataset.view==='docker'){dockerTab=b.dataset.dockerNav||dockerTab||'containers';}if(b.dataset.view==='websites'){websiteCategory=b.dataset.websiteNav||'all';websiteTab=b.dataset.websiteTabNav||'sites';}if(b.dataset.view==='databases'){databaseCategory=b.dataset.databaseNav||'all';nativeDatabaseTab='service';}if(b.dataset.view==='monitoring'){monitoringCategory=b.dataset.monitoringNav||monitoringCategory||'console';}if(b.dataset.view==='system'&&b.dataset.systemNav){sub=b.dataset.systemNav;}if(b.dataset.view==='waf'){securitySection=b.dataset.securityNav||'map';}route(b.dataset.view);});window.addEventListener('hashchange',()=>{const before=JSON.stringify([view,sub,dockerTab,websiteCategory,websiteTab,databaseCategory,monitoringCategory,typeof securitySection==='string'?securitySection:'map']);restoreRouteState();if(JSON.stringify([view,sub,dockerTab,websiteCategory,websiteTab,databaseCategory,monitoringCategory,typeof securitySection==='string'?securitySection:'map'])!==before)render();});bind('refresh',render);bind('account',async()=>{me=await api('/api/me');account();});bind('logout',async()=>{await post('/api/logout');document.body.classList.remove('nav-open');await login();});bind('theme',()=>{const current=document.documentElement.dataset.theme==='dark'?'light':'dark';applyAppearanceSettings({theme:current});});bind('mobile-menu',toggleSidebar);bind('nav-dismiss',()=>{document.body.classList.remove('nav-open');updateSidebarControl();$('#mobile-menu').focus();});bind('nav-backdrop',()=>{document.body.classList.remove('nav-open');updateSidebarControl();});document.addEventListener('keydown',e=>{if(e.key==='Escape'){document.body.classList.remove('nav-open');updateSidebarControl();}});window.addEventListener('resize',()=>{if($('#resource-chart'))$('#resource-chart').innerHTML=chartMarkup();});initializeSidebar();restoreRouteState();render();
+$$('[data-view]').forEach(b=>b.onclick=()=>{if(!canLeaveWebsite())return;if(b.dataset.view==='docker'){dockerTab=b.dataset.dockerNav||dockerTab||'containers';}if(b.dataset.view==='websites'){websiteCategory=b.dataset.websiteNav||'all';websiteTab=b.dataset.websiteTabNav||'sites';}if(b.dataset.view==='databases'){databaseCategory=b.dataset.databaseNav||'all';nativeDatabaseTab='service';}if(b.dataset.view==='monitoring'){monitoringCategory=b.dataset.monitoringNav||monitoringCategory||'console';}if(b.dataset.view==='system'&&b.dataset.systemNav){sub=b.dataset.systemNav;}if(b.dataset.view==='waf'||b.dataset.view==='security'){route('overview');return;}route(b.dataset.view);});window.addEventListener('hashchange',()=>{const before=JSON.stringify([view,sub,dockerTab,websiteCategory,websiteTab,databaseCategory,monitoringCategory]);restoreRouteState();if(JSON.stringify([view,sub,dockerTab,websiteCategory,websiteTab,databaseCategory,monitoringCategory])!==before)render();});bind('refresh',render);bind('account',async()=>{me=await api('/api/me');account();});bind('logout',async()=>{await post('/api/logout');document.body.classList.remove('nav-open');await login();});bind('theme',()=>{const current=document.documentElement.dataset.theme==='dark'?'light':'dark';applyAppearanceSettings({theme:current});});bind('mobile-menu',toggleSidebar);bind('nav-dismiss',()=>{document.body.classList.remove('nav-open');updateSidebarControl();$('#mobile-menu').focus();});bind('nav-backdrop',()=>{document.body.classList.remove('nav-open');updateSidebarControl();});document.addEventListener('keydown',e=>{if(e.key==='Escape'){document.body.classList.remove('nav-open');updateSidebarControl();}});window.addEventListener('resize',()=>{if($('#resource-chart'))$('#resource-chart').innerHTML=chartMarkup();});initializeSidebar();restoreRouteState();render();
 
 // Apply shared presentation semantics to every resource view, including live rows.
 function enhanceWorkspace(){
@@ -1330,17 +1320,7 @@ function initAiAssistant(){
           replyText='Unable to read metrics at this moment.';
         }
       } else if(lowPrompt.includes('security')||lowPrompt.includes('block')||lowPrompt.includes('ban')||lowPrompt.includes('threat')||lowPrompt.includes('waf')){
-        const s=await api('/api/security-center/status').catch(()=>null);
-        if(s){
-          replyText=`🛡️ <strong>Security Status:</strong><br>
-            • Protection Mode: <strong>${esc(s.engines?.protection?.mode||'block').toUpperCase()}</strong><br>
-            • Coraza WAF Gateway: <strong>${s.engines?.protection?.healthy?'Active & Healthy':'Degraded'}</strong><br>
-            • Active CrowdSec Bans: <strong>${s.engines?.crowdsec?.decisions?.length||0}</strong><br>
-            • Geolocation Threat Origins: <strong>${s.locations?.length||0} countries</strong><br>
-            <button class="button secondary small" style="margin-top:6px" data-ai-action="waf">Open Security Center</button>`;
-        } else {
-          replyText='Security telemetry currently unavailable.';
-        }
+        replyText='🛡️ <strong>Security Software Stack:</strong><br>All security modules (Coraza WAF, CrowdSec, Suricata IDS, and nftables redirects) have been completely removed as requested. Direct ingress is enabled with no interception.';
       } else if(lowPrompt.includes('container')||lowPrompt.includes('docker')){
         const d=await api('/api/docker').catch(()=>null);
         if(d?.containers){
