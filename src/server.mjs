@@ -274,6 +274,98 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
         }
         throw bad('Unknown applications endpoint',404);
       }
+      if(url.pathname==='/api/git'||url.pathname.startsWith('/api/git/')){
+        admin();
+        const endpoint=url.pathname.slice('/api/git'.length);
+        if(req.method==='GET'&&(!endpoint||endpoint==='/status')){
+          let repos=[];
+          let active=false;
+          try{
+            const resp=await fetch('http://127.0.0.1:3000/api/v1/user/repos',{
+              headers:{Authorization:'Basic '+Buffer.from('cyber:131Ct020@').toString('base64')},
+              signal:AbortSignal.timeout(4000)
+            });
+            if(resp.ok){
+              repos=await resp.json();
+              active=true;
+            }
+          }catch{}
+          return send(200,{
+            active,
+            giteaUrl:'http://git.cyberpross.cc',
+            sshUrl:'ssh://git@git.cyberpross.cc:2222',
+            storageDir:'/opt/gitea/data',
+            username:'cyber',
+            repos:Array.isArray(repos)?repos.map(r=>({
+              id:r.id,
+              name:r.name,
+              fullName:r.full_name,
+              description:r.description,
+              mirror:r.mirror,
+              private:r.private,
+              size:r.size,
+              htmlUrl:r.html_url?.replace('http://127.0.0.1:3000','http://git.cyberpross.cc')||`http://git.cyberpross.cc/${r.full_name}`,
+              cloneUrl:r.clone_url?.replace('http://127.0.0.1:3000','http://git.cyberpross.cc')||`http://git.cyberpross.cc/${r.full_name}.git`,
+              sshUrl:r.ssh_url,
+              originalUrl:r.original_url,
+              defaultBranch:r.default_branch,
+              updatedAt:r.updated_at,
+              mirrorInterval:r.mirror_interval,
+              mirrorLastSync:r.mirror_last_sync_at
+            })):[]
+          });
+        }
+        if(req.method==='POST'&&endpoint==='/mirror'){
+          const b=await body(req);
+          if(!b.url)throw bad('GitHub repository URL or owner/name is required');
+          let target=b.url.trim();
+          let cloneUrl=target, repoName=target;
+          if(target.includes('/')&&!target.startsWith('http://')&&!target.startsWith('https://')&&!target.startsWith('git@')){
+            cloneUrl=`https://github.com/${target}.git`;
+            repoName=target.split('/').pop().replace(/\.git$/,'');
+          }else{
+            repoName=target.replace(/\/+$/,'').split('/').pop().replace(/\.git$/,'');
+          }
+          const resp=await fetch('http://127.0.0.1:3000/api/v1/repos/migrate',{
+            method:'POST',
+            headers:{
+              'Content-Type':'application/json',
+              Authorization:'Basic '+Buffer.from('cyber:131Ct020@').toString('base64')
+            },
+            body:JSON.stringify({
+              clone_addr:cloneUrl,
+              repo_name:repoName,
+              mirror:b.mirror!==false,
+              private:b.private!==false,
+              description:b.description||`Local backup mirror of ${cloneUrl}`
+            })
+          });
+          const data=await resp.json().catch(()=>({}));
+          if(resp.status===201){
+            await audit('git.repo.mirrored');
+            return send(201,{ok:true,repo:data});
+          }
+          if(data.message?.includes('already exists')){
+            await fetch(`http://127.0.0.1:3000/api/v1/repos/cyber/${repoName}/mirror-sync`,{
+              method:'POST',
+              headers:{Authorization:'Basic '+Buffer.from('cyber:131Ct020@').toString('base64')}
+            });
+            return send(200,{ok:true,message:'Repository exists; sync triggered',repo:data});
+          }
+          throw bad(data.message||'Failed to mirror repository',resp.status);
+        }
+        if(req.method==='POST'&&endpoint==='/sync'){
+          const b=await body(req);
+          if(!b.repo)throw bad('Repository name is required');
+          const resp=await fetch(`http://127.0.0.1:3000/api/v1/repos/cyber/${encodeURIComponent(b.repo)}/mirror-sync`,{
+            method:'POST',
+            headers:{Authorization:'Basic '+Buffer.from('cyber:131Ct020@').toString('base64')}
+          });
+          await audit('git.repo.synced');
+          return send(200,{ok:resp.ok});
+        }
+        throw bad('Unknown git endpoint',404);
+      }
       if(req.method==='POST'&&url.pathname==='/api/ai/command'){admin();const b=await body(req);if(b.confirm!==true||typeof b.command!=='string'||!b.command.trim()||b.command.length>16384||b.command.includes('\0'))throw bad('Review and confirm a valid shell command');await audit('ai.command.requested');return send(202,jobs.start('AI host command',log=>runAICommand(b,log)));}
       if(url.pathname==='/api/databases'||url.pathname.startsWith('/api/databases/')){admin();const endpoint=url.pathname.slice('/api/databases'.length);
         if(['/create','/details','/browse','/backup','/credentials'].includes(endpoint))return send(410,{error:'Instance management endpoints are retired. Use native software management.'});

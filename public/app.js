@@ -56,7 +56,7 @@ function restoreRouteState(){
  if(h[0]&&validViews.includes(h[0])){
   view=h[0];
   const d=h[1];
-  if(view==='system'&&['firewall','terminal','files','tunnel','wireguard','readiness','ai','access','grafana'].includes(d))sub=d;
+  if(view==='system'&&['firewall','terminal','files','git','backups','cron','notifications','tunnel','wireguard','readiness','ai','access','grafana'].includes(d))sub=d;
   if(view==='monitoring'&&['console','setup','metrics','health'].includes(d))monitoringCategory=d;
   if(view==='docker'&&['containers','compose','networks','images','volumes','cleanup'].includes(d))dockerTab=d;
   if(view==='databases'&&['all','mysql','postgresql','redis','mariadb'].includes(d))databaseCategory=d;
@@ -158,6 +158,7 @@ function systemNavTabs(){
   <button class="tab ${sub==='firewall'?'active':''}" data-sys-subtab="firewall" type="button" role="tab" aria-selected="${sub==='firewall'}">${icon('shield')} Firewall</button>
   <button class="tab ${sub==='terminal'?'active':''}" data-sys-subtab="terminal" type="button" role="tab" aria-selected="${sub==='terminal'}">${icon('terminal')} Terminal</button>
   <button class="tab ${sub==='files'?'active':''}" data-sys-subtab="files" type="button" role="tab" aria-selected="${sub==='files'}">${icon('folder')} File manager</button>
+  <button class="tab ${sub==='git'?'active':''}" data-sys-subtab="git" type="button" role="tab" aria-selected="${sub==='git'}">${icon('file')} Git Repositories</button>
   <button class="tab ${sub==='backups'?'active':''}" data-sys-subtab="backups" type="button" role="tab" aria-selected="${sub==='backups'}">${icon('disk')} Cloud Backups &amp; S3</button>
   <button class="tab ${sub==='cron'?'active':''}" data-sys-subtab="cron" type="button" role="tab" aria-selected="${sub==='cron'}">${icon('clock')} Crontab Tasks</button>
   <button class="tab ${sub==='notifications'?'active':''}" data-sys-subtab="notifications" type="button" role="tab" aria-selected="${sub==='notifications'}">${icon('overview')} Notifications</button>
@@ -179,7 +180,7 @@ function bindSystemSubnav(){
     sb.classList.toggle('active',active);
     if(active)sb.setAttribute('aria-current','page');else sb.removeAttribute('aria-current');
    });
-   const systemTitles={firewall:['Firewall','UFW host packet filtering and port rules','System / Firewall'],terminal:['Terminal','Interactive root PTY shell, quick diagnostics and session logging','System / Terminal'],files:['File manager','Browse, edit, upload and atomically manage server files','System / File manager'],backups:['Cloud Backups & S3','Automated multi-target S3/R2 cloud backups with AES-256 encryption','System / Backups'],cron:['Crontab Tasks','Autonomous task scheduler, periodic maintenance and command execution','System / Crontab'],notifications:['Alert Notifications','Multi-channel dispatches (Telegram, Discord, Slack, SMTP)','System / Notifications'],tunnel:['Cloudflare Tunnel','Outbound edge connectors and public hostname routing','System / Cloudflare Tunnel'],wireguard:['WireGuard VPN','Private encrypted mesh interfaces and split-tunnel client profiles','System / WireGuard'],readiness:['Production readiness','Automated verification checks and release integrity','System / Readiness'],ai:['AI connections','Remote MCP server access, OAuth clients and Graphify tools','System / AI connections'],access:['Panel address','Trusted HTTPS origin for authentication, cookies and WebSockets','System / Panel address']};
+   const systemTitles={firewall:['Firewall','UFW host packet filtering and port rules','System / Firewall'],terminal:['Terminal','Interactive root PTY shell, quick diagnostics and session logging','System / Terminal'],files:['File manager','Browse, edit, upload and atomically manage server files','System / File manager'],git:['Git Repositories','Local Git server, GitHub backup mirrors & offline disaster recovery','System / Git Repositories'],backups:['Cloud Backups & S3','Automated multi-target S3/R2 cloud backups with AES-256 encryption','System / Backups'],cron:['Crontab Tasks','Autonomous task scheduler, periodic maintenance and command execution','System / Crontab'],notifications:['Alert Notifications','Multi-channel dispatches (Telegram, Discord, Slack, SMTP)','System / Notifications'],tunnel:['Cloudflare Tunnel','Outbound edge connectors and public hostname routing','System / Cloudflare Tunnel'],wireguard:['WireGuard VPN','Private encrypted mesh interfaces and split-tunnel client profiles','System / WireGuard'],readiness:['Production readiness','Automated verification checks and release integrity','System / Readiness'],ai:['AI connections','Remote MCP server access, OAuth clients and Graphify tools','System / AI connections'],access:['Panel address','Trusted HTTPS origin for authentication, cookies and WebSockets','System / Panel address']};
    if(systemTitles[sub])setHeading(...systemTitles[sub]);
    await system();
   });
@@ -198,6 +199,7 @@ async function system(){disposeSystemTools();if(me.role!=='admin'){content.inner
  if(sub==='firewall')await firewallPage();
  if(sub==='terminal')await terminalPage();
  if(sub==='files')await fileManagerPage();
+ if(sub==='git')await gitPage();
  if(sub==='backups')await backupsPage();
  if(sub==='cron')await cronPage();
  if(sub==='notifications')await notificationsPage();
@@ -210,7 +212,7 @@ async function render(){if(!canLeaveWebsite())return;disposeSecurityCenter();dis
  const dockerTitles={containers:['Containers','Live container state, published ports and resource consumption','Docker / Containers'],apps:['1-Click App Store','Curated open-source Docker application catalog with 1-click deployment','Docker / 1-Click App Store'],compose:['Compose projects','Multi-container stacks, environment files and image updates','Docker / Compose projects'],networks:['Container networks','Bridge, host and custom overlay networks','Docker / Networks'],images:['Container images','Cached images, tags and registry pulls','Docker / Images'],volumes:['Persistent volumes','Named volumes and mount points','Docker / Volumes'],cleanup:['Storage & cleanup','Reclaim unused images and build cache safely','Docker / Storage & cleanup']};
  const websiteTitles={all:['Websites','Virtual hosts, reverse proxies and isolated application runtimes','Websites / All websites'],proxy:['Reverse proxy sites','Upstream forwarding and TLS termination','Websites / Reverse proxy'],static:['Static websites','Atomic directory deployments with Nginx and Coraza validation','Websites / Static websites'],node:['Node.js applications','Isolated Node.js container runtimes','Websites / Node.js'],php:['PHP applications','Isolated PHP-FPM container runtimes','Websites / PHP'],python:['Python applications','Isolated Python container runtimes','Websites / Python'],runtimes:['Application runtimes','Official container images for Node.js, Python and PHP','Websites / Runtimes'],engine:['Web engine','Native Nginx / OpenResty routing engine and recovery','Websites / Web engine']};
  const monitoringTitles={console:['Grafana Console','Embedded real-time dashboards and AI-integrated server copilot','Monitoring / Grafana Console'],setup:['AI & Credentials','Configure AI API keys, Grafana Admin ID & password, and panel load polling','Monitoring / AI & Credentials'],metrics:['Metrics & Graphify','Prometheus exposition and Graphify 35x–77x token-optimized knowledge graph','Monitoring / Metrics & Graphify'],health:['Health & Repairs','Autonomous service, container, HTTP and storage health monitor','Monitoring / Health & Repairs']};
- const systemTitles={firewall:['Firewall','UFW host packet filtering and port rules','System / Firewall'],terminal:['Terminal','Interactive root PTY shell, quick diagnostics and session logging','System / Terminal'],files:['File manager','Browse, edit, upload and atomically manage server files','System / File manager'],backups:['Cloud Backups & S3','Automated multi-target S3/R2 cloud backups with AES-256 encryption','System / Backups'],cron:['Crontab Tasks','Autonomous task scheduler, periodic maintenance and command execution','System / Crontab'],notifications:['Alert Notifications','Multi-channel dispatches (Telegram, Discord, Slack, SMTP)','System / Notifications'],tunnel:['Cloudflare Tunnel','Outbound edge connectors and public hostname routing','System / Cloudflare Tunnel'],wireguard:['WireGuard VPN','Private encrypted mesh interfaces and split-tunnel client profiles','System / WireGuard'],readiness:['Production readiness','Automated verification checks and release integrity','System / Readiness'],ai:['AI connections','Remote MCP server access, OAuth clients and Graphify tools','System / AI connections'],access:['Panel address','Trusted HTTPS origin for authentication, cookies and WebSockets','System / Panel address']};
+ const systemTitles={firewall:['Firewall','UFW host packet filtering and port rules','System / Firewall'],terminal:['Terminal','Interactive root PTY shell, quick diagnostics and session logging','System / Terminal'],files:['File manager','Browse, edit, upload and atomically manage server files','System / File manager'],git:['Git Repositories','Local Git server, GitHub backup mirrors & offline disaster recovery','System / Git Repositories'],backups:['Cloud Backups & S3','Automated multi-target S3/R2 cloud backups with AES-256 encryption','System / Backups'],cron:['Crontab Tasks','Autonomous task scheduler, periodic maintenance and command execution','System / Crontab'],notifications:['Alert Notifications','Multi-channel dispatches (Telegram, Discord, Slack, SMTP)','System / Notifications'],tunnel:['Cloudflare Tunnel','Outbound edge connectors and public hostname routing','System / Cloudflare Tunnel'],wireguard:['WireGuard VPN','Private encrypted mesh interfaces and split-tunnel client profiles','System / WireGuard'],readiness:['Production readiness','Automated verification checks and release integrity','System / Readiness'],ai:['AI connections','Remote MCP server access, OAuth clients and Graphify tools','System / AI connections'],access:['Panel address','Trusted HTTPS origin for authentication, cookies and WebSockets','System / Panel address']};
  const dbNames={all:'All databases',mysql:'MySQL',postgresql:'PostgreSQL',redis:'Redis',mariadb:'MariaDB'};
  const headingMap={
   overview:['Overview','Real-time host telemetry, mounted storage and active workloads','Overview'],
@@ -541,6 +543,215 @@ function openDeployAppModal(app){
       notify(`Application ${name} deployed successfully!`);
     });
   });
+}
+
+async function gitPage(){
+  $('#system-content').innerHTML='<div class="loading-state">Reading local Git server and mirror repositories…</div>';
+  try{
+    const git = await api('/api/git/status').catch(e=>({active:false,repos:[],error:e.message}));
+    const repos = git.repos || [];
+    const mirrors = repos.filter(r => r.mirror);
+    const primaries = repos.filter(r => !r.mirror);
+
+    function fmtSize(kb){
+      if(!kb) return '0 KB';
+      const n = typeof kb === 'number' ? kb : parseInt(kb, 10);
+      if(isNaN(n)) return '—';
+      if(n < 1024) return n + ' KB';
+      if(n < 1024 * 1024) return (n / 1024).toFixed(1) + ' MB';
+      return (n / (1024 * 1024)).toFixed(2) + ' GB';
+    }
+
+    $('#system-content').innerHTML=`
+      <div class="card management-card">
+        <div class="toolbar">
+          <div class="section-table-heading">
+            <h2>Local Git Server &amp; GitHub Mirroring</h2>
+            <span class="count-inline">${repos.length} local repo(s) (${mirrors.length} GitHub mirror${mirrors.length===1?'':'s'}, ${primaries.length} hosted)</span>
+          </div>
+          <div class="table-toolbar-actions">
+            ${button('git-refresh-btn','Refresh status','refresh','secondary')}
+            <a href="${esc(git.giteaUrl||'http://git.cyberpross.cc')}" target="_blank" rel="noopener noreferrer" class="button primary small" style="text-decoration:none;display:inline-flex;align-items:center;gap:6px">
+              ${icon('globe')} Open Gitea Web UI
+            </a>
+          </div>
+        </div>
+
+        <div class="quick-grid" style="padding:16px 20px;gap:16px;border-bottom:1px solid var(--border)">
+          <div class="quick-link">
+            ${icon('check')}
+            <span>
+              <strong>Gitea Local Service</strong>
+              <small>${pill(git.active?'Active &amp; Online':'Offline', git.active?'green':'amber')} &middot; Self-hosted Git engine</small>
+            </span>
+          </div>
+          <div class="quick-link">
+            ${icon('disk')}
+            <span>
+              <strong>Local Storage Directory</strong>
+              <small class="mono">${esc(git.storageDir||'/opt/gitea/data')}/git/repositories</small>
+            </span>
+          </div>
+          <div class="quick-link">
+            ${icon('globe')}
+            <span>
+              <strong>Web &amp; HTTP Clone URL</strong>
+              <small class="mono">${esc(git.giteaUrl||'http://git.cyberpross.cc')}</small>
+            </span>
+          </div>
+          <div class="quick-link">
+            ${icon('terminal')}
+            <span>
+              <strong>SSH Git Endpoint</strong>
+              <small class="mono">${esc(git.sshUrl||'ssh://git@git.cyberpross.cc:2222')}</small>
+            </span>
+          </div>
+        </div>
+
+        <div style="padding:20px;border-bottom:1px solid var(--border)">
+          <h3 style="margin-bottom:8px">Mirror &amp; Backup Any GitHub Repository</h3>
+          <p class="field-help" style="margin-bottom:16px">
+            Clone any public or private GitHub repository into your local server. Once mirrored, all commits, branches, and tags are permanently preserved on this server disk &mdash; <strong>even if GitHub deletes or suspends the repository or account</strong>. Automatic synchronization runs continuously in the background.
+          </p>
+          <form id="git-mirror-form" style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end">
+            <label style="flex:1;min-width:280px;margin-bottom:0">GitHub Repository URL or Name
+              <input id="git-mirror-url" placeholder="e.g. marketcalls/openalgo or https://github.com/torvalds/linux.git" required autocomplete="off">
+            </label>
+            <label style="display:flex;align-items:center;gap:8px;margin-bottom:6px;cursor:pointer">
+              <input type="checkbox" id="git-mirror-sync" checked style="width:auto;margin:0">
+              <span>Auto-sync mirror (every 8 hrs)</span>
+            </label>
+            <label style="display:flex;align-items:center;gap:8px;margin-bottom:6px;cursor:pointer">
+              <input type="checkbox" id="git-mirror-private" checked style="width:auto;margin:0">
+              <span>Keep private</span>
+            </label>
+            <button type="submit" id="git-mirror-submit" class="button primary">
+              ${icon('plus')} Mirror &amp; Backup Repository
+            </button>
+            <p class="form-error" role="alert" style="width:100%;margin-top:6px"></p>
+          </form>
+        </div>
+
+        <div class="table-wrap">
+          <table class="management-table">
+            <thead>
+              <tr>
+                <th>REPOSITORY</th>
+                <th>TYPE &amp; PRIVACY</th>
+                <th>LOCAL DISK SIZE</th>
+                <th>LAST SYNC / UPDATED</th>
+                <th class="actions-column">ACTIONS</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${repos.length ? repos.map(r => `
+                <tr>
+                  <td>
+                    <div class="table-name">
+                      <span class="table-icon">${icon('file')}</span>
+                      <span>
+                        <strong><a href="${esc(r.htmlUrl)}" target="_blank" rel="noopener noreferrer">${esc(r.fullName||r.name)}</a></strong>
+                        <small>${esc(r.description||'Local Git repository')}</small>
+                        ${r.originalUrl ? `<small class="mono">Upstream: <a href="${esc(r.originalUrl)}" target="_blank" rel="noopener noreferrer">${esc(r.originalUrl)}</a></small>` : ''}
+                      </span>
+                    </div>
+                  </td>
+                  <td>
+                    ${r.mirror ? pill('GitHub Mirror', 'blue') : pill('Local Primary', 'green')}
+                    ${r.private ? pill('Private', '') : pill('Public', 'gold')}
+                  </td>
+                  <td><span class="mono">${fmtSize(r.size)}</span></td>
+                  <td>
+                    <small>${r.mirrorLastSync ? new Date(r.mirrorLastSync).toLocaleString() : (r.updatedAt ? new Date(r.updatedAt).toLocaleString() : '—')}</small>
+                    ${r.mirrorInterval ? `<br><small class="muted">Interval: ${esc(r.mirrorInterval)}</small>` : ''}
+                  </td>
+                  <td class="actions-column">
+                    <div style="display:inline-flex;gap:6px;align-items:center">
+                      ${r.mirror ? `<button type="button" class="button small secondary git-sync-btn" data-sync-repo="${esc(r.name)}" title="Sync latest commits from GitHub immediately">${icon('refresh')} Sync Now</button>` : ''}
+                      <button type="button" class="button small secondary git-copy-url" data-clone-url="${esc(r.cloneUrl)}" title="Copy Git clone URL">${icon('copy')} Copy URL</button>
+                      <a href="${esc(r.htmlUrl)}" target="_blank" rel="noopener noreferrer" class="button small secondary" title="Browse repository files in Gitea Web UI">${icon('globe')} Browse</a>
+                    </div>
+                  </td>
+                </tr>
+              `).join('') : `
+                <tr><td colspan="5" style="text-align:center;padding:24px" class="muted">No local repositories found yet. Mirror your first repository above!</td></tr>
+              `}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:20px">
+        <div class="card-header">
+          <h2>Disaster Recovery &amp; Dual-Push Guide</h2>
+          <span class="muted tiny">Offline-first local preservation</span>
+        </div>
+        <div style="padding:16px 20px;font-size:0.9rem;line-height:1.6">
+          <p><strong>1. Offline Immunity:</strong> All repositories listed above reside in physical Git bare directories on this server (<code class="mono">/opt/gitea/data/git/repositories</code>). Even if GitHub shuts down, blocks your account, or deletes the upstream repository, your entire source code, commit graph, tags, and branches are completely preserved and instantly cloneable from this machine.</p>
+          <p style="margin-top:12px"><strong>2. Dual-Push Setup (Push to GitHub and Local Gitea simultaneously):</strong></p>
+          <div style="background:var(--bg-subtle, #111827);border:1px solid var(--border);border-radius:6px;padding:12px;margin:8px 0;font-family:monospace;font-size:0.85rem;overflow-x:auto">
+            # Run this once in any existing local repository to push to both targets in 1 command:<br>
+            git remote set-url --add --push origin http://git.cyberpross.cc/cyber/&lt;repo-name&gt;.git<br>
+            git remote set-url --add --push origin https://github.com/&lt;username&gt;/&lt;repo-name&gt;.git<br><br>
+            # Now a standard push updates both GitHub and your local backup server at the same time:<br>
+            git push origin main
+          </div>
+          <p style="margin-top:12px"><strong>3. Clone directly from your local server:</strong></p>
+          <div style="background:var(--bg-subtle, #111827);border:1px solid var(--border);border-radius:6px;padding:12px;margin:8px 0;font-family:monospace;font-size:0.85rem;overflow-x:auto">
+            git clone http://git.cyberpross.cc/cyber/&lt;repo-name&gt;.git
+          </div>
+        </div>
+      </div>
+    `;
+
+    bind('git-refresh-btn', gitPage);
+
+    form('git-mirror-form', async () => {
+      const urlInput = $('#git-mirror-url');
+      const url = urlInput ? urlInput.value.trim() : '';
+      const mirror = $('#git-mirror-sync') ? $('#git-mirror-sync').checked : true;
+      const isPrivate = $('#git-mirror-private') ? $('#git-mirror-private').checked : true;
+      if (!url) return;
+      const res = await post('/api/git/mirror', { url, mirror, private: isPrivate });
+      notify(res.message || 'Repository mirrored and saved to local server!');
+      await gitPage();
+    });
+
+    $$('.git-sync-btn').forEach(btn => {
+      btn.onclick = action(async () => {
+        const repo = btn.dataset.syncRepo;
+        btn.disabled = true;
+        btn.innerHTML = icon('refresh') + ' Syncing…';
+        try {
+          await post('/api/git/sync', { repo });
+          notify(`Sync triggered for ${repo}. Fetching updates from GitHub…`);
+          setTimeout(gitPage, 2000);
+        } catch (err) {
+          notify(err.message || 'Sync failed');
+          btn.disabled = false;
+          btn.innerHTML = icon('refresh') + ' Sync Now';
+        }
+      });
+    });
+
+    $$('.git-copy-url').forEach(btn => {
+      btn.onclick = () => {
+        const url = btn.dataset.cloneUrl;
+        if (navigator.clipboard) {
+          navigator.clipboard.writeText(url).then(() => {
+            notify('Clone URL copied: ' + url);
+          }).catch(() => {
+            prompt('Copy Clone URL:', url);
+          });
+        } else {
+          prompt('Copy Clone URL:', url);
+        }
+      };
+    });
+
+  }catch(e){
+    $('#system-content').innerHTML=empty('Git server is unavailable',e.message,'file');
+  }
 }
 
 async function backupsPage(){
