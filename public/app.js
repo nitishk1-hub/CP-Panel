@@ -2,7 +2,7 @@ const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const content=$('#content'),message=$('#message'),modal=$('#modal');
 let me=null,view='overview',sub='firewall',dockerTab='containers',generation=0,poll,toastTimer,overviewHost,dockerData,activeJob;
 const samples=[];
-const paths={layers:'M12 2L2 7l10 5 10-5-10-5z M2 17l10 5 10-5 M2 12l10 5 10-5',globe:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M3 12h18 M12 3c5 5 5 13 0 18 M12 3c-5 5-5 13 0 18',trash:'M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15 M10 10v7 M14 10v7',download:'M12 3v12 M5 8l7 7 7-7 M3 16v5h18v-5',upload:'M12 16V4 M5 11l7-7 7 7 M3 16v5h18v-5',overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',docker:'M4 8h4v4H4z M9 8h4v4H9z M9 3h4v4H9z M14 8h4v4h-4z M2 13h16c2 0 3-1 4-3 0 5-3 10-10 10H7c-3 0-5-3-5-7z',server:'M4 3h16v7H4z M4 14h16v7H4z M7 6h.01 M7 17h.01 M11 6h6 M11 17h6',users:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M22 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75',user:'M20 21v-2a7 7 0 0 0-14 0v2 M13 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8',cpu:'M7 7h10v10H7z M9 1v3 M15 1v3 M9 20v3 M15 20v3 M1 9h3 M1 15h3 M20 9h3 M20 15h3 M10 10h4v4h-4z',memory:'M3 5h18v14H3z M7 9v4 M11 9v4 M15 9v4 M19 9v4 M7 19v3 M12 19v3 M17 19v3',disk:'M4 4h16l2 12v4H2v-4L4 4z M2 15h20 M16 18h.01 M19 18h.01',clock:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 7v5l3 2',terminal:'M4 5l6 7-6 7 M13 19h7',folder:'M3 7V4h6l3 3h9v13H3V7z',file:'M14 2H4v20h16V8l-6-6z M14 2v6h6 M8 13h8 M8 17h6',shield:'M12 2l9 4v6c0 5-9 10-9 10S3 17 3 12V6l9-4z M8 12l3 3 5-6',key:'M15 3a6 6 0 1 0 0 12 6 6 0 0 0 0-12 M10 13l-8 8 M2 17l4 4 M5 14l3 3 M17 7h.01',refresh:'M20 7v5h-5 M4 17v-5h5 M6.1 6a8 8 0 0 1 13 1 M4.9 17a8 8 0 0 0 13 1',sun:'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10 M12 1v2 M12 21v2 M1 12h2 M21 12h2 M4 4l1 1 M19 19l1 1 M4 20l1-1 M19 5l1-1',logout:'M9 4H3v16h6 M14 8l4 4-4 4 M8 12h13',menu:'M3 6h18 M3 12h18 M3 18h18',search:'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14 M16 16l5 5',arrow:'M5 12h14 M14 7l5 5-5 5',plus:'M12 5v14 M5 12h14',close:'M6 6l12 12 M18 6L6 18',play:'M7 3l14 9-14 9V3z',stop:'M5 5h14v14H5z',edit:'M15 3l6 6 M3 21l5-1L21 7l-5-5L3 15v6z',info:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20 M12 11v6 M12 7h.01',check:'M5 12l4 4L19 6',lock:'M5 10h14v12H5z M8 10V6a4 4 0 0 1 8 0v4',chevron:'M9 5l7 7-7 7',up:'M12 19V5 M5 12l7-7 7 7',network:'M9 2h6v6H9z M2 16h6v6H2z M16 16h6v6h-6z M12 8v4 M5 16v-4h14v4',archive:'M4 4h16v4H4z M6 8v12h12V8 M10 12h4 M10 15h4',image:'M4 4h16v16H4z M8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4 M4 17l6-6 4 4 2-2 4 4',copy:'M8 4h12v14H8z M4 8v12h12',external:'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6 M15 3h6v6 M10 14L21 3',palette:'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10c1.84 0 3.32-1.48 3.32-3.32 0-.85-.34-1.63-.89-2.2-.53-.54-.86-1.28-.86-2.09 0-1.66 1.34-3 3-3h1.72c2.6 0 4.71-2.11 4.71-4.71C22 6.14 17.52 2 12 2zm-5.5 9c-.83 0-1.5-.67-1.5-1.5S5.67 8 6.5 8s1.5.67 1.5 1.5S7.33 11 6.5 11zm3-4C8.67 7 8 6.33 8 5.5S8.67 4 9.5 4s1.5.67 1.5 1.5S10.33 7 9.5 7zm5 0c-.83 0-1.5-.67-1.5-1.5S13.67 4 14.5 4s1.5.67 1.5 1.5S15.33 7 14.5 7zm3 4c-.83 0-1.5-.67-1.5-1.5S16.67 8 17.5 8s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z',eye:'M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6',eyeOff:'M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94 M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19 m-6.72-1.07a3 3 0 1 1-4.24-4.24 M1 1l22 22'};
+const paths={git:'M2.6 10.6L10.6 2.6a2.4 2.4 0 0 1 3.4 0l7.4 7.4a2.4 2.4 0 0 1 0 3.4l-8 8a2.4 2.4 0 0 1-3.4 0l-7.4-7.4a2.4 2.4 0 0 1 0-3.4zm7.9-1.9a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zm-2.4 4.8a1.6 1.6 0 1 0 2.3 2.2l3.4-3.4a1.6 1.6 0 0 0 .5-1.1V8.5a1.6 1.6 0 1 0-1.6 0v2.7l-3.2 3.2a1.6 1.6 0 0 0-1.4.1z',layers:'M12 2L2 7l10 5 10-5-10-5z M2 17l10 5 10-5 M2 12l10 5 10-5',globe:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M3 12h18 M12 3c5 5 5 13 0 18 M12 3c-5 5-5 13 0 18',trash:'M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15 M10 10v7 M14 10v7',download:'M12 3v12 M5 8l7 7 7-7 M3 16v5h18v-5',upload:'M12 16V4 M5 11l7-7 7 7 M3 16v5h18v-5',overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',docker:'M4 8h4v4H4z M9 8h4v4H9z M9 3h4v4H9z M14 8h4v4h-4z M2 13h16c2 0 3-1 4-3 0 5-3 10-10 10H7c-3 0-5-3-5-7z',server:'M4 3h16v7H4z M4 14h16v7H4z M7 6h.01 M7 17h.01 M11 6h6 M11 17h6',users:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M22 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75',user:'M20 21v-2a7 7 0 0 0-14 0v2 M13 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8',cpu:'M7 7h10v10H7z M9 1v3 M15 1v3 M9 20v3 M15 20v3 M1 9h3 M1 15h3 M20 9h3 M20 15h3 M10 10h4v4h-4z',memory:'M3 5h18v14H3z M7 9v4 M11 9v4 M15 9v4 M19 9v4 M7 19v3 M12 19v3 M17 19v3',disk:'M4 4h16l2 12v4H2v-4L4 4z M2 15h20 M16 18h.01 M19 18h.01',clock:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 7v5l3 2',terminal:'M4 5l6 7-6 7 M13 19h7',folder:'M3 7V4h6l3 3h9v13H3V7z',file:'M14 2H4v20h16V8l-6-6z M14 2v6h6 M8 13h8 M8 17h6',shield:'M12 2l9 4v6c0 5-9 10-9 10S3 17 3 12V6l9-4z M8 12l3 3 5-6',key:'M15 3a6 6 0 1 0 0 12 6 6 0 0 0 0-12 M10 13l-8 8 M2 17l4 4 M5 14l3 3 M17 7h.01',refresh:'M20 7v5h-5 M4 17v-5h5 M6.1 6a8 8 0 0 1 13 1 M4.9 17a8 8 0 0 0 13 1',sun:'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10 M12 1v2 M12 21v2 M1 12h2 M21 12h2 M4 4l1 1 M19 19l1 1 M4 20l1-1 M19 5l1-1',logout:'M9 4H3v16h6 M14 8l4 4-4 4 M8 12h13',menu:'M3 6h18 M3 12h18 M3 18h18',search:'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14 M16 16l5 5',arrow:'M5 12h14 M14 7l5 5-5 5',plus:'M12 5v14 M5 12h14',close:'M6 6l12 12 M18 6L6 18',play:'M7 3l14 9-14 9V3z',stop:'M5 5h14v14H5z',edit:'M15 3l6 6 M3 21l5-1L21 7l-5-5L3 15v6z',info:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20 M12 11v6 M12 7h.01',check:'M5 12l4 4L19 6',lock:'M5 10h14v12H5z M8 10V6a4 4 0 0 1 8 0v4',chevron:'M9 5l7 7-7 7',up:'M12 19V5 M5 12l7-7 7 7',network:'M9 2h6v6H9z M2 16h6v6H2z M16 16h6v6h-6z M12 8v4 M5 16v-4h14v4',archive:'M4 4h16v4H4z M6 8v12h12V8 M10 12h4 M10 15h4',image:'M4 4h16v16H4z M8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4 M4 17l6-6 4 4 2-2 4 4',copy:'M8 4h12v14H8z M4 8v12h12',external:'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6 M15 3h6v6 M10 14L21 3',palette:'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10c1.84 0 3.32-1.48 3.32-3.32 0-.85-.34-1.63-.89-2.2-.53-.54-.86-1.28-.86-2.09 0-1.66 1.34-3 3-3h1.72c2.6 0 4.71-2.11 4.71-4.71C22 6.14 17.52 2 12 2zm-5.5 9c-.83 0-1.5-.67-1.5-1.5S5.67 8 6.5 8s1.5.67 1.5 1.5S7.33 11 6.5 11zm3-4C8.67 7 8 6.33 8 5.5S8.67 4 9.5 4s1.5.67 1.5 1.5S10.33 7 9.5 7zm5 0c-.83 0-1.5-.67-1.5-1.5S13.67 4 14.5 4s1.5.67 1.5 1.5S15.33 7 14.5 7zm3 4c-.83 0-1.5-.67-1.5-1.5S16.67 8 17.5 8s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z',eye:'M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6',eyeOff:'M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94 M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19 m-6.72-1.07a3 3 0 1 1-4.24-4.24 M1 1l22 22'};
 const icon=name=>`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[name]||paths.server}"/></svg>`;
 function icons(){ $$('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon)); }
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -49,14 +49,15 @@ function syncRouteState(){
  try{sessionStorage.setItem('panel-route-state',JSON.stringify({view,sub,dockerTab,websiteCategory,websiteTab,databaseCategory,nativeDatabaseTab,monitoringCategory}));}catch{}
 }
 function restoreRouteState(){
- const validViews=['overview','docker','websites','databases','monitoring','system','users','tasks','appearance'];
+ const validViews=['overview','docker','git','websites','databases','monitoring','system','users','tasks','appearance'];
  const h=location.hash.replace(/^#\/?/,'').split('/').filter(Boolean);
  if(h[0]==='security'||h[0]==='waf'){h[0]='overview';location.hash='#/overview';}
  if(h[0]==='applications')h[0]='websites';
+ if(h[0]==='system'&&h[1]==='git'){view='git';location.hash='#/git';return;}
  if(h[0]&&validViews.includes(h[0])){
   view=h[0];
   const d=h[1];
-  if(view==='system'&&['firewall','terminal','files','git','backups','cron','notifications','tunnel','wireguard','readiness','ai','access','grafana'].includes(d))sub=d;
+  if(view==='system'&&['firewall','terminal','files','backups','cron','notifications','tunnel','wireguard','readiness','ai','access'].includes(d))sub=d;
   if(view==='monitoring'&&['console','setup','metrics','health'].includes(d))monitoringCategory=d;
   if(view==='docker'&&['containers','apps','compose','networks','images','registry','volumes','cleanup'].includes(d))dockerTab=d;
   if(view==='databases'&&['all','mysql','postgresql','redis','mariadb'].includes(d))databaseCategory=d;
@@ -159,7 +160,6 @@ function systemNavTabs(){
   <button class="tab ${sub==='firewall'?'active':''}" data-sys-subtab="firewall" type="button" role="tab" aria-selected="${sub==='firewall'}">${icon('shield')} Firewall</button>
   <button class="tab ${sub==='terminal'?'active':''}" data-sys-subtab="terminal" type="button" role="tab" aria-selected="${sub==='terminal'}">${icon('terminal')} Terminal</button>
   <button class="tab ${sub==='files'?'active':''}" data-sys-subtab="files" type="button" role="tab" aria-selected="${sub==='files'}">${icon('folder')} File manager</button>
-  <button class="tab ${sub==='git'?'active':''}" data-sys-subtab="git" type="button" role="tab" aria-selected="${sub==='git'}">${icon('file')} Git Repositories</button>
   <button class="tab ${sub==='backups'?'active':''}" data-sys-subtab="backups" type="button" role="tab" aria-selected="${sub==='backups'}">${icon('disk')} Cloud Backups &amp; S3</button>
   <button class="tab ${sub==='cron'?'active':''}" data-sys-subtab="cron" type="button" role="tab" aria-selected="${sub==='cron'}">${icon('clock')} Crontab Tasks</button>
   <button class="tab ${sub==='notifications'?'active':''}" data-sys-subtab="notifications" type="button" role="tab" aria-selected="${sub==='notifications'}">${icon('overview')} Notifications</button>
@@ -218,6 +218,7 @@ async function render(){if(!canLeaveWebsite())return;disposeSecurityCenter();dis
  const headingMap={
   overview:['Overview','Real-time host telemetry, mounted storage and active workloads','Overview'],
   docker:dockerTitles[dockerTab]||dockerTitles.containers,
+  git:['Git Server & Backups','Self-hosted Git repositories, automated GitHub mirrors & offline disaster recovery','Git Server'],
   websites:websiteTab!=='sites'?websiteTitles[websiteTab]:(websiteTitles[websiteCategory]||websiteTitles.all),
   databases:[dbNames[databaseCategory]||'Databases','Native APT-managed database services and cluster controls','Databases / '+(dbNames[databaseCategory]||'All')],
   monitoring:monitoringTitles[monitoringCategory]||monitoringTitles.console,
@@ -228,7 +229,7 @@ async function render(){if(!canLeaveWebsite())return;disposeSecurityCenter();dis
  };
  if(view==='waf'||view==='security'){view='overview';location.hash='#/overview';}
  setHeading(...(headingMap[view]||['Overview','','Overview']));
- document.body.dataset.view=view;content.innerHTML='<div class="loading-state">Loading your workspace…</div>';if(view==='overview')await overview(id);if(view==='applications'){view='websites';await websitesPage(id);}if(view==='docker')await docker(id);if(view==='monitoring')await monitoringPage();if(view==='system')await system();if(view==='websites')await websitesPage(id);if(view==='databases')await databasesPage(id);if(view==='tasks')await tasksPage();if(view==='users')await users();if(view==='appearance')await appearancePage();}catch(e){if(id!==generation)return;if(e.status===401){await login();}else{content.innerHTML=`<div class="card">${empty('Unable to load this section',e.message,'info')}</div>`;notify(e.message);}}}
+ document.body.dataset.view=view;content.innerHTML='<div class="loading-state">Loading your workspace…</div>';if(view==='overview')await overview(id);if(view==='applications'){view='websites';await websitesPage(id);}if(view==='docker')await docker(id);if(view==='git')await gitPage();if(view==='monitoring')await monitoringPage();if(view==='system')await system();if(view==='websites')await websitesPage(id);if(view==='databases')await databasesPage(id);if(view==='tasks')await tasksPage();if(view==='users')await users();if(view==='appearance')await appearancePage();}catch(e){if(id!==generation)return;if(e.status===401){await login();}else{content.innerHTML=`<div class="card">${empty('Unable to load this section',e.message,'info')}</div>`;notify(e.message);}}}
 const ACCENT_PRESETS=[
  {id:'gold',name:'Imperial Gold (Default)',desc:'Luxury brushed metallic gold & warm amber. Mission-control elegance with maximum readability.',primary:'#f59e0b',gradient:'linear-gradient(135deg, #f59e0b, #d97706)'},
  {id:'emerald',name:'Cyber Emerald',desc:'High-tech terminal emerald green. Matrix & hacker aesthetic.',primary:'#10b981',gradient:'linear-gradient(135deg, #10b981, #059669)'},
@@ -547,7 +548,8 @@ function openDeployAppModal(app){
 }
 
 async function gitPage(){
-  $("#system-content").innerHTML="<div class=\"loading-state\">Reading local Git server and mirror repositories…</div>";
+  const target = view==='git' ? content : ($('#system-content')||content);
+  target.innerHTML="<div class=\"loading-state\">Reading local Git server and mirror repositories…</div>";
   try{
     const git = await api("/api/git/status").catch(e=>({active:false,repos:[],error:e.message}));
     const repos = git.repos || [];
@@ -573,7 +575,7 @@ async function gitPage(){
       return iv;
     }
 
-    $("#system-content").innerHTML=`
+    target.innerHTML=`
       <div class="toolbar" style="margin-bottom:16px">
         <div class="section-table-heading">
           <h2>Git Repositories &amp; GitHub Backups</h2>
@@ -679,7 +681,7 @@ async function gitPage(){
                 <tr>
                   <td>
                     <div class="table-name">
-                      <span class="table-icon">${icon("file")}</span>
+                      <span class="table-icon">${icon("git")}</span>
                       <div>
                         <strong><a href="${esc(r.htmlUrl)}" target="_blank" rel="noopener noreferrer">${esc(r.fullName||r.name)}</a></strong>
                         ${r.originalUrl ? `<small class="mono muted" style="display:block;font-size:11px">Upstream: ${esc(r.originalUrl.replace(/^https?:\/\/github\.com\//,"github.com/"))}</small>` : ""}
@@ -803,7 +805,8 @@ git push origin main</pre>
     });
 
   }catch(e){
-    $("#system-content").innerHTML=empty("Git server is unavailable",e.message,"file");
+    const target = view==='git' ? content : ($('#system-content')||content);
+    target.innerHTML=empty("Git server is unavailable",e.message,"file");
   }
 }
 async function registryPanel(){
@@ -1704,9 +1707,11 @@ function initAiAssistant(){
       const btn=e.target.closest('[data-ai-action]');
       if(!btn) return;
       const act=btn.dataset.aiAction;
-      if(act==='waf') route('waf');
+      if(act==='waf') route('overview');
       if(act==='docker-containers'){dockerTab='containers';route('docker');}
       if(act==='docker-apps'){dockerTab='apps';route('docker');}
+      if(act==='docker-registry'){dockerTab='registry';route('docker');}
+      if(act==='git-page') route('git');
       if(act==='system-backups'){sub='backups';route('system');}
     });
   }
@@ -1736,48 +1741,68 @@ function initAiAssistant(){
       if(lowPrompt.includes('health')||lowPrompt.includes('load')||lowPrompt.includes('cpu')||lowPrompt.includes('memory')){
         const m=await api('/api/metrics').catch(()=>null);
         if(m){
-          replyText=`🖥️ <strong>Host Telemetry:</strong><br>
-            • CPU Usage: <strong>${m.cpu?.toFixed(1)}%</strong> (${m.cpuCount||1} cores)<br>
-            • Memory Used: <strong>${(m.memory?.used/(1024**3)).toFixed(2)} / ${(m.memory?.total/(1024**3)).toFixed(2)} GB</strong> (${((m.memory?.used/m.memory?.total)*100).toFixed(1)}%)<br>
-            • Disk Free: <strong>${(m.disk?.available/(1024**3)).toFixed(1)} GB</strong> (${m.disk?.percent}% used)<br>
-            • Host Uptime: <strong>${Math.round((m.uptime||0)/3600)} hours</strong>`;
+          replyText=`<div class="ai-reply-title">Host Telemetry &amp; Resources</div>`+
+            `• CPU Usage: <strong>${m.cpu?.toFixed(1)}%</strong> (${m.cpuCount||1} cores)<br>`+
+            `• Memory Used: <strong>${(m.memory?.used/(1024**3)).toFixed(2)} / ${(m.memory?.total/(1024**3)).toFixed(2)} GB</strong> (${((m.memory?.used/m.memory?.total)*100).toFixed(1)}%)<br>`+
+            `• Disk Free: <strong>${(m.disk?.available/(1024**3)).toFixed(1)} GB</strong> (${m.disk?.percent}% used)<br>`+
+            `• Host Uptime: <strong>${Math.round((m.uptime||0)/3600)} hours</strong>`;
         } else {
           replyText='Unable to read metrics at this moment.';
         }
       } else if(lowPrompt.includes('security')||lowPrompt.includes('block')||lowPrompt.includes('ban')||lowPrompt.includes('threat')||lowPrompt.includes('waf')){
-        replyText='🛡️ <strong>Security Software Stack:</strong><br>All security modules (Coraza WAF, CrowdSec, Suricata IDS, and nftables redirects) have been completely removed as requested. Direct ingress is enabled with no interception.';
-      } else if(lowPrompt.includes('container')||lowPrompt.includes('docker')){
+        replyText=`<div class="ai-reply-title">Security &amp; Ingress</div>`+
+          `Direct ingress enabled with minimal latency. Heavy security interception suites (Coraza WAF, CrowdSec, Suricata) have been retired as requested.`;
+      } else if(lowPrompt.includes('container')||lowPrompt.includes('docker')&&!lowPrompt.includes('registry')){
         const d=await api('/api/docker').catch(()=>null);
         if(d?.containers){
           const running=d.containers.filter(c=>c.State==='running');
-          replyText=`📦 <strong>Docker Containers (${running.length} running / ${d.containers.length} total):</strong><br>`+
+          replyText=`<div class="ai-reply-title">Docker Containers (${running.length} running / ${d.containers.length} total)</div>`+
             d.containers.slice(0,6).map(c=>`• <code>${esc(c.Names)}</code>: ${c.State==='running'?'<span style="color:var(--green)">running</span>':'<span style="color:var(--muted)">stopped</span>'} (${esc(c.Status)})`).join('<br>')+
             (d.containers.length>6?`<br><em>...and ${d.containers.length-6} more</em>`:'')+
             `<br><button class="button secondary small" style="margin-top:6px" data-ai-action="docker-containers">Manage Containers</button>`;
         } else {
           replyText='Docker Engine is not running or accessible.';
         }
+      } else if(lowPrompt.includes('registry')){
+        replyText=`<div class="ai-reply-title">Self-Hosted Docker Registry</div>`+
+          `• Registry Endpoint: <code>doc.cyberpross.cc</code> (Proxy: <code>127.0.0.1:5001</code>)<br>`+
+          `• Authentication: Basic Auth (htpasswd protected)<br>`+
+          `• Push Command: <code>docker tag my-image doc.cyberpross.cc/my-image:latest && docker push doc.cyberpross.cc/my-image:latest</code><br>`+
+          `<button class="button secondary small" style="margin-top:6px" data-ai-action="docker-registry">Open Docker Registry</button>`;
+      } else if(lowPrompt.includes('git')||lowPrompt.includes('mirror')||lowPrompt.includes('repo')){
+        const g=await api('/api/git/status').catch(()=>null);
+        if(g){
+          const mirrors=(g.repos||[]).filter(r=>r.mirror);
+          replyText=`<div class="ai-reply-title">Git Server &amp; GitHub Mirrors</div>`+
+            `• Status: ${g.active?pill('Local Git Online','green'):pill('Offline','amber')}<br>`+
+            `• Repositories: <strong>${g.repos?.length||0}</strong> (${mirrors.length} GitHub auto-mirrors)<br>`+
+            `• Domain Hostname: <code>${esc(g.domain||'git.cyberpross.cc')}</code><br>`+
+            (mirrors.length?`• Active Mirrors: ${mirrors.slice(0,4).map(m=>`<code>${esc(m.name)}</code>`).join(', ')}<br>`:'')+
+            `<button class="button secondary small" style="margin-top:6px" data-ai-action="git-page">Open Git Server</button>`;
+        } else {
+          replyText='Git server is not reachable.';
+        }
       } else if(lowPrompt.includes('app')||lowPrompt.includes('store')||lowPrompt.includes('catalog')){
         const apps=await api('/api/apps/catalog').catch(()=>[]);
-        replyText=`🚀 <strong>1-Click Open-Source App Store:</strong><br>`+
+        replyText=`<div class="ai-reply-title">1-Click Open-Source App Store</div>`+
           apps.slice(0,5).map(a=>`• <strong>${a.name}</strong> (${a.category}) - ${a.installed?'<span style="color:var(--green)">Installed</span>':'Available'}`).join('<br>')+
           `<br><button class="button primary small" style="margin-top:6px" data-ai-action="docker-apps">Open App Store</button>`;
       } else if(lowPrompt.includes('backup')||lowPrompt.includes('s3')){
         const b=await api('/api/backup/cloud/list').catch(()=>null);
-        replyText=`💾 <strong>S3 Cloud Backups:</strong><br>`+
+        replyText=`<div class="ai-reply-title">S3 Cloud Backups</div>`+
           (b?.configured?`• Storage Bucket: <code>${esc(b.bucket)}</code><br>• Stored Snapshots: <strong>${b.items?.length||0}</strong>`:`• S3 storage is not yet configured.<br><button class="button secondary small" style="margin-top:6px" data-ai-action="system-backups">Configure S3</button>`);
       } else if(lowPrompt.includes('ssl')||lowPrompt.includes('cert')||lowPrompt.includes('https')||lowPrompt.includes('tls')||lowPrompt.includes('tunnel')||lowPrompt.includes('cloudflare')){
         const cf=await api('/api/cloudflare/summary').catch(()=>({health:'Connected',connections:4}));
-        replyText=`☁️ <strong>Cloudflare Tunnel Architecture:</strong><br>
-          • <strong>Status:</strong> ${pill(cf.health||'Connected','green')} (${cf.connections||4} edge connections)<br>
-          • <strong>Edge HTTPS:</strong> Automatically provided and renewed by Cloudflare for all subdomains.<br>
-          • <strong>Origin Transport:</strong> Encrypted WireGuard/QUIC tunnel to loopback HTTP (<code>127.0.0.1</code>).<br>
-          • <strong>No Local SSL Needed:</strong> Because Cloudflare terminates SSL at the edge, no Let's Encrypt / Certbot or open firewall ports (80/443) are required.<br>
-          • <strong>Subdomains:</strong> Just route your subdomain in Cloudflare Zero Trust to <code>http://127.0.0.1:&lt;port&gt;</code>!`;
+        replyText=`<div class="ai-reply-title">Cloudflare Zero-Trust Ingress</div>`+
+          `• <strong>Status:</strong> ${pill(cf.health||'Connected','green')} (${cf.connections||4} edge connections)<br>`+
+          `• <strong>Edge HTTPS:</strong> Automatically provided and renewed by Cloudflare for all subdomains.<br>`+
+          `• <strong>Origin Transport:</strong> Encrypted WireGuard/QUIC tunnel to loopback HTTP (<code>127.0.0.1</code>).<br>`+
+          `• <strong>No Local SSL Needed:</strong> Because Cloudflare terminates SSL at the edge, no Let's Encrypt / Certbot or open firewall ports (80/443) are required.<br>`+
+          `• <strong>Subdomains:</strong> Just route your subdomain in Cloudflare Zero Trust to <code>http://127.0.0.1:&lt;port&gt;</code>!`;
       } else {
         const aiRes=await post('/api/grafana/ai',{prompt,confirm:true}).catch(async()=>{
           const g=await api('/api/ai/graph?action=digest').catch(()=>null);
-          return {answer:`Server telemetry digest: ${g?.containers?.length||0} containers, ${g?.websites?.length||0} websites, Coraza WAF active.`,provider:'local',model:'graphify-digest'};
+          return {answer:`Server telemetry digest: ${g?.containers?.length||0} containers, ${g?.websites?.length||0} websites. Inbuilt zero-load telemetry active.`,provider:'local',model:'graphify-digest'};
         });
         if(aiRes&&aiRes.answer){
           replyText=`<div class="ai-reply-header" style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">${pill(aiRes.provider+' · '+(aiRes.model||'AI'),aiRes.provider==='openrouter'?'gold':aiRes.provider==='openai'?'green':'blue')}${pill('Inbuilt Telemetry','green')}</div><div>${esc(aiRes.answer).replace(/\n\n/g,'<br><br>').replace(/\n/g,'<br>')}</div>`;

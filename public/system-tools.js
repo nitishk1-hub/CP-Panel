@@ -39,11 +39,11 @@ async function terminalPage(){
    </div>
    <div class="term-ide-actions">
     <button id="term-palette-btn" class="term-pill-btn" type="button" title="Command Palette, Snippets &amp; AI Shell Assistant (Ctrl+K)"><span>⌘K</span><span>Command Palette &amp; AI</span></button>
-    <button id="term-split-btn" class="term-bar-btn" type="button" title="Toggle Side-by-Side Split View (Alt+S)">◫ Split</button>
-    <button id="term-broadcast-btn" class="term-bar-btn" type="button" title="Broadcast keystrokes to all open sessions">📡 Broadcast</button>
+    <button id="term-split-btn" class="term-bar-btn" type="button" title="Toggle Side-by-Side Split View (Alt+S)">${icon('layers')} Split</button>
+    <button id="term-broadcast-btn" class="term-bar-btn" type="button" title="Broadcast keystrokes to all open sessions">${icon('network')} Broadcast</button>
     <button id="term-search-btn" class="term-bar-btn" type="button" title="Find in terminal (Ctrl+F)" aria-label="Search terminal">${icon('search')}</button>
     <div class="term-settings-wrap">
-     <button id="term-settings-btn" class="term-bar-btn" type="button" title="Terminal Preferences &amp; Session Export" aria-label="Terminal preferences">⚙</button>
+     <button id="term-settings-btn" class="term-bar-btn" type="button" title="Terminal Preferences &amp; Session Export" aria-label="Terminal preferences">${icon('server')}</button>
      <div id="term-settings-popover" class="term-popover term-settings-popover" hidden>
       <div class="term-pop-head"><strong>Terminal Preferences</strong></div>
       <label>Color Theme<select id="terminal-theme"><option value="cyberdark" ${savedTheme==='cyberdark'?'selected':''}>CyberDark</option><option value="midnight" ${savedTheme==='midnight'?'selected':''}>Midnight Blue</option><option value="solarized" ${savedTheme==='solarized'?'selected':''}>Solarized Dark</option><option value="matrix" ${savedTheme==='matrix'?'selected':''}>Matrix Green</option><option value="light" ${savedTheme==='light'?'selected':''}>Paper Light</option></select></label>
@@ -74,7 +74,7 @@ async function terminalPage(){
      </div>
      <form id="term-ai-form" class="term-palette-input-row">
       <input id="term-palette-input" placeholder="Search runbooks, or describe a command for AI to generate (e.g. 'find files over 100MB in /var')…" autocomplete="off">
-      <button type="submit" class="button primary small">✨ AI Generate</button>
+      <button type="submit" class="button primary small">${icon('terminal')} Generate Command</button>
       <button id="term-save-snippet" type="button" class="button secondary small" title="Save input as reusable snippet">+ Save Snippet</button>
      </form>
      <div id="term-ai-suggestion" class="term-ai-suggestion" hidden></div>
@@ -235,7 +235,7 @@ async function terminalPage(){
   const menu=$('#term-target-menu');
   if(!menu.hidden){menu.hidden=true;return;}
   menu.hidden=false;
-  menu.innerHTML='<div class="term-pop-head"><strong>Launch Shell Target</strong></div><button type="button" class="term-menu-item" data-target-cmd=""><span>💻 New Host Root Shell (bash)</span></button><button type="button" class="term-menu-item" data-target-split="htop || top"><span>◫ Split Pane: Live Resource Monitor (htop)</span></button><button type="button" class="term-menu-item" data-target-split="journalctl -f -n 25"><span>◫ Split Pane: Live System Journal</span></button><div class="term-pop-head"><strong>Attach to Running Container</strong></div><div id="term-container-targets" class="muted tiny" style="padding:6px 10px">Loading containers…</div>';
+  menu.innerHTML=`<div class="term-pop-head"><strong>Launch Shell Target</strong></div><button type="button" class="term-menu-item" data-target-cmd=""><span>${icon('terminal')} New Host Root Shell (bash)</span></button><button type="button" class="term-menu-item" data-target-split="htop || top"><span>${icon('layers')} Split Pane: Live Resource Monitor (htop)</span></button><button type="button" class="term-menu-item" data-target-split="journalctl -f -n 25"><span>${icon('cpu')} Split Pane: Live System Journal</span></button><div class="term-pop-head"><strong>Attach to Running Container</strong></div><div id="term-container-targets" class="muted tiny" style="padding:6px 10px">Loading containers…</div>`;
   const bindItems=()=>{
    menu.querySelectorAll('[data-target-cmd]').forEach(b=>b.onclick=()=>{menu.hidden=true;createSession({title:b.dataset.targetTitle||null,initialCommand:b.dataset.targetCmd||null});});
    menu.querySelectorAll('[data-target-split]').forEach(b=>b.onclick=()=>{menu.hidden=true;createSession({title:'Monitor',initialCommand:b.dataset.targetSplit,split:true});});
@@ -246,7 +246,7 @@ async function terminalPage(){
    const running=(d.containers||[]).filter(c=>c.State==='running');
    const slot=$('#term-container-targets');
    if(slot){
-    slot.outerHTML=running.length?running.map(c=>`<button type="button" class="term-menu-item" data-target-title="🐳 ${esc(c.Names)}" data-target-cmd="docker exec -it ${esc(c.Names)} /bin/sh -c 'if command -v bash >/dev/null; then exec bash; else exec sh; fi'"><span>🐳 ${esc(c.Names)}</span><small class="muted">${esc(c.Image.split(':')[0])}</small></button>`).join(''):'<div class="muted tiny" style="padding:6px 10px">No running containers</div>';
+    slot.outerHTML=running.length?running.map(c=>`<button type="button" class="term-menu-item" data-target-title="${esc(c.Names)}" data-target-cmd="docker exec -it ${esc(c.Names)} /bin/sh -c 'if command -v bash >/dev/null; then exec bash; else exec sh; fi'"><span>${icon('docker')} ${esc(c.Names)}</span><small class="muted">${esc(c.Image.split(':')[0])}</small></button>`).join(''):'<div class="muted tiny" style="padding:6px 10px">No running containers</div>';
     bindItems();
    }
   }catch{}
@@ -259,7 +259,7 @@ async function terminalPage(){
    ...customSnippets.map((c,i)=>({cat:'Saved Snippet',title:c.title||c.cmd,cmd:c.cmd,customIndex:i})),
    ...defaultRunbooks
   ].filter(r=>!q||(r.title+' '+r.cmd+' '+r.cat).toLowerCase().includes(q));
-  $('#term-palette-list').innerHTML=all.map((r,i)=>`<div class="term-palette-row"><button type="button" class="term-palette-run" data-run-idx="${i}"><div><strong>${esc(r.title)}</strong> <span class="badge">${esc(r.cat)}</span></div><code>${esc(r.cmd)}</code></button>${r.customIndex!==undefined?`<button type="button" class="icon-button danger term-del-snip" data-del-snip="${r.customIndex}" title="Delete snippet">${icon('trash')}</button>`:''}</div>`).join('')||'<p class="muted card-pad">No matching runbooks. Press "✨ AI Generate" above to synthesize a command from your description.</p>';
+  $('#term-palette-list').innerHTML=all.map((r,i)=>`<div class="term-palette-row"><button type="button" class="term-palette-run" data-run-idx="${i}"><div><strong>${esc(r.title)}</strong> <span class="badge">${esc(r.cat)}</span></div><code>${esc(r.cmd)}</code></button>${r.customIndex!==undefined?`<button type="button" class="icon-button danger term-del-snip" data-del-snip="${r.customIndex}" title="Delete snippet">${icon('trash')}</button>`:''}</div>`).join('')||'<p class="muted card-pad">No matching runbooks. Press "Generate Command" above to synthesize a command from your description.</p>';
   $$('[data-run-idx]').forEach(b=>b.onclick=()=>{
    const item=all[Number(b.dataset.runIdx)];
    $('#term-palette-overlay').hidden=true;
