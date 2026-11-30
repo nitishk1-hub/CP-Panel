@@ -624,6 +624,9 @@ html[data-theme="dark"] .security-kpi-card {
   z-index: 8;
   backdrop-filter: blur(12px);
 }
+.tabs:empty {
+  display: none !important;
+}
 .tabs .tab .badge {
   margin-left: 6px;
   background: var(--surface-alt);

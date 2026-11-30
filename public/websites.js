@@ -8,30 +8,10 @@ const websiteType=t=>({static:'Static',node:'Node.js',python:'Python',php:'PHP',
 const websiteState=s=>s.archived?pill('Archived'):s.state==='published'?pill(['static','proxy'].includes(s.type)?'Published':s.runtimeState==='running'?'Running':s.runtimeState||'Published',['static','proxy'].includes(s.type)||s.runtimeState==='running'?'green':'amber'):pill(s.state==='draft'?'Draft':'Stopped');
 
 function websiteNavTabs(){
-  const current=websiteTab!=='sites'?websiteTab:websiteCategory;
-  return `<div class="tabs website-tabs" role="tablist" aria-label="Website categories & runtimes">
-    <button class="tab ${current==='all'?'active':''}" data-website-subtab="all" data-website-mode="sites" type="button" role="tab" aria-selected="${current==='all'}">${icon('globe')} All websites</button>
-    <button class="tab ${current==='proxy'?'active':''}" data-website-subtab="proxy" data-website-mode="sites" type="button" role="tab" aria-selected="${current==='proxy'}">${icon('network')} Reverse proxy</button>
-    <button class="tab ${current==='static'?'active':''}" data-website-subtab="static" data-website-mode="sites" type="button" role="tab" aria-selected="${current==='static'}">${icon('globe')} Static websites</button>
-    <button class="tab ${current==='node'?'active':''}" data-website-subtab="node" data-website-mode="sites" type="button" role="tab" aria-selected="${current==='node'}">${icon('file')} Node.js</button>
-    <button class="tab ${current==='php'?'active':''}" data-website-subtab="php" data-website-mode="sites" type="button" role="tab" aria-selected="${current==='php'}">${icon('file')} PHP</button>
-    <button class="tab ${current==='python'?'active':''}" data-website-subtab="python" data-website-mode="sites" type="button" role="tab" aria-selected="${current==='python'}">${icon('file')} Python</button>
-    <button class="tab ${current==='runtimes'?'active':''}" data-website-subtab="runtimes" data-website-mode="runtimes" type="button" role="tab" aria-selected="${current==='runtimes'}">${icon('cpu')} Runtimes</button>
-    <button class="tab ${current==='engine'?'active':''}" data-website-subtab="engine" data-website-mode="engine" type="button" role="tab" aria-selected="${current==='engine'}">${icon('server')} Web engine</button>
-  </div>`;
+  return '';
 }
 
-function bindWebsiteSubnav(){
-  $$('[data-website-subtab]').forEach(b=>{
-    b.onclick=action(async()=>{
-      const mode=b.dataset.websiteMode;
-      const sub=b.dataset.websiteSubtab;
-      if(mode==='sites'){websiteTab='sites';websiteCategory=sub;}
-      else{websiteTab=sub;websiteCategory='all';}
-      route('websites');
-    });
-  });
-}
+function bindWebsiteSubnav(){}
 
 async function websitesPage(id){
   if(me.role!=='admin'){

@@ -22,24 +22,10 @@ function nativeDatabaseService(s,d){const disabled=!d.canManage||d.busy?'disable
 return `<div class="card management-card"><div class="toolbar"><h2>Service</h2><div class="toolbar-group">${s.canControl?`<button class="button ${running?'secondary':'primary'} native-service" data-engine="${s.engine}" data-operation="${running?'stop':'start'}" ${disabled}>${running?'Stop':'Start'}</button><button class="button secondary native-service" data-engine="${s.engine}" data-operation="restart" ${disabled}>Restart</button>`:''}</div></div><div class="card-pad">${s.error&&s.error!==d.error?notice(s.error,'warning'):''}<dl class="database-service-facts"><div><dt>System service</dt><dd><code>${esc(s.service.unit)}</code></dd></div><div><dt>Process</dt><dd>${s.engine==='postgresql'?'Managed per cluster':s.service.pid?'PID '+s.service.pid:'Not running'}</dd></div><div><dt>Start on boot</dt><dd>${startup?'Enabled':s.service.enabled==='disabled'?'Disabled':esc(s.service.enabled||'Not reported')}${s.canControl?`<button class="button small secondary native-service" data-engine="${s.engine}" data-operation="${startup?'disable':'enable'}" ${disabled}>${startup?'Disable':'Enable'}</button>`:''}</dd></div></dl>${s.clusters?.length?`<h3 class="database-clusters-title">PostgreSQL clusters</h3><div class="table-wrap"><table class="management-table"><thead><tr><th>Version / cluster</th><th>Port</th><th>Status</th></tr></thead><tbody>${s.clusters.map(c=>`<tr><td>${esc(c.version+' / '+c.name)}</td><td>${c.port||'—'}</td><td>${pill(nativeDatabaseState(c.state),c.state==='running'?'green':'')}</td></tr>`).join('')}</tbody></table></div><p class="field-help">Service actions apply to all listed clusters.</p>`:''}</div></div>`;}
 function nativeDatabasePackages(s,d){return `<div class="card management-card"><div class="toolbar"><h2>Software packages</h2>${s.managedByApt?`<button class="button secondary native-package" data-engine="${s.engine}" data-operation="update" ${!d.canManage||d.busy?'disabled':''}>Check for updates</button>`:''}</div><div class="table-wrap"><table class="management-table"><thead><tr><th>Package</th><th>Installed version</th></tr></thead><tbody>${(s.packages||[]).map(p=>`<tr><td><code>${esc(p.name)}</code></td><td>${esc(p.version)}</td></tr>`).join('')||'<tr><td colspan="2">No packages managed by the system package manager.</td></tr>'}</tbody></table></div>${s.managedByApt?`<div class="database-removal"><div><h3>Uninstall software</h3><p class="field-help">Database files and configuration are retained. Review the removal plan before confirming.</p></div><button class="button danger native-package" data-engine="${s.engine}" data-operation="uninstall" ${!d.canManage||d.busy?'disabled':''}>Uninstall</button></div>`:''}</div>`;}
 function databaseNavTabs(){
-  return `<div class="tabs database-tabs" role="tablist" aria-label="Database engines">
-    <button class="tab ${databaseCategory==='all'?'active':''}" data-database-subtab="all" type="button" role="tab" aria-selected="${databaseCategory==='all'}">${icon('disk')} All databases</button>
-    <button class="tab ${databaseCategory==='mysql'?'active':''}" data-database-subtab="mysql" type="button" role="tab" aria-selected="${databaseCategory==='mysql'}"><span class="database-engine-mark" aria-hidden="true">M</span> MySQL</button>
-    <button class="tab ${databaseCategory==='postgresql'?'active':''}" data-database-subtab="postgresql" type="button" role="tab" aria-selected="${databaseCategory==='postgresql'}"><span class="database-engine-mark" aria-hidden="true">P</span> PostgreSQL</button>
-    <button class="tab ${databaseCategory==='redis'?'active':''}" data-database-subtab="redis" type="button" role="tab" aria-selected="${databaseCategory==='redis'}"><span class="database-engine-mark" aria-hidden="true">R</span> Redis</button>
-    <button class="tab ${databaseCategory==='mariadb'?'active':''}" data-database-subtab="mariadb" type="button" role="tab" aria-selected="${databaseCategory==='mariadb'}"><span class="database-engine-mark" aria-hidden="true">M</span> MariaDB</button>
-  </div>`;
+  return '';
 }
 
-function bindDatabaseSubnav(){
-  $$('[data-database-subtab]').forEach(b=>{
-    b.onclick=action(async()=>{
-      databaseCategory=b.dataset.databaseSubtab;
-      nativeDatabaseTab='service';
-      route('databases');
-    });
-  });
-}
+function bindDatabaseSubnav(){}
 
 async function databasesPage(id=generation){const category=databaseCategory,tab=nativeDatabaseTab,d=await api('/api/databases');if(id!==generation||view!=='databases'||category!==databaseCategory||tab!==nativeDatabaseTab)return;nativeDatabaseInventory=d;syncNativeDatabaseNavigation(d);const renderKey=JSON.stringify([category,tab,d]);if(renderKey===nativeDatabaseRenderKey&&content.querySelector('.database-overview,.database-context')){if(tab==='logs')await loadNativeDatabaseLogs(category,id);return;}nativeDatabaseRenderKey=renderKey;
 const warning=`${d.error?notice(d.error,'warning'):''}${!d.host.supported?notice('Native installation supports Ubuntu and Debian with APT.','warning'):!d.canManage?notice('Service changes require the installed administrator service.','warning'):''}`;

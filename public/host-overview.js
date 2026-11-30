@@ -382,12 +382,7 @@ async function tunnelPage(){
 async function monitoringPage(){
  if(me.role!=="admin"){content.innerHTML=empty("Administrator access required","Monitoring and telemetry configuration require an administrator.","lock");return;}
  const s=await api("/api/grafana/status?fresh=1").catch(()=>({pollMode:"standard",scrapeEnabled:true,ai:{}}));
- const navBar=`<div class="tabs system-tabs" role="tablist" aria-label="Monitoring views">
-  <button class="tab ${monitoringCategory==="console"?"active":""}" data-monitoring-tab="console" type="button" role="tab" aria-selected="${monitoringCategory==="console"}">${icon("cpu")} Inbuilt Console</button>
-  <button class="tab ${monitoringCategory==="setup"?"active":""}" data-monitoring-tab="setup" type="button" role="tab" aria-selected="${monitoringCategory==="setup"}">${icon("key")} AI &amp; Settings</button>
-  <button class="tab ${monitoringCategory==="metrics"?"active":""}" data-monitoring-tab="metrics" type="button" role="tab" aria-selected="${monitoringCategory==="metrics"}">${icon("network")} Metrics &amp; Graphify</button>
-  <button class="tab ${monitoringCategory==="health"?"active":""}" data-monitoring-tab="health" type="button" role="tab" aria-selected="${monitoringCategory==="health"}">${icon("check")} Health &amp; Repairs</button>
- </div>`;
+ const navBar='';
  const strip=`<div class="system-status-strip"><div><span>Monitoring engine</span><strong>${pill("Inbuilt · Zero Load","green")}</strong></div><div><span>AI integration</span><strong>${pill(s.ai?.configured?`${s.ai.provider} · ${s.ai.keyHint}`:"Graphify Local AI",s.ai?.configured?"green":"blue")}</strong></div><div><span>Telemetry mode</span><strong>${pill(s.pollMode==="low-load"?"Low-load · 15s":s.pollMode==="offloaded"?"Offloaded · 60s":s.pollMode==="balanced"?"Balanced · 5s":"Live · 2s",s.pollMode==="low-load"||s.pollMode==="offloaded"?"green":"blue")}</strong></div><div><span>Prometheus scrapers</span><strong>${pill(s.scrapeEnabled?"Active":"Disabled",s.scrapeEnabled?"green":"amber")}</strong></div></div>`;
  if(monitoringCategory==="console"){
   const [m,docker]=await Promise.all([
