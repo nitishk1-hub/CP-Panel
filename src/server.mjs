@@ -302,7 +302,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
           }catch{}
           return send(200,{
             active,
-            giteaUrl:`http://${customDomain}`,
+            giteaUrl:`https://${customDomain}`,
             domain:customDomain,
             sshUrl:`ssh://git@${customDomain}:2222`,
             storageDir:'/opt/gitea/data',
@@ -315,8 +315,8 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
               mirror:r.mirror,
               private:r.private,
               size:r.size,
-              htmlUrl:r.html_url?.replace('http://127.0.0.1:3000',`http://${customDomain}`)||`http://${customDomain}/${r.full_name}`,
-              cloneUrl:r.clone_url?.replace('http://127.0.0.1:3000',`http://${customDomain}`)||`http://${customDomain}/${r.full_name}.git`,
+              htmlUrl:r.html_url?.replace('http://127.0.0.1:3000',`https://${customDomain}`)||`https://${customDomain}/${r.full_name}`,
+              cloneUrl:r.clone_url?.replace('http://127.0.0.1:3000',`https://${customDomain}`)||`https://${customDomain}/${r.full_name}.git`,
               sshUrl:r.ssh_url,
               originalUrl:r.original_url,
               defaultBranch:r.default_branch,
