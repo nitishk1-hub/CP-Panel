@@ -454,7 +454,7 @@ function openDeployAppModal(app){
       <div class="form-grid">
         <label>Stack Name<input name="name" value="${esc(app.id)}" required pattern="[a-z0-9_-]{2,32}"></label>
         <label>Host Port<input name="port" type="number" min="1024" max="65535" value="${app.suggestedPort||app.defaultPort}" required></label>
-        <label class="span-2">Custom Subdomain / Proxy (optional)<input name="domain" placeholder="e.g. ${esc(app.id)}.yourdomain.com"><span class="field-help">Automatically configures Nginx reverse proxy and Coraza WAF for this domain.</span></label>
+        <label class="span-2">Custom Subdomain / Proxy (optional)<input name="domain" placeholder="e.g. ${esc(app.id)}.yourdomain.com"><span class="field-help">Automatically configures Nginx reverse proxy for this domain.</span></label>
       </div>
       ${(app.envSchema||[]).length?`<h4 style="margin:14px 0 6px">Environment Configuration</h4>
         <div class="form-grid">

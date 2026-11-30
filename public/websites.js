@@ -122,7 +122,7 @@ function websiteOverview(s){
           <div class="app-hero-badges">
             ${pill('HTTP Port '+s.listenPort,'purple')}
             ${s.tls?pill('HTTPS Port '+s.tls.port,'green'):pill('HTTP Only','amber')}
-            ${pill('OpenResty Nginx + Coraza WAF','blue')}
+            ${pill('Direct Nginx Ingress','blue')}
           </div>
         </div>
       </div>
@@ -157,7 +157,7 @@ function websiteOverview(s){
         <div class="app-arch-specs">
           <div class="app-arch-spec-row"><span class="app-arch-spec-label">Configured Domains</span><span class="app-arch-spec-val">${s.domains.map(esc).join(', ')}</span></div>
           <div class="app-arch-spec-row"><span class="app-arch-spec-label">Internal Listen</span><span class="app-arch-spec-val"><code class="app-arch-spec-code">127.0.0.1:${s.listenPort}</code></span></div>
-          <div class="app-arch-spec-row"><span class="app-arch-spec-label">Coraza WAF</span><span class="app-arch-spec-val">OWASP Core Rule Set Active</span></div>
+          <div class="app-arch-spec-row"><span class="app-arch-spec-label">Ingress Mode</span><span class="app-arch-spec-val">Direct Nginx Reverse Proxy</span></div>
         </div>
       </div>
       <div class="app-arch-card card">
@@ -296,7 +296,7 @@ async function existingWebsiteWorkspace(s,tab='overview',extra=null){content.inn
           <div class="app-hero-badges">
             ${isAlgo?pill('Port 5000','purple'):(s.upstreams?.length?pill(s.upstreams[0],'purple'):'')}
             ${pill('OpenResty / Nginx Engine','blue')}
-            ${pill('Coraza WAF (OWASP CRS v4)','green')}
+            ${pill('Direct Low-Latency Ingress','green')}
             ${s.pair?pill('HTTPS Encrypted','green'):pill('HTTP / Edge SSL','blue')}
           </div>
         </div>
@@ -351,7 +351,7 @@ async function existingWebsiteWorkspace(s,tab='overview',extra=null){content.inn
             <div class="app-arch-spec-row"><span class="app-arch-spec-label">Public Domain</span><span class="app-arch-spec-val">${esc(primaryDomain)}</span></div>
             <div class="app-arch-spec-row"><span class="app-arch-spec-label">Internal Upstream</span><span class="app-arch-spec-val"><code class="app-arch-spec-code">${esc(upstreamTarget)}</code></span></div>
             <div class="app-arch-spec-row"><span class="app-arch-spec-label">Serving Ports</span><span class="app-arch-spec-val">${esc(listenAddresses)}</span></div>
-            <div class="app-arch-spec-row"><span class="app-arch-spec-label">WAF Defense</span><span class="app-arch-spec-val">Coraza OWASP CRS v4 Active</span></div>
+            <div class="app-arch-spec-row"><span class="app-arch-spec-label">Ingress Route</span><span class="app-arch-spec-val">Direct Fast Ingress Active</span></div>
             <div class="app-arch-spec-row"><span class="app-arch-spec-label">TLS Status</span><span class="app-arch-spec-val">${s.pair?'Origin Certificate Active':'Edge TLS via Cloudflare'}</span></div>
           </div>
         </div>
@@ -402,7 +402,7 @@ async function existingWebsiteWorkspace(s,tab='overview',extra=null){content.inn
           </div>
           <div class="app-arch-specs">
             <div class="app-arch-spec-row"><span class="app-arch-spec-label">Origin Certificate</span><span class="app-arch-spec-val">${s.pair?'Custom Certificate Saved':'Edge TLS / Direct HTTP'}</span></div>
-            <div class="app-arch-spec-row"><span class="app-arch-spec-label">WAF Protection</span><span class="app-arch-spec-val">Coraza OWASP CRS v4 Active</span></div>
+            <div class="app-arch-spec-row"><span class="app-arch-spec-label">Protection Mode</span><span class="app-arch-spec-val">Direct Minimal-Latency Ingress</span></div>
             <div class="app-arch-spec-row"><span class="app-arch-spec-label">Ingress Channel</span><span class="app-arch-spec-val">Cloudflare Tunnel / Direct Nginx</span></div>
           </div>
         </div>

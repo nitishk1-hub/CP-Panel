@@ -488,7 +488,7 @@ export function createAppsCatalog({workspace, websites, jobs}) {
         port: targetPort,
         domain: domain || null,
         proxyResult,
-        tunnelRouting: domain ? `Point Cloudflare Tunnel Public Hostname (${domain}) to http://127.0.0.1:${targetPort} or http://127.0.0.1:19180 (Coraza WAF). Cloudflare handles Edge SSL automatically without origin certificates.` : undefined
+        tunnelRouting: domain ? `Point Cloudflare Tunnel Public Hostname (${domain}) to http://127.0.0.1:${targetPort}. Cloudflare handles Edge SSL automatically without origin certificates.` : undefined
       };
     }
   };
