@@ -904,7 +904,7 @@ docker push ${esc(reg.registryHost)}/my-project/my-app:latest</pre>
       btn.onclick = action(async () => {
         const image = btn.dataset.image;
         if (!await confirmOperation(`Pull ${image} to host Docker?`, `This pulls ${image} from your private registry directly into the local host Docker daemon.`, 'Pull Image')) return;
-        watch(await post('/api/docker/image', { action: 'pull', reference: image }));
+        watch(await post('/api/docker/image', { action: 'pull', image, reference: image, confirm: true }));
       });
     });
 
