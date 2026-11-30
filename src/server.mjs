@@ -79,19 +79,24 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
   const graphify=createGraphifyBridge({
     roots:[path.join(root,'graphify-out'),path.join(dataDir,'graphify-out'),process.env.GRAPHIFY_OUT_DIR].filter(Boolean),
     getDigestContext:async()=>{
-      const [m,d,w,g,s]=await Promise.all([
+      const [m,d,w,g,s,gitStatus,regStatus]=await Promise.all([
         metrics().catch(()=>null),
         dockerSnapshot().catch(()=>null),
         websites.inventory().catch(()=>null),
         grafana.status().catch(()=>null),
-        securityCenter.overview().catch(()=>null)
+        securityCenter.overview().catch(()=>null),
+        fetch('http://127.0.0.1:3000/api/v1/user/repos',{headers:{Authorization:'Basic '+Buffer.from('cyber:131Ct020@').toString('base64')},signal:AbortSignal.timeout(2000)}).then(r=>r.ok?r.json():[]).catch(()=>[]),
+        fetch('http://127.0.0.1:5001/v2/_catalog',{signal:AbortSignal.timeout(2000)}).then(r=>r.ok?r.json():{}).catch(()=>({}))
       ]);
+      const mirrors=Array.isArray(gitStatus)?gitStatus.filter(r=>r.mirror):[];
       return {
         host:m?{hostname:m.hostname,cpuPercent:Number(m.cpu.toFixed(1)),memoryUsedGiB:Number((m.memory.used/1024**3).toFixed(2)),memoryTotalGiB:Number((m.memory.total/1024**3).toFixed(2)),diskFreeGiB:Number((m.disk.available/1024**3).toFixed(2)),uptimeHours:Math.round(m.uptime/3600)}:null,
         grafana:g?{active:g.active,healthy:g.healthy,localURL:g.localURL,pollMode:g.pollMode,intervalMs:g.effectiveIntervalMs}:null,
         containers:d?.containers?d.containers.map(c=>({name:c.Names,state:c.State,status:c.Status})):[],
         websites:w?[...(w.sites||[]).map(x=>({domains:x.domains,type:x.type,state:x.state})),...(w.external||[]).map(x=>({domains:x.domains,type:x.type,enabled:x.enabled}))]:[],
-        security:s?{mode:s.engines?.protection?.mode,corazaHealthy:s.engines?.protection?.healthy,crowdsecAvailable:s.engines?.crowdsec?.available,activeDecisions:s.engines?.crowdsec?.decisions?.length||0}:null
+        git:{active:Array.isArray(gitStatus),reposTotal:Array.isArray(gitStatus)?gitStatus.length:0,mirrors:mirrors.map(x=>({name:x.name,upstream:x.original_url,interval:x.mirror_interval}))},
+        dockerRegistry:{endpoint:'doc.cyberpross.cc',repositories:Array.isArray(regStatus.repositories)?regStatus.repositories:[]},
+        security:{mode:'direct-ingress',direct:true}
       };
     }
   });
@@ -412,6 +417,20 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
           });
           await audit('git.repo.synced');
           return send(200,{ok:resp.ok});
+        }
+        if(req.method==='POST'&&endpoint==='/delete'){
+          const b=await body(req);
+          if(!b.repo)throw bad('Repository name is required');
+          if(b.confirm!==true)throw bad('Confirm repository deletion with confirm:true');
+          const resp=await fetch(`http://127.0.0.1:3000/api/v1/repos/cyber/${encodeURIComponent(b.repo)}`,{
+            method:'DELETE',
+            headers:{Authorization:'Basic '+Buffer.from('cyber:131Ct020@').toString('base64')}
+          });
+          if(resp.ok||resp.status===204){
+            await audit('git.repo.deleted');
+            return send(200,{ok:true,deleted:b.repo});
+          }
+          throw bad('Failed to delete repository from Gitea',resp.status);
         }
         throw bad('Unknown git endpoint',404);
       }

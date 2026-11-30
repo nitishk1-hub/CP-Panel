@@ -17,9 +17,11 @@ test('MCP component, file, health and operation tools use authenticated panel AP
  assert(catalog.mcpTools.some(t=>t.name==='panel_git_mirror'));
  assert(catalog.mcpTools.some(t=>t.name==='panel_telemetry'));
  assert(catalog.mcpTools.some(t=>t.name==='panel_docker_registry'));
- const telemetry=await call('panel_telemetry',{});assert(telemetry.metrics&&telemetry.docker);
+ const telemetry=await call('panel_telemetry',{});assert(telemetry.metrics&&telemetry.docker);assert(typeof telemetry.metrics.cpuPercent==='number');
  const gitMirrorStatus=await call('panel_git_mirror',{action:'status'});assert(gitMirrorStatus&&typeof gitMirrorStatus.active==='boolean');
+ const gitList=await call('panel_git_mirror',{action:'list'});assert(gitList&&Array.isArray(gitList.repositories));
  const regStatus=await call('panel_docker_registry',{action:'status'});assert(regStatus&&typeof regStatus.active==='boolean');
+ const regCatalog=await call('panel_docker_registry',{action:'catalog'});assert(regCatalog&&Array.isArray(regCatalog.repositories));
  await call('panel_file_upload',{directory:dir,name:'uploaded.bin',base64:Buffer.from([0,1,255]).toString('base64'),confirm:true});assert.deepEqual(await fs.readFile(path.join(dir,'uploaded.bin')),Buffer.from([0,1,255]));assert.equal((await fs.stat(path.join(dir,'uploaded.bin'))).mode&0o777,0o600);
  await call('panel_file_permissions',{path:file,mode:'600',confirm:true});assert.equal((await fs.stat(file)).mode&0o777,0o600);await call('panel_file_owner',{path:file,uid:process.getuid(),gid:process.getgid(),confirm:true});assert.deepEqual((await call('panel_health_policy')).rules,{});assert.deepEqual((await call('panel_health_policy',{rules:{},confirm:true})).rules,{});
  const staticRoot=path.join(dir,'site');await fs.mkdir(staticRoot,{mode:0o755});await fs.writeFile(path.join(staticRoot,'index.html'),'before');const preview=await call('panel_static_preview',{directory:staticRoot});assert.equal((await call('panel_static_deploy',{directory:staticRoot,revision:preview.revision,files:[{path:'index.html',base64:Buffer.from('release').toString('base64')}],url:'https://example.test',confirm:true})).state,'committed');assert.equal(await fs.readFile(path.join(staticRoot,'index.html'),'utf8'),'release');

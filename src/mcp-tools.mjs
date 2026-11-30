@@ -38,9 +38,9 @@ export const tools=[...componentTools,
  {name:'panel_notification_test',scope:'manage',mutating:true,requiresConfirmation:true,description:'Configure multi-channel alert notifications (Telegram, Discord, Slack, custom webhook, SMTP) for system outages, storage alerts, and WAF attack surges.',inputSchema:{type:'object',properties:{action:{type:'string',enum:['config','save_config','test']},channel:{type:'string'},config:{type:'object'}},required:['action'],additionalProperties:false}},
  {name:'panel_apt',scope:'command',mutating:true,requiresConfirmation:true,description:'Manage host Ubuntu/Debian APT packages safely. Actions "search", "info", "upgradable", "simulate" and "preview" are read-only. "install", "update" and "upgrade" require confirm:true.',inputSchema:{type:'object',properties:{action:{type:'string',enum:['search','info','upgradable','simulate','preview','install','update','upgrade']},packages:{type:'array',items:{type:'string'}},query:{type:'string'},confirm:{type:'boolean'}},required:['action'],additionalProperties:false}},
  {name:'panel_git',scope:'manage',mutating:true,requiresConfirmation:true,description:'Execute Git version control operations (discover, clone, pull, status, log, diff, branch, checkout, fetch) in application workspaces. Actions discover, status, log, diff, branch and fetch are read-only; clone, pull and checkout require confirm:true.',inputSchema:{type:'object',properties:{action:{type:'string',enum:['discover','clone','pull','status','log','diff','branch','checkout','fetch']},directory:{type:'string'},repo:{type:'string'},branch:{type:'string'},depth:{type:'integer',minimum:1,maximum:100},confirm:{type:'boolean'}},required:['action'],additionalProperties:false}},
- {name:'panel_git_mirror',scope:'manage',mutating:true,requiresConfirmation:false,description:'Manage self-hosted local Git backup server (git.cyberpross.cc) and automated GitHub repository mirroring. Actions: status (list all hosted repos, mirror sync states, storage sizes, and health), mirror (mirror any public/private GitHub repo with automated recurring background sync), interval (update automated mirror sync schedule e.g. 24h0m0s, 12h0m0s, 1h0m0s), sync (trigger immediate on-demand pull from upstream GitHub to local backup), domain (update custom public domain for pushing/cloning).',inputSchema:{type:'object',properties:{action:{type:'string',enum:['status','mirror','interval','sync','domain']},url:{type:'string',description:'GitHub repository URL or owner/name (e.g. BaaRai/ARTEX or https://github.com/BaaRai/ARTEX.git)'},repo:{type:'string',description:'Repository name for interval or sync actions (e.g. ARTEX)'},interval:{type:'string',description:'Sync interval schedule e.g. 24h0m0s, 12h0m0s, 8h0m0s, 4h0m0s, 1h0m0s'},mirror:{type:'boolean',description:'Whether repository acts as an automated mirror (defaults to true)'},private:{type:'boolean',description:'Whether mirrored repository is private (defaults to true)'},domain:{type:'string',description:'Custom Git domain hostname for pushing and cloning'},description:{type:'string'}},required:['action'],additionalProperties:false}},
- {name:'panel_docker_registry',scope:'manage',mutating:true,requiresConfirmation:false,description:'Manage self-hosted Docker container registry (doc.cyberpross.cc). Actions: status (list all hosted repositories, tags, image sizes, manifest digests, and health), delete-tag (delete a specific image tag by digest), gc (trigger Docker registry garbage collection to reclaim storage on untagged blobs). Push endpoint: doc.cyberpross.cc/<namespace>/<image>:<tag>.',inputSchema:{type:'object',properties:{action:{type:'string',enum:['status','delete-tag','gc']},repo:{type:'string',description:'Repository name (e.g. cyber/demo)'},tag:{type:'string',description:'Image tag to delete (e.g. 1.0)'},confirm:{type:'boolean',description:'Required for garbage collection'}},required:['action'],additionalProperties:false}},
- {name:'panel_telemetry',scope:'read',mutating:false,requiresConfirmation:false,description:'Inspect live zero-overhead native Linux kernel telemetry: real-time CPU %, RAM usage, load averages, swap, physical disk partitions, network I/O throughput, system uptime, and active Docker container states.',inputSchema:{type:'object',properties:{target:{type:'string',enum:['all','metrics','docker']}},additionalProperties:false}},
+ {name:'panel_git_mirror',scope:'manage',mutating:true,requiresConfirmation:false,description:'Manage self-hosted local Git backup server (git.cyberpross.cc) and automated GitHub repository mirroring. Actions: status (full server status, domain, and repo list), list (concise token-efficient list of repositories and mirror schedules), mirror (mirror any public/private GitHub repo with automated recurring background sync), interval (update automated mirror sync schedule e.g. 24h0m0s, 12h0m0s, 1h0m0s), sync (trigger immediate on-demand pull from upstream GitHub to local backup), domain (update custom public domain for pushing/cloning), delete (delete a repository from local server, requires confirm:true).',inputSchema:{type:'object',properties:{action:{type:'string',enum:['status','list','mirror','interval','sync','domain','delete']},url:{type:'string',description:'GitHub repository URL or owner/name (e.g. BaaRai/ARTEX or https://github.com/BaaRai/ARTEX.git)'},repo:{type:'string',description:'Repository name for interval, sync, or delete actions (e.g. ARTEX)'},interval:{type:'string',description:'Sync interval schedule e.g. 24h0m0s, 12h0m0s, 8h0m0s, 4h0m0s, 1h0m0s'},mirror:{type:'boolean',description:'Whether repository acts as an automated mirror (defaults to true)'},private:{type:'boolean',description:'Whether mirrored repository is private (defaults to true)'},domain:{type:'string',description:'Custom Git domain hostname for pushing and cloning'},description:{type:'string'},confirm:{type:'boolean',description:'Required for repository deletion'}},required:['action'],additionalProperties:false}},
+ {name:'panel_docker_registry',scope:'manage',mutating:true,requiresConfirmation:false,description:'Manage self-hosted Docker container registry (doc.cyberpross.cc). Actions: status (list all hosted repositories, tags, image sizes, manifest digests, and health), catalog (concise list of all hosted image repositories), tags (inspect tags and digests for a specific repo), delete-tag (delete a specific image tag by digest), gc (trigger Docker registry garbage collection to reclaim storage on untagged blobs). Push endpoint: doc.cyberpross.cc/<namespace>/<image>:<tag>.',inputSchema:{type:'object',properties:{action:{type:'string',enum:['status','catalog','tags','delete-tag','gc']},repo:{type:'string',description:'Repository name (e.g. cyber/demo)'},tag:{type:'string',description:'Image tag to delete (e.g. 1.0)'},confirm:{type:'boolean',description:'Required for garbage collection'}},required:['action'],additionalProperties:false}},
+ {name:'panel_telemetry',scope:'read',mutating:false,requiresConfirmation:false,description:'Inspect live zero-overhead native Linux kernel telemetry: real-time CPU %, RAM usage, load averages, swap, physical disk partitions, system uptime, and active Docker container states. Supports format: "compact" (default, ~150 tokens) or "full" (raw kernel structs). target: "all" | "metrics" | "docker".',inputSchema:{type:'object',properties:{target:{type:'string',enum:['all','metrics','docker','summary']},format:{type:'string',enum:['compact','full']},full:{type:'boolean'}},additionalProperties:false}},
  {name:'panel_docker_build',scope:'command',mutating:true,requiresConfirmation:true,description:'Build a Docker image from a local project directory or Dockerfile with BuildKit isolation, bounded resources and security validation. Returns build logs and image ID. Requires confirm:true.',inputSchema:{type:'object',properties:{directory:{type:'string'},tag:{type:'string'},dockerfile:{type:'string'},buildArgs:{type:'object'},noCache:{type:'boolean'},confirm:{type:'boolean'}},required:['directory','tag','confirm'],additionalProperties:false}},
  {name:'panel_security_inspect',scope:'read',mutating:false,requiresConfirmation:false,description:'Read-only structured inspection of security engines: Coraza WAF rulesets & active mode, CrowdSec decisions & active bouncers, and Suricata IDS alerts.',inputSchema:{type:'object',properties:{target:{type:'string',enum:['all','coraza','crowdsec','suricata','bouncers','decisions','events']}},additionalProperties:false}},
  {name:'panel_network_inspect',scope:'read',mutating:false,requiresConfirmation:false,description:'Read-only structured network inspection: active listening ports (ss), UFW firewall rules, network interfaces, and Cloudflare Tunnel routing coverage.',inputSchema:{type:'object',properties:{target:{type:'string',enum:['all','ports','firewall','interfaces','tunnel']}},additionalProperties:false}},
@@ -107,14 +107,44 @@ export function createBridge({origin,token,request=fetch}){
    if(name==='panel_notification_test')text=a.action==='config'?await api('/api/notifications/config'):a.action==='save_config'?await api('/api/notifications/config',a.config):await api('/api/notifications/test',{channel:a.channel});
    if(name==='panel_apt')text=await api('/api/operations/apt',a);
    if(name==='panel_git')text=await api('/api/operations/git',a);
-   if(name==='panel_git_mirror')text=a.action==='status'?await api('/api/git/status'):a.action==='mirror'?await api('/api/git/mirror',a):a.action==='sync'?await api('/api/git/sync',a):a.action==='domain'?await api('/api/git/domain',a):await api('/api/git/interval',a);
-   if(name==='panel_docker_registry')text=a.action==='status'?await api('/api/docker/self-registry'):a.action==='delete-tag'?await api('/api/docker/self-registry/delete-tag',a):await api('/api/docker/self-registry/gc',a);
+   if(name==='panel_git_mirror'){
+     if(a.action==='status')text=await api('/api/git/status');
+     else if(a.action==='list'){
+       const res=await api('/api/git/status').then(JSON.parse).catch(()=>({repos:[]}));
+       const list=(res.repos||[]).map(r=>({name:r.name,upstream:r.originalUrl||null,mirror:r.mirror||false,interval:r.mirrorInterval||null,lastSync:r.mirrorLastSync||null,sizeKb:r.size||0,cloneUrl:r.cloneUrl,defaultBranch:r.defaultBranch}));
+       text=JSON.stringify({active:res.active,domain:res.domain,count:list.length,repositories:list});
+     }
+     else if(a.action==='mirror')text=await api('/api/git/mirror',a);
+     else if(a.action==='sync')text=await api('/api/git/sync',a);
+     else if(a.action==='domain')text=await api('/api/git/domain',a);
+     else if(a.action==='delete')text=await api('/api/git/delete',a);
+     else text=await api('/api/git/interval',a);
+   }
+   if(name==='panel_docker_registry'){
+     if(a.action==='status')text=await api('/api/docker/self-registry');
+     else if(a.action==='catalog'){
+       const res=await api('/api/docker/self-registry').then(JSON.parse).catch(()=>({repositories:[]}));
+       text=JSON.stringify({endpoint:'doc.cyberpross.cc',count:(res.repositories||[]).length,repositories:(res.repositories||[]).map(r=>({name:r.name,tags:r.tags,pushUrl:r.pushUrl}))});
+     }
+     else if(a.action==='tags'){
+       const res=await api('/api/docker/self-registry').then(JSON.parse).catch(()=>({repositories:[]}));
+       const found=(res.repositories||[]).find(r=>r.name===a.repo);
+       text=JSON.stringify(found||{error:`Repository ${a.repo} not found`});
+     }
+     else if(a.action==='delete-tag')text=await api('/api/docker/self-registry/delete-tag',a);
+     else text=await api('/api/docker/self-registry/gc',a);
+   }
    if(name==='panel_telemetry'){
      if(a.target==='metrics')text=await api('/api/metrics');
      else if(a.target==='docker')text=await api('/api/docker');
-     else {
+     else if(a.format==='full'||a.full===true){
        const [m,d]=await Promise.all([api('/api/metrics').then(JSON.parse).catch(()=>({})),api('/api/docker').then(JSON.parse).catch(()=>({}))]);
        text=JSON.stringify({metrics:m,docker:d});
+     } else {
+       const [m,d]=await Promise.all([api('/api/metrics').then(JSON.parse).catch(()=>({})),api('/api/docker').then(JSON.parse).catch(()=>({}))]);
+       const compactMetrics=m?{cpuPercent:Number(m.cpu?.toFixed(1)||0),cores:m.cores||1,memoryUsedGb:Number(((m.memory?.used||0)/1024**3).toFixed(2)),memoryTotalGb:Number(((m.memory?.total||0)/1024**3).toFixed(2)),memoryPercent:Number((((m.memory?.used||0)/(m.memory?.total||1))*100).toFixed(1)),diskPercent:m.disk?.percent||0,diskFreeGb:Number(((m.disk?.available||0)/1024**3).toFixed(1)),uptimeHours:Math.round((m.uptime||0)/3600),loadAvg:m.loadAvg||[0,0,0]}:null;
+       const compactDocker=d?{available:d.available||false,runningCount:(d.containers||[]).filter(c=>c.State==='running').length,totalCount:(d.containers||[]).length,containers:(d.containers||[]).map(c=>({name:c.Names,state:c.State,status:c.Status,image:c.Image}))}:null;
+       text=JSON.stringify({metrics:compactMetrics,docker:compactDocker});
      }
    }
    if(name==='panel_docker_build')text=await api('/api/operations/docker-build',a);
@@ -135,7 +165,7 @@ export function createBridge({origin,token,request=fetch}){
    if(name==='panel_waf_verify')text=await api('/api/operations/waf-verify',a);
    if(name==='panel_app_inventory')text=await api('/api/operations/app-inventory');
 
-   return result({content:[{type:'text',text}]});
+    return result({content:[{type:'text',text}]});
   }catch(e){return result({isError:true,content:[{type:'text',text:e.message}]});}
  };
 }
