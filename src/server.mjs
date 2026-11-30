@@ -178,7 +178,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
       if(req.method==='POST'&&url.pathname==='/api/ai/oauth/consent'){admin();const result=await oauth.decide(user,await body(req));return send(200,result);}
       if(url.pathname==='/api/ai/connections'){admin();if(req.method==='GET')return send(200,{connections:[...(await oauth.list()),...(await aiAccess.list()).map(c=>({...c,kind:'legacy'}))],origin:publicURL?.origin||`http://127.0.0.1:${server.address()?.port}`,mcpURL:(publicURL?.origin||`http://127.0.0.1:${server.address()?.port}`)+'/mcp',oauth:!!publicURL,bridge:'/opt/server-panel/app/scripts/mcp-server.mjs',node:'/opt/server-panel/bin/node'});if(req.method==='POST'){const b=await body(req);if(b.confirm!==true)throw bad('Confirm the AI permissions');const r=await aiAccess.create(user,b);await audit('ai.connection.created');return send(201,r);}}
       if(req.method==='POST'&&url.pathname==='/api/ai/connections/revoke'){admin();const b=await body(req);if(b.confirm!==true)throw bad('Confirm connection revocation');const r=await (b.kind==='oauth'?oauth:aiAccess).revoke(b.id);await audit('ai.connection.revoked');return send(200,r);}
-      if(req.method==='GET'&&url.pathname==='/api/ai/catalog'){admin();const source=await fs.readFile(fileURLToPath(import.meta.url),'utf8');const paths=[...new Set([...[...source.matchAll(/(?:url\.pathname===|\[)'(\/api\/[^'?]+)'/g)].map(m=>m[1]),'/api/git/status','/api/git/mirror','/api/git/interval','/api/git/sync','/api/metrics','/api/docker','/api/ai/graph','/api/grafana/status','/api/grafana/logs','/api/grafana/prometheus','/api/grafana/settings','/api/grafana/install','/api/grafana/service','/api/operations/static-preview','/api/operations/static-deploy','/api/operations/file-upload','/api/operations/health-policy','/api/operations/transactions','/api/operations/file','/api/operations/file-edit','/api/operations/file-restore','/api/operations/health','/api/operations/component','/api/operations/command','/api/websites/quick-proxy','/api/websites/import','/api/apps/catalog','/api/apps/deploy','/api/backup/cloud/config','/api/backup/cloud/run','/api/backup/cloud/list','/api/ssl/acme/status','/api/ssl/acme/issue','/api/cron/tasks','/api/notifications/config','/api/security-center/coraza/exclude-rule','/api/operations/apt','/api/operations/git','/api/operations/docker-build','/api/operations/security-inspect','/api/operations/network-inspect','/api/operations/test-runner','/api/operations/project-read','/api/operations/project-edit','/api/operations/deploy','/api/operations/secrets','/api/operations/backup','/api/operations/docker-security-inspect','/api/operations/logs-correlate','/api/operations/security-scan','/api/operations/waf-verify','/api/operations/app-inventory'])].filter(p=>!/^\/api\/(login|logout|auth|account|sso|vault)/.test(p)&&!p.startsWith('/api/ai/connections')&&p!=='/api/host/setup'&&p!=='/api/terminal/session');const allowedScopes=aiConnection?.scopes||['read','manage','command'];return send(200,{paths,mcpTools:tools.filter(t=>allowedScopes.includes(toolScope(t.name))).map(t=>({name:t.name,scope:toolScope(t.name),description:t.description,mutating:t.mutating,requiresConfirmation:t.requiresConfirmation})),permissions:allowedScopes,usage:'Prefer panel_graph (action: digest | query | explain | path) first to reduce token usage by 35x–77x. GET reads, POST changes. Supply X-Panel-Intent: manage for POST. Existing operations may require confirm:true, preview IDs or revision hashes. Poll /api/jobs?id=ID for background progress. Websocket terminal and account credentials require browser sign-in. API routes are documented in docs/AI-CONNECTIONS.md. Command permission grants full host access.'});}
+      if(req.method==='GET'&&url.pathname==='/api/ai/catalog'){admin();const source=await fs.readFile(fileURLToPath(import.meta.url),'utf8');const paths=[...new Set([...[...source.matchAll(/(?:url\.pathname===|\[)'(\/api\/[^'?]+)'/g)].map(m=>m[1]),'/api/git/status','/api/git/mirror','/api/git/interval','/api/git/sync','/api/git/domain','/api/docker/self-registry','/api/docker/self-registry/delete-tag','/api/docker/self-registry/gc','/api/metrics','/api/docker','/api/ai/graph','/api/grafana/status','/api/grafana/logs','/api/grafana/prometheus','/api/grafana/settings','/api/grafana/install','/api/grafana/service','/api/operations/static-preview','/api/operations/static-deploy','/api/operations/file-upload','/api/operations/health-policy','/api/operations/transactions','/api/operations/file','/api/operations/file-edit','/api/operations/file-restore','/api/operations/health','/api/operations/component','/api/operations/command','/api/websites/quick-proxy','/api/websites/import','/api/apps/catalog','/api/apps/deploy','/api/backup/cloud/config','/api/backup/cloud/run','/api/backup/cloud/list','/api/ssl/acme/status','/api/ssl/acme/issue','/api/cron/tasks','/api/notifications/config','/api/security-center/coraza/exclude-rule','/api/operations/apt','/api/operations/git','/api/operations/docker-build','/api/operations/security-inspect','/api/operations/network-inspect','/api/operations/test-runner','/api/operations/project-read','/api/operations/project-edit','/api/operations/deploy','/api/operations/secrets','/api/operations/backup','/api/operations/docker-security-inspect','/api/operations/logs-correlate','/api/operations/security-scan','/api/operations/waf-verify','/api/operations/app-inventory'])].filter(p=>!/^\/api\/(login|logout|auth|account|sso|vault)/.test(p)&&!p.startsWith('/api/ai/connections')&&p!=='/api/host/setup'&&p!=='/api/terminal/session');const allowedScopes=aiConnection?.scopes||['read','manage','command'];return send(200,{paths,mcpTools:tools.filter(t=>allowedScopes.includes(toolScope(t.name))).map(t=>({name:t.name,scope:toolScope(t.name),description:t.description,mutating:t.mutating,requiresConfirmation:t.requiresConfirmation})),permissions:allowedScopes,usage:'Prefer panel_graph (action: digest | query | explain | path) first to reduce token usage by 35x–77x. GET reads, POST changes. Supply X-Panel-Intent: manage for POST. Existing operations may require confirm:true, preview IDs or revision hashes. Poll /api/jobs?id=ID for background progress. Websocket terminal and account credentials require browser sign-in. API routes are documented in docs/AI-CONNECTIONS.md. Command permission grants full host access.'});}
       if(req.method==='GET'&&url.pathname==='/api/ai/graph'){
         admin();const act=url.searchParams.get('action')||'status',budget=Number(url.searchParams.get('budget')||1200);
         if(act==='status')return send(200,await graphify.status());
@@ -290,10 +290,17 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
               active=true;
             }
           }catch{}
+          let customDomain='git.cyberpross.cc';
+          try{
+            const domainFile=path.join(dataDir,'git-domain.json');
+            const data=JSON.parse(await fs.readFile(domainFile,'utf8'));
+            if(data.domain&&typeof data.domain==='string')customDomain=data.domain.trim();
+          }catch{}
           return send(200,{
             active,
-            giteaUrl:'http://git.cyberpross.cc',
-            sshUrl:'ssh://git@git.cyberpross.cc:2222',
+            giteaUrl:`http://${customDomain}`,
+            domain:customDomain,
+            sshUrl:`ssh://git@${customDomain}:2222`,
             storageDir:'/opt/gitea/data',
             username:'cyber',
             repos:Array.isArray(repos)?repos.map(r=>({
@@ -304,8 +311,8 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
               mirror:r.mirror,
               private:r.private,
               size:r.size,
-              htmlUrl:r.html_url?.replace('http://127.0.0.1:3000','http://git.cyberpross.cc')||`http://git.cyberpross.cc/${r.full_name}`,
-              cloneUrl:r.clone_url?.replace('http://127.0.0.1:3000','http://git.cyberpross.cc')||`http://git.cyberpross.cc/${r.full_name}.git`,
+              htmlUrl:r.html_url?.replace('http://127.0.0.1:3000',`http://${customDomain}`)||`http://${customDomain}/${r.full_name}`,
+              cloneUrl:r.clone_url?.replace('http://127.0.0.1:3000',`http://${customDomain}`)||`http://${customDomain}/${r.full_name}.git`,
               sshUrl:r.ssh_url,
               originalUrl:r.original_url,
               defaultBranch:r.default_branch,
@@ -314,6 +321,17 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
               mirrorLastSync:r.mirror_last_sync_at
             })):[]
           });
+        }
+        if(req.method==='POST'&&endpoint==='/domain'){
+          const b=await body(req);
+          if(!b.domain||typeof b.domain!=='string')throw bad('Valid domain hostname is required');
+          const cleanDomain=b.domain.trim().toLowerCase().replace(/^https?:\/\//,'').replace(/\/.*$/,'');
+          if(!cleanDomain||/[\s;]/.test(cleanDomain))throw bad('Invalid domain format');
+          const domainFile=path.join(dataDir,'git-domain.json');
+          await fs.mkdir(dataDir,{recursive:true});
+          await fs.writeFile(domainFile,JSON.stringify({domain:cleanDomain,updatedAt:new Date().toISOString()}),'utf8');
+          await audit('git.domain.updated');
+          return send(200,{ok:true,domain:cleanDomain});
         }
         if(req.method==='POST'&&endpoint==='/mirror'){
           const b=await body(req);
@@ -396,6 +414,98 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
           return send(200,{ok:resp.ok});
         }
         throw bad('Unknown git endpoint',404);
+      }
+      if(url.pathname==='/api/docker/self-registry'||url.pathname.startsWith('/api/docker/self-registry/')){
+        admin();
+        const endpoint=url.pathname.slice('/api/docker/self-registry'.length);
+        if(req.method==='GET'&&(!endpoint||endpoint==='/status')){
+          let active=false, repositories=[];
+          try{
+            const catResp=await fetch('http://127.0.0.1:5001/v2/_catalog',{signal:AbortSignal.timeout(3000)});
+            if(catResp.ok){
+              const catData=await catResp.json();
+              active=true;
+              const repoNames=Array.isArray(catData.repositories)?catData.repositories:[];
+              for(const name of repoNames){
+                try{
+                  const tagsResp=await fetch(`http://127.0.0.1:5001/v2/${name}/tags/list`,{signal:AbortSignal.timeout(3000)});
+                  const tagsData=tagsResp.ok?await tagsResp.json():{};
+                  const tagList=Array.isArray(tagsData.tags)?tagsData.tags:[];
+                  const tagsDetails=[];
+                  for(const tag of tagList){
+                    try{
+                      const mResp=await fetch(`http://127.0.0.1:5001/v2/${name}/manifests/${tag}`,{
+                        headers:{'Accept':'application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.manifest.v1+json'},
+                        signal:AbortSignal.timeout(3000)
+                      });
+                      const digest=mResp.headers.get('Docker-Content-Digest')||'';
+                      let size=0, created=null;
+                      if(mResp.ok){
+                        const mData=await mResp.json();
+                        size=Array.isArray(mData.layers)?mData.layers.reduce((sum,l)=>sum+(l.size||0),0):0;
+                        created=mData.annotations?.['org.opencontainers.image.created']||null;
+                      }
+                      tagsDetails.push({tag,digest,size,created});
+                    }catch{
+                      tagsDetails.push({tag,digest:'',size:0,created:null});
+                    }
+                  }
+                  repositories.push({
+                    name,
+                    tags:tagList,
+                    tagsDetails,
+                    pushUrl:`doc.cyberpross.cc/${name}`,
+                    pullCommand:`docker pull doc.cyberpross.cc/${name}:${tagList[0]||'latest'}`
+                  });
+                }catch{
+                  repositories.push({name,tags:[],tagsDetails:[],pushUrl:`doc.cyberpross.cc/${name}`,pullCommand:`docker pull doc.cyberpross.cc/${name}`});
+                }
+              }
+            }
+          }catch{}
+          return send(200,{
+            active,
+            registryHost:'doc.cyberpross.cc',
+            endpoint:'http://127.0.0.1:5001',
+            publicUrl:'https://doc.cyberpross.cc',
+            storageDir:'/opt/docker-registry/data',
+            repositories
+          });
+        }
+        if(req.method==='POST'&&endpoint==='/delete-tag'){
+          const b=await body(req);
+          if(!b.repo||!b.tag)throw bad('Repository and tag are required');
+          const mResp=await fetch(`http://127.0.0.1:5001/v2/${b.repo}/manifests/${b.tag}`,{
+            headers:{'Accept':'application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.manifest.v1+json'},
+            signal:AbortSignal.timeout(4000)
+          });
+          const digest=mResp.headers.get('Docker-Content-Digest');
+          if(!digest)throw bad('Could not resolve manifest digest for tag');
+          const delResp=await fetch(`http://127.0.0.1:5001/v2/${b.repo}/manifests/${digest}`,{
+            method:'DELETE',
+            signal:AbortSignal.timeout(4000)
+          });
+          if(delResp.ok||delResp.status===202||delResp.status===404){
+            await audit('docker.registry.tag.deleted');
+            return send(200,{ok:true,message:'Tag deleted from registry'});
+          }
+          throw bad('Failed to delete tag from registry',delResp.status);
+        }
+        if(req.method==='POST'&&endpoint==='/gc'){
+          const b=await body(req);
+          if(b.confirm!==true)throw bad('Confirmation required to trigger garbage collection');
+          const {execFile}=await import('node:child_process');
+          const {promisify}=await import('node:util');
+          const execFileAsync=promisify(execFile);
+          try{
+            const {stdout}=await execFileAsync('docker',['exec','cyberpross-registry','bin/registry','garbage-collect','--delete-untagged','/etc/docker/registry/config.yml']);
+            await audit('docker.registry.gc');
+            return send(200,{ok:true,output:stdout});
+          }catch(err){
+            throw bad(err.message||'Garbage collection failed');
+          }
+        }
+        throw bad('Unknown self-registry endpoint',404);
       }
       if(req.method==='POST'&&url.pathname==='/api/ai/command'){admin();const b=await body(req);if(b.confirm!==true||typeof b.command!=='string'||!b.command.trim()||b.command.length>16384||b.command.includes('\0'))throw bad('Review and confirm a valid shell command');await audit('ai.command.requested');return send(202,jobs.start('AI host command',log=>runAICommand(b,log)));}
       if(url.pathname==='/api/databases'||url.pathname.startsWith('/api/databases/')){admin();const endpoint=url.pathname.slice('/api/databases'.length);

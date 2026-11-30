@@ -58,7 +58,7 @@ function restoreRouteState(){
   const d=h[1];
   if(view==='system'&&['firewall','terminal','files','git','backups','cron','notifications','tunnel','wireguard','readiness','ai','access','grafana'].includes(d))sub=d;
   if(view==='monitoring'&&['console','setup','metrics','health'].includes(d))monitoringCategory=d;
-  if(view==='docker'&&['containers','compose','networks','images','volumes','cleanup'].includes(d))dockerTab=d;
+  if(view==='docker'&&['containers','apps','compose','networks','images','registry','volumes','cleanup'].includes(d))dockerTab=d;
   if(view==='databases'&&['all','mysql','postgresql','redis','mariadb'].includes(d))databaseCategory=d;
   if(view==='websites'){
    if(['runtimes','engine'].includes(d)){websiteCategory='all';websiteTab=d;}
@@ -99,6 +99,7 @@ function dockerNavTabs(){
   <button class="tab ${dockerTab==='compose'?'active':''}" data-docker-subtab="compose" type="button" role="tab" aria-selected="${dockerTab==='compose'}">${icon('file')} Compose projects</button>
   <button class="tab ${dockerTab==='networks'?'active':''}" data-docker-subtab="networks" type="button" role="tab" aria-selected="${dockerTab==='networks'}">${icon('network')} Networks</button>
   <button class="tab ${dockerTab==='images'?'active':''}" data-docker-subtab="images" type="button" role="tab" aria-selected="${dockerTab==='images'}">${icon('docker')} Images</button>
+  <button class="tab ${dockerTab==='registry'?'active':''}" data-docker-subtab="registry" type="button" role="tab" aria-selected="${dockerTab==='registry'}">${icon('server')} Self-Hosted Registry</button>
   <button class="tab ${dockerTab==='volumes'?'active':''}" data-docker-subtab="volumes" type="button" role="tab" aria-selected="${dockerTab==='volumes'}">${icon('disk')} Volumes</button>
   <button class="tab ${dockerTab==='cleanup'?'active':''}" data-docker-subtab="cleanup" type="button" role="tab" aria-selected="${dockerTab==='cleanup'}">${icon('trash')} Storage &amp; cleanup</button>
  </div>`;
@@ -114,7 +115,7 @@ function bindDockerSubnav(){
     sb.classList.toggle('active',active);
     if(active)sb.setAttribute('aria-current','page');else sb.removeAttribute('aria-current');
    });
-   const dockerTitles={containers:['Containers','Live container state, published ports and resource consumption','Docker / Containers'],apps:['1-Click App Store','Curated open-source Docker application catalog with 1-click deployment','Docker / 1-Click App Store'],compose:['Compose projects','Multi-container stacks, environment files and image updates','Docker / Compose projects'],networks:['Container networks','Bridge, host and custom overlay networks','Docker / Networks'],images:['Container images','Cached images, tags and registry pulls','Docker / Images'],volumes:['Persistent volumes','Named volumes and mount points','Docker / Volumes'],cleanup:['Storage & cleanup','Reclaim unused images and build cache safely','Docker / Storage & cleanup']};
+   const dockerTitles={containers:['Containers','Live container state, published ports and resource consumption','Docker / Containers'],apps:['1-Click App Store','Curated open-source Docker application catalog with 1-click deployment','Docker / 1-Click App Store'],compose:['Compose projects','Multi-container stacks, environment files and image updates','Docker / Compose projects'],networks:['Container networks','Bridge, host and custom overlay networks','Docker / Networks'],images:['Container images','Cached images, tags and registry pulls','Docker / Images'],registry:['Self-Hosted Registry','Private container registry (doc.cyberpross.cc) for local and edge deployments','Docker / Self-Hosted Registry'],volumes:['Persistent volumes','Named volumes and mount points','Docker / Volumes'],cleanup:['Storage & cleanup','Reclaim unused images and build cache safely','Docker / Storage & cleanup']};
    if(dockerTitles[dockerTab])setHeading(...dockerTitles[dockerTab]);
    $$('[data-docker-subtab]').forEach(tb=>{
     const sel=tb.dataset.dockerSubtab===dockerTab;
@@ -134,7 +135,7 @@ async function docker(id){content.innerHTML='<div class="loading-state">Reading 
  poll=setInterval(async()=>{try{const next=await api('/api/docker');if(id!==generation)return;dockerData=next;if(dockerTab==='containers')containerRows();}catch(e){if(id===generation)notify(e.message);}},5000);
 }
 function dockerPanel(){const d=dockerData;
- if(dockerTab==='apps'){appStorePanel();return;}if(dockerTab==='cleanup'){cleanupPanel();return;}if(dockerTab==='networks'){networksPanel();return;}if(dockerTab==='images'){imagesPanel();return;}if(dockerTab==='volumes'){volumesPanel();return;}
+ if(dockerTab==='apps'){appStorePanel();return;}if(dockerTab==='cleanup'){cleanupPanel();return;}if(dockerTab==='networks'){networksPanel();return;}if(dockerTab==='images'){imagesPanel();return;}if(dockerTab==='registry'){registryPanel();return;}if(dockerTab==='volumes'){volumesPanel();return;}
  if(dockerTab==='containers'){$('#docker-panel').innerHTML=`<div class="toolbar"><div class="search-box">${icon('search')}<input id="container-search" aria-label="Search containers" placeholder="Search containers…"></div><div class="toolbar-group"><select id="container-filter" class="filters-select" aria-label="Filter by state"><option value="all">All statuses</option><option value="running">Running</option><option value="stopped">Stopped</option></select><span class="live"><i class="status-dot"></i>Live</span>${me.role==='admin'?button('container-create','Create container','plus','primary'):''}</div></div><div id="container-rows"></div><div class="table-footer"><span id="container-result-count"></span><span>Updates every 5 seconds</span></div>`;$('#container-search').oninput=containerRows;$('#container-filter').onchange=containerRows;bind('container-create',()=>createContainerForm());containerRows();return;}
  $('#docker-panel').innerHTML=`<div class="card-header"><div><h2>Compose projects</h2><p>Published ports, connected networks and project controls.</p></div>${me.role==='admin'?button('compose-new','Deploy project','plus','primary'):''}</div>${d.projects.length?`<div class="table-wrap"><table><thead><tr><th>PROJECT</th><th>STATUS</th><th>PUBLISHED PORTS</th><th>NETWORKS</th><th>ACTIONS</th></tr></thead><tbody>${d.projects.map(p=>`<tr><td><strong>${esc(p.Name)}</strong><small>${p.Containers?.length||0} deployed container(s)</small></td><td>${pill(p.Status,p.Status.includes('running')?'green':'')}</td><td>${portsMarkup(p,true)}</td><td>${networksMarkup(p.Networks)}</td><td><div class="toolbar-group"><button class="button secondary small compose-manage" data-project="${esc(p.Name)}">Manage</button><button class="button secondary small compose-update" data-project="${esc(p.Name)}" ${me.role!=='admin'||!d.available?'disabled':''}>${icon('refresh')}Update</button></div></td></tr>`).join('')}</tbody></table></div>`:empty('No Compose projects found','Deploy a project to manage its services here.','file')}<div class="table-footer"><span>Update pulls configured image tags, then redeploys changed services.</span><span>Host bindings do not prove public reachability.</span></div><div id="compose-drafts"></div>`;
  bind('compose-new',newComposeForm);$$('.compose-manage').forEach(b=>b.onclick=action(()=>composeProjectView(b.dataset.project)));$$('.compose-update').forEach(b=>b.onclick=action(async()=>{b.disabled=true;try{await composeUpdatePreview(b.dataset.project);}finally{b.disabled=false;}}));renderComposeDrafts();
@@ -589,6 +590,30 @@ async function gitPage(){
       <div class="card" style="margin-bottom:20px">
         <div class="card-header">
           <div>
+            <h2 style="font-size:1rem;margin:0 0 4px">Git Server Custom Domain Settings</h2>
+            <p class="muted" style="margin:0;font-size:0.85rem">Choose the domain hostname used for generating local Git clone URLs, SSH URLs and dual-push instructions.</p>
+          </div>
+          <span class="badge badge-running" style="align-self:center">Active: ${esc(git.domain||"git.cyberpross.cc")}</span>
+        </div>
+        <form id="git-domain-form" style="padding:16px 20px">
+          <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
+            <div style="flex:2;min-width:280px">
+              <label style="display:block;margin-bottom:6px;font-weight:500;font-size:0.85rem">Git Domain Hostname</label>
+              <input id="git-domain-input" value="${esc(git.domain||"git.cyberpross.cc")}" placeholder="e.g. git.cyberpross.cc, git.example.com, or 192.168.1.106" required autocomplete="off" style="width:100%;margin:0">
+            </div>
+            <div style="margin-bottom:2px">
+              <button type="submit" id="git-domain-submit" class="button secondary" style="white-space:nowrap">
+                ${icon("check")} Save Domain
+              </button>
+            </div>
+          </div>
+          <p class="form-error" role="alert" style="margin:8px 0 0"></p>
+        </form>
+      </div>
+
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-header">
+          <div>
             <h2 style="font-size:1rem;margin:0 0 4px">Mirror &amp; Backup a GitHub Repository</h2>
             <p class="muted" style="margin:0;font-size:0.85rem">Automatically pull, sync and preserve any GitHub repository on local NVMe disk.</p>
           </div>
@@ -705,7 +730,7 @@ async function gitPage(){
         <div style="padding:0 20px 20px;font-size:0.875rem;line-height:1.6;border-top:1px solid var(--border);padding-top:16px">
           <p><strong>Offline Immunity:</strong> All repositories reside physically as bare Git objects in <code class="mono">/opt/gitea/data/git/repositories</code>. Even if GitHub removes any repo or account, your code and full commit history remain permanently intact and accessible on this server.</p>
           <p style="margin-top:10px"><strong>Dual-Push Setup:</strong> Push to both GitHub and your local backup in one single command:</p>
-          <pre style="background:var(--bg-subtle,#111827);padding:10px 14px;border-radius:6px;overflow-x:auto;font-size:0.8rem;margin:8px 0">git remote set-url --add --push origin http://git.cyberpross.cc/cyber/&lt;repo-name&gt;.git
+          <pre style="background:var(--bg-subtle,#111827);padding:10px 14px;border-radius:6px;overflow-x:auto;font-size:0.8rem;margin:8px 0">git remote set-url --add --push origin http://${esc(git.domain||"git.cyberpross.cc")}/cyber/&lt;repo-name&gt;.git
 git remote set-url --add --push origin https://github.com/&lt;username&gt;/&lt;repo-name&gt;.git
 git push origin main</pre>
         </div>
@@ -713,6 +738,15 @@ git push origin main</pre>
     `;
 
     bind("git-refresh-btn", gitPage);
+
+    form("git-domain-form", async () => {
+      const input = $("#git-domain-input");
+      const domain = input ? input.value.trim() : "";
+      if (!domain) return;
+      const res = await post("/api/git/domain", { domain });
+      notify("Git domain updated to: " + (res.domain || domain));
+      await gitPage();
+    });
 
     form("git-mirror-form", async () => {
       const urlInput = $("#git-mirror-url");
@@ -772,6 +806,168 @@ git push origin main</pre>
     $("#system-content").innerHTML=empty("Git server is unavailable",e.message,"file");
   }
 }
+async function registryPanel(){
+  const id = generation;
+  $('#docker-panel').innerHTML = '<div class="loading-state">Reading self-hosted container registry status…</div>';
+  try{
+    const reg = await api('/api/docker/self-registry');
+    if(id !== generation || dockerTab !== 'registry' || !$('#docker-panel')) return;
+
+    function fmtBytes(bytes){
+      if(!bytes) return '0 B';
+      const n = typeof bytes === 'number' ? bytes : parseInt(bytes, 10);
+      if(isNaN(n) || n === 0) return '0 B';
+      if(n < 1024) return n + ' B';
+      if(n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+      if(n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + ' MB';
+      return (n / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+    }
+
+    const repos = reg.repositories || [];
+    const totalTags = repos.reduce((sum, r) => sum + (r.tags?.length || 0), 0);
+
+    $('#docker-panel').innerHTML = `
+      <div class="card-header">
+        <div>
+          <h2>Self-Hosted Container Registry</h2>
+          <p>Local private Docker registry exposed securely via <code class="mono">${esc(reg.registryHost)}</code> (Cloudflare Tunnel &amp; Nginx proxy).</p>
+        </div>
+        <div class="toolbar-group">
+          ${button('registry-self-refresh','Refresh','refresh','secondary small')}
+          ${button('registry-gc-btn','Run Garbage Collect','trash','secondary small')}
+        </div>
+      </div>
+
+      <div class="system-status-strip" style="margin-top:0">
+        <div><span>Registry Status</span><strong>${pill(reg.active ? 'Online · OCI/v2' : 'Offline', reg.active ? 'green' : 'amber')}</strong></div>
+        <div><span>Hosted Images</span><strong>${repos.length} repos / ${totalTags} tags</strong></div>
+        <div><span>Push Endpoint</span><strong class="mono" style="font-size:0.8rem">${esc(reg.registryHost)}</strong></div>
+        <div><span>Storage Directory</span><strong class="mono" style="font-size:0.8rem">${esc(reg.storageDir)}</strong></div>
+      </div>
+
+      <details class="card" style="margin:16px 0;border:1px solid var(--border)">
+        <summary style="padding:12px 16px;cursor:pointer;font-weight:600;display:flex;align-items:center;justify-content:space-between;user-select:none">
+          <span style="display:inline-flex;align-items:center;gap:8px">${icon('terminal')} Quick Push &amp; Pull Guide</span>
+          <span class="muted tiny">Click to toggle commands</span>
+        </summary>
+        <div style="padding:0 16px 16px;font-size:0.85rem;line-height:1.6;border-top:1px solid var(--border);padding-top:12px">
+          <p><strong>Pushing images to your private registry:</strong></p>
+          <pre style="background:var(--bg-subtle,#111827);padding:8px 12px;border-radius:6px;overflow-x:auto;font-size:0.8rem;margin:6px 0">docker tag my-app:latest ${esc(reg.registryHost)}/my-project/my-app:latest
+docker push ${esc(reg.registryHost)}/my-project/my-app:latest</pre>
+          <p style="margin-top:10px"><strong>Pulling images:</strong></p>
+          <pre style="background:var(--bg-subtle,#111827);padding:8px 12px;border-radius:6px;overflow-x:auto;font-size:0.8rem;margin:6px 0">docker pull ${esc(reg.registryHost)}/my-project/my-app:latest</pre>
+        </div>
+      </details>
+
+      <div class="table-wrap">
+        <table class="management-table">
+          <thead>
+            <tr>
+              <th>REPOSITORY</th>
+              <th>TAGS &amp; DIGEST</th>
+              <th>IMAGE SIZE</th>
+              <th>PULL COMMAND</th>
+              <th class="actions-column">ACTIONS</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${repos.length ? repos.map(r => `
+              <tr>
+                <td>
+                  <div class="table-name">
+                    <span class="table-icon">${icon('docker')}</span>
+                    <div>
+                      <strong>${esc(r.name)}</strong>
+                      <small class="mono muted" style="display:block;font-size:11px">${esc(r.pushUrl)}</small>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  ${r.tagsDetails?.length ? r.tagsDetails.map(t => `
+                    <div style="margin:2px 0;display:inline-flex;align-items:center;gap:6px">
+                      ${pill(t.tag, 'blue')}
+                      ${t.digest ? `<small class="mono muted" title="${esc(t.digest)}">${esc(t.digest.slice(0, 19))}…</small>` : ''}
+                      <button type="button" class="text-button registry-delete-tag" data-repo="${esc(r.name)}" data-tag="${esc(t.tag)}" style="color:var(--danger,#ef4444);padding:0 4px;font-size:11px" title="Delete tag">Delete</button>
+                    </div>
+                  `).join('<br>') : '<span class="muted">No active tags</span>'}
+                </td>
+                <td>
+                  ${r.tagsDetails?.length ? r.tagsDetails.map(t => `
+                    <div style="margin:2px 0"><span class="mono">${fmtBytes(t.size)}</span></div>
+                  `).join('') : '<span class="muted">—</span>'}
+                </td>
+                <td>
+                  <div style="display:inline-flex;align-items:center;gap:6px">
+                    <code class="mono" style="font-size:11px">${esc(r.pullCommand)}</code>
+                    <button type="button" class="icon-button registry-copy-pull" data-cmd="${esc(r.pullCommand)}" title="Copy pull command">${icon('copy')}</button>
+                  </div>
+                </td>
+                <td class="actions-column">
+                  <div class="row-actions">
+                    <button type="button" class="button secondary small registry-pull-btn" data-image="${esc(r.pushUrl + ':' + (r.tags[0] || 'latest'))}">
+                      ${icon('download')} Pull to Host
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            `).join('') : `
+              <tr><td colspan="5" style="text-align:center;padding:32px" class="muted">No container images in self-hosted registry yet. Push your first image to <code class="mono">${esc(reg.registryHost)}/&lt;name&gt;:latest</code>!</td></tr>
+            `}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    bind('registry-self-refresh', registryPanel);
+
+    bind('registry-gc-btn', async () => {
+      if (!await confirmOperation('Run Registry Garbage Collection?', 'This will permanently prune unreferenced layer blobs from /opt/docker-registry/data and reclaim disk space. Active tagged images remain intact.', 'Run GC')) return;
+      try {
+        const res = await post('/api/docker/self-registry/gc', { confirm: true });
+        notify('Garbage collection finished. Output:\n' + (res.output || 'Cleaned up'));
+        await registryPanel();
+      } catch (err) {
+        notify(err.message || 'Garbage collection failed');
+      }
+    });
+
+    $$('.registry-delete-tag').forEach(btn => {
+      btn.onclick = action(async () => {
+        const repo = btn.dataset.repo;
+        const tag = btn.dataset.tag;
+        if (!await confirmOperation(`Delete tag ${repo}:${tag}?`, `This unlinks the manifest for tag ${tag} from the repository. To fully reclaim storage space after deleting tags, run Garbage Collection.`, 'Delete Tag')) return;
+        await post('/api/docker/self-registry/delete-tag', { repo, tag });
+        notify(`Deleted tag ${tag} from ${repo}.`);
+        await registryPanel();
+      });
+    });
+
+    $$('.registry-copy-pull').forEach(btn => {
+      btn.onclick = () => {
+        const cmd = btn.dataset.cmd;
+        if (navigator.clipboard) {
+          navigator.clipboard.writeText(cmd).then(() => notify('Copied: ' + cmd)).catch(() => prompt('Copy command:', cmd));
+        } else {
+          prompt('Copy command:', cmd);
+        }
+      };
+    });
+
+    $$('.registry-pull-btn').forEach(btn => {
+      btn.onclick = action(async () => {
+        const image = btn.dataset.image;
+        if (!await confirmOperation(`Pull ${image} to host Docker?`, `This pulls ${image} from your private registry directly into the local host Docker daemon.`, 'Pull Image')) return;
+        watch(await post('/api/docker/image', { action: 'pull', reference: image }));
+      });
+    });
+
+  } catch(e) {
+    if(id === generation && dockerTab === 'registry' && $('#docker-panel')) {
+      $('#docker-panel').innerHTML = empty('Self-hosted registry unavailable', e.message, 'docker');
+    }
+  }
+}
+
 async function backupsPage(){
   $('#system-content').innerHTML='<div class="loading-state">Reading S3 cloud backup status…</div>';
   try{
