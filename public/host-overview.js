@@ -893,11 +893,12 @@ async function monitoringPage(){
   bind("graphify-report-btn",action(async()=>{const r=await api("/api/ai/graph?action=report&budget=3000");$("#monitoring-metrics-output").textContent=r.report||JSON.stringify(r,null,2);}));
   bind("prom-preview-btn",action(async()=>{const res=await fetch("/api/grafana/prometheus",{credentials:"same-origin"});$("#prom-metrics-output").textContent=await res.text();}));
  }else if(monitoringCategory==="health"){
-  const [h,pol,inv,smart]=await Promise.all([
+  const [h,pol,inv,smart,iso]=await Promise.all([
    api("/api/operations/health").catch(()=>({status:"unknown",ok:false,issues:[],checks:[]})),
    api("/api/operations/health-policy").catch(()=>({rules:{}})),
    api("/api/findings/inventory").catch(()=>({assets:[],summary:{total:0,open:0,openCritical:0,openHigh:0}})),
-   api("/api/operations/smart-health").catch(()=>({available:false,disks:[],summary:{total:0,healthy:0,warning:0,critical:0}}))
+   api("/api/operations/smart-health").catch(()=>({available:false,disks:[],summary:{total:0,healthy:0,warning:0,critical:0}})),
+   api("/api/docker/isolation-audit").catch(()=>({available:false,containers:[],summary:{total:0,airgapped:0,hardened:0,elevated:0,withOutbound:0,totalExternalSockets:0}}))
   ]);
   const issues=h.issues?.length?h.issues:(h.checks||[]).filter(c=>!c.ok).map(c=>({
    kind:c.kind,
@@ -912,7 +913,38 @@ async function monitoringPage(){
   const inspectableTypes=new Set(["website","container","repository"]);
   const disks=Array.isArray(smart.disks)?smart.disks:[];
   const smartTone=st=>st==="healthy"?"green":st==="warning"?"amber":st==="critical"?"red":"blue";
+  const isoList=Array.isArray(iso.containers)?iso.containers:[];
+  const isoTone=r=>r==="airgapped"||r==="hardened"?"green":r==="elevated"?"red":r==="review"?"amber":"blue";
   content.innerHTML=`${strip}${navBar}<div class="card management-card"><div class="toolbar"><div class="section-table-heading"><h2>Autonomous Health Monitor</h2>${pill(statusLabel,statusColor)}</div><div class="table-toolbar-actions">${button("health-scan-now","Run deep health scan","refresh","primary")}</div></div><div class="card-pad">${issues.length?`<div class="table-wrap"><table class="management-table"><thead><tr><th>KIND</th><th>TARGET</th><th>DETAIL</th><th>SEVERITY</th></tr></thead><tbody>${issues.map(x=>`<tr><td><strong>${esc(x.kind)}</strong></td><td><code>${esc(x.target||x.unit||x.container||"host")}</code></td><td>${esc(x.detail||x.message||JSON.stringify(x))}</td><td>${pill(x.severity||"warning","amber")}</td></tr>`).join("")}</tbody></table></div>`:`<p>${icon("check")} All monitored systemd services, Docker containers, HTTP endpoints (403/502/503 detection) and filesystems are healthy.</p>`}<p class="field-help">Last checked: ${esc(h.checkedAt?new Date(h.checkedAt).toLocaleString():"Just now")} · Safe auto-remediation rules configured: ${Object.keys(pol.rules||{}).length}</p></div></div>
+  <div class="card management-card">
+   <div class="toolbar">
+    <div class="section-table-heading">
+     <h2>Container Isolation &amp; Live Outbound Audit</h2>
+     ${pill(`${iso.summary?.total||0} running`,"blue")}
+     ${pill(`${iso.summary?.airgapped||0} air-gapped`,"green")}
+     ${iso.summary?.withOutbound?pill(`${iso.summary.withOutbound} with external sockets`,"amber"):pill("0 active external sockets","green")}
+     ${iso.summary?.elevated?pill(`${iso.summary.elevated} elevated`,"red"):""}
+    </div>
+    <div class="table-toolbar-actions">${button("iso-audit-refresh","Refresh Audit","refresh","secondary small")}</div>
+   </div>
+   <div class="card-pad">
+    <p class="field-help u-mb-12">Verifies every running container's Linux privileges, host bind mounts (read-only vs read-write), internal air-gapped network status, and live external outbound sockets directly from each container's network namespace.</p>
+    ${isoList.length?`<div class="table-wrap"><table class="management-table"><thead><tr><th>CONTAINER</th><th>ISOLATION &amp; PRIVILEGES</th><th>HOST MOUNTS</th><th>LIVE OUTBOUND SOCKETS</th><th>SCAN</th></tr></thead><tbody>${isoList.map(c=>`<tr>
+     <td><strong>${esc(c.name)}</strong><small class="mono">${esc(c.image)}</small></td>
+     <td><div class="ops-pill-list">
+      ${pill(c.risk.toUpperCase(),isoTone(c.risk))}
+      ${c.airgapped?pill("Air-gapped","green"):""}
+      ${!c.isRoot?pill(`User ${c.user}`,"green"):pill("root","amber")}
+      ${c.capDropAll?pill("CapDrop=ALL","green"):""}
+      ${c.privileged?pill("Privileged","red"):""}
+      ${c.dockerSocketMounted?pill("docker.sock","red"):""}
+     </div></td>
+     <td>${c.mounts.length?c.mounts.slice(0,4).map(m=>`<div><code class="mono">${esc(m.source)}</code> ${pill(m.rw?"rw":"ro",m.sensitive?"red":m.rw?"amber":"green")}</div>`).join("")+(c.mounts.length>4?`<small class="muted">+${c.mounts.length-4} more</small>`:""):`<span class="muted">None (0 host mounts)</span>`}</td>
+     <td>${c.outbound.length?c.outbound.slice(0,4).map(o=>`<div class="mono">${esc(o.proto)} → ${esc(o.peer)}</div>`).join("")+(c.outbound.length>4?`<small class="muted">+${c.outbound.length-4} more</small>`:""):(c.hostNetwork?pill("Host net","amber"):pill("0 external","green"))}</td>
+     <td><button type="button" class="button secondary small iso-scan-img" data-image="${esc(c.image)}" data-name="${esc(c.name)}">${icon("shield")} Trivy</button></td>
+    </tr>`).join("")}</tbody></table></div>`:`<p class="muted">No running containers detected.</p>`}
+   </div>
+  </div>
   <div class="card management-card">
    <div class="toolbar">
     <div class="section-table-heading">
@@ -943,6 +975,8 @@ async function monitoringPage(){
   </div>
   <div class="card management-card"><div class="toolbar"><div class="section-table-heading"><h2>Unified Asset Inventory &amp; Security Verdict</h2>${pill(`${assets.length} assets`,"blue")}${inv.summary?.open?pill(`${inv.summary.open} open findings`,inv.summary.openCritical?"red":"amber"):pill("0 open findings","green")}</div></div><div class="card-pad">${assets.length?`<div class="table-wrap"><table class="management-table"><thead><tr><th>TYPE</th><th>ASSET</th><th>STATUS</th><th>OPEN FINDINGS</th><th>ACTION</th></tr></thead><tbody>${assets.map(a=>`<tr><td>${pill(a.type,"blue")}</td><td><strong>${esc(a.name)}</strong></td><td>${pill(a.status||"unknown",["active","running","ready"].includes(String(a.status||"").toLowerCase())?"green":"amber")}</td><td>${a.findings?.open?pill(`${a.findings.open} open${a.findings.critical?` (${a.findings.critical} critical)`:""}`,a.findings.critical?"red":"amber"):pill("None","green")}</td><td>${inspectableTypes.has(a.type)?`<button class="button secondary small" type="button" data-inspect-type="${esc(a.type)}" data-inspect-id="${esc(a.id)}">Inspect</button>`:`<span class="muted">—</span>`}</td></tr>`).join("")}</tbody></table></div>`:`<p class="muted">No inventory assets discovered yet.</p>`}</div></div>`;
   bind("health-scan-now",action(async()=>{await api("/api/operations/health?scan=1");notify("Health scan completed.");await monitoringPage();}));
+  bind("iso-audit-refresh",action(async()=>{await monitoringPage();notify("Container isolation & outbound audit refreshed.");}));
+  $$(".iso-scan-img").forEach(btn=>btn.onclick=()=>window.openSecurityScanModal({target:"container",image:btn.dataset.image,label:btn.dataset.name}));
   $$("[data-inspect-type]").forEach(btn=>btn.onclick=action(()=>window.openAssetInspectorModal(btn.dataset.inspectType,btn.dataset.inspectId)));
  }
  $$("[data-monitoring-tab]").forEach(b=>b.onclick=()=>{monitoringCategory=b.dataset.monitoringTab;render();});
