@@ -5,6 +5,7 @@
   const MODEL_META = {
     'cp-lgb-coder': {short: 'Coder 3B', label: 'Coder 3B · Speculative'},
     'cp-lgb-deep': {short: 'Deep 7B', label: 'Deep 7B · Speculative'},
+    'cp-lgb-uncensored': {short: 'Dolphin 8B', label: 'Dolphin 8B · Uncensored'},
     'cp-lgb-fast': {short: 'Fast 1.5B', label: 'Fast 1.5B · Hybrid'},
     'cp-lgb-gpu': {short: 'Instant 0.5B', label: 'Instant 0.5B · GT 740'},
     'cp-lgb-parallel': {short: 'Parallel', label: 'Parallel · Multi-lane'},
