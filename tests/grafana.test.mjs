@@ -82,3 +82,32 @@ test('Grafana service provisions dashboards, switches to low-load mode on instal
  assert.match(prom,/cyberpross_health_ok 1/);
  assert.equal(grafanaDashboard().uid,'cyberpross-server-overview');
 });
+
+test('Copilot skips LocalRAG and Grafana actions on casual greetings when Grafana is absent',async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'copilot-test-'));
+ let ragCalls=0;
+ let lastMessages=null;
+ const copilot=createGrafana({
+  dataDir:dir,
+  execute:async()=>'',
+  stream:async()=>({exitCode:0}),
+  request:async()=>({ok:false,status:404}),
+  isAdministrator:()=>true,
+  knowledgeSearch:()=>{ragCalls++;return {hits:[{category:'kali-tools',title:'sdrangel'}],context:'unrelated',elapsedMs:1};},
+  localAi:async(payload)=>{
+   lastMessages=payload.messages;
+   return {choices:[{message:{content:'Hello! How can I help you manage your server today?'}}],timings:{predicted_per_second:12.4}};
+  }
+ });
+
+ const hi=await copilot.askAi({prompt:'hi'},async()=>({metrics:{hostname:'cyber-node',cpu:8}}));
+ assert.equal(ragCalls,0);
+ assert.deepEqual(hi.ragHits,[]);
+ assert.deepEqual(hi.actions,[]);
+ assert.match(hi.answer,/Hello!/);
+ assert.match(lastMessages[0].content,/Do NOT output bash or code blocks for greetings/i);
+
+ const overview=await copilot.askAi({prompt:'show server metrics overview'},async()=>({metrics:{hostname:'cyber-node',cpu:8}}));
+ assert.ok(overview.actions.some(a=>a.id==='open-monitoring-console'&&a.label==='Open Monitoring Console'));
+ assert.ok(!overview.actions.some(a=>/grafana/i.test(a.label)));
+});

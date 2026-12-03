@@ -1832,10 +1832,10 @@ function initAiAssistant(){
           const speedTag=aiRes.tokensPerSec?`${aiRes.tokensPerSec} tok/s`:(aiRes.latencyMs?`${(aiRes.latencyMs/1000).toFixed(1)}s`:'');
           const provLabel=aiRes.provider==='cp-lgb'?`CP-LGB · ${aiRes.model||'cp-lgb'}${speedTag?' · '+speedTag:''}`:`${aiRes.provider||'local'} · ${aiRes.model||'AI'}`;
           const ragTag=Array.isArray(aiRes.ragHits)&&aiRes.ragHits.length?pill('RAG: '+aiRes.ragHits.slice(0,2).join(', '),'blue'):'';
-          replyText=`<div class="ai-reply-header" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px;">${pill(provLabel,aiRes.provider==='cp-lgb'?'green':'blue')}${aiRes.localZeroCost?pill('$0 Local','green'):''}${ragTag}</div><div>${esc(aiRes.answer).replace(/\n\n/g,'<br><br>').replace(/\n/g,'<br>')}</div>`;
+          replyText=`<div class="ai-reply-header">${pill(provLabel,aiRes.provider==='cp-lgb'?'green':'blue')}${aiRes.localZeroCost?pill('$0 Local','green'):''}${ragTag}</div><div class="ai-reply-body">${formatCopilotReply(aiRes.answer)}</div>`;
           if(Array.isArray(aiRes.actions)&&aiRes.actions.length>0){
-            replyText+=`<div class="ai-quick-actions" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:6px;">`+
-              aiRes.actions.map(act=>`<button class="button small secondary ai-action-btn" data-act-id="${esc(act.id)}" data-act-kind="${esc(act.kind||'')}" data-act-mode="${esc(act.mode||'')}" data-act-target="${esc(act.target||'')}">${esc(act.label)}</button>`).join('')+
+            replyText+=`<div class="ai-quick-actions">`+
+              aiRes.actions.map(act=>`<button type="button" class="button small secondary ai-action-btn" data-act-id="${esc(act.id)}" data-act-kind="${esc(act.kind||'')}" data-act-mode="${esc(act.mode||act.pollMode||'')}" data-act-target="${esc(act.target||'')}">${esc(act.label)}</button>`).join('')+
               `</div>`;
           }
         } else {
@@ -1859,7 +1859,8 @@ function initAiAssistant(){
             await post('/api/grafana/settings',{pollMode:mode,confirm:true});
             notify(`Observability polling set to ${mode}`);
           }else if(kind==='health'){
-            route('system');
+            monitoringCategory='health';
+            route('monitoring');
           }
         };
       });
@@ -1868,4 +1869,20 @@ function initAiAssistant(){
     }
     messagesEl.scrollTop=messagesEl.scrollHeight;
   };
+}
+
+function formatCopilotReply(raw){
+  const blocks=[];
+  const placeholderText=String(raw||'').replace(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g,(_,lang,code)=>{
+    const idx=blocks.length;
+    blocks.push(`<pre class="ai-code-block">${lang?`<span class="ai-code-lang">${esc(lang)}</span>`:''}<code>${esc(code.trim())}</code></pre>`);
+    return `@@AI_CODE_BLOCK_${idx}@@`;
+  });
+  let html=esc(placeholderText)
+    .replace(/`([^`\n]+)`/g,'<code class="ai-inline-code">$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>')
+    .replace(/\n\n+/g,'<br><br>')
+    .replace(/\n/g,'<br>');
+  blocks.forEach((b,i)=>{html=html.replace(`@@AI_CODE_BLOCK_${i}@@`,b);});
+  return html;
 }

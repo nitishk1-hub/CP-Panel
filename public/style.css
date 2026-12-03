@@ -1807,6 +1807,89 @@ html[data-theme="dark"] .engine-card {
     flex-wrap: wrap;
   }
 }
+
+/* --- AI Copilot Drawer & Monitoring Console Reply Styling (CSP-safe) --- */
+.ai-reply-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.ai-reply-body {
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.ai-code-block {
+  position: relative;
+  margin: 8px 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #0b101b;
+  border: 1px solid #1e293b;
+  color: #e2e8f0;
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
+.ai-code-lang {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+}
+.ai-inline-code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+  font-size: 11.5px;
+}
+.ai-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.ai-console-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.ai-console-form input {
+  flex: 1;
+  min-width: 240px;
+  margin: 0;
+}
+.ai-console-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ai-console-output {
+  margin-top: 12px;
+}
+.ai-console-answer {
+  margin-bottom: 0;
+}
+.ai-console-answer-text {
+  margin-top: 6px;
+}
+.ai-console-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
 .app-catalog-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));

@@ -484,16 +484,16 @@ async function monitoringPage(){
      </div>
     </div>
     <div class="card-pad">
-     <form id="grafana-ai-form" class="toolbar-group" style="margin-bottom:10px">
-      <input id="grafana-ai-input" placeholder="Ask AI about server metrics, containers, or type an action (e.g. "Why is RAM high?", "Check web traffic")…" style="margin:0;flex:1" required>
+     <form id="grafana-ai-form" class="ai-console-form">
+      <input id="grafana-ai-input" placeholder='Ask AI about server metrics, containers, or type an action (e.g. "Why is RAM high?", "Check web traffic")…' required>
       <button class="button primary" type="submit">${icon("play")}Ask AI &amp; Control</button>
      </form>
-     <div class="toolbar-group" style="flex-wrap:wrap;gap:6px">
+     <div class="ai-console-presets">
       ${aiPresets.map(([label,p])=>`<button type="button" class="button secondary small" data-ai-preset="${esc(p)}">${esc(label)}</button>`).join("")}
      </div>
-     <div id="grafana-ai-output" style="margin-top:12px" hidden>
-      <div class="notice" id="grafana-ai-answer"></div>
-      <div id="grafana-ai-actions" class="toolbar-group" style="flex-wrap:wrap;margin-top:8px"></div>
+     <div id="grafana-ai-output" class="ai-console-output" hidden>
+      <div class="notice ai-console-answer" id="grafana-ai-answer"></div>
+      <div id="grafana-ai-actions" class="ai-console-actions"></div>
      </div>
     </div>
    </div>
@@ -564,12 +564,14 @@ async function monitoringPage(){
    const out=$("#grafana-ai-output"),ans=$("#grafana-ai-answer"),actWrap=$("#grafana-ai-actions");
    out.hidden=false;ans.textContent="Analyzing live telemetry…";actWrap.innerHTML="";
    const r=await post("/api/grafana/ai",{prompt,confirm:true});
-   ans.innerHTML=`<div><strong>${esc(r.providerUsed.toUpperCase())} (${esc(r.modelUsed)}):</strong> ${esc(r.answer)}</div>`;
+   const formatted=typeof formatCopilotReply==="function"?formatCopilotReply(r.answer):esc(r.answer);
+   ans.innerHTML=`<div class="ai-reply-body"><strong>${esc((r.providerUsed||"ai").toUpperCase())} (${esc(r.modelUsed||"local")}):</strong><div class="ai-console-answer-text">${formatted}</div></div>`;
    actWrap.innerHTML=(r.actions||[]).map((a,i)=>`<button type="button" class="button primary small" data-ai-act="${i}">${icon("check")}${esc(a.label)}</button>`).join("");
    $$("[data-ai-act]").forEach(btn=>btn.onclick=action(async()=>{
     const a=r.actions[Number(btn.dataset.aiAct)];
     if(a.kind==="poll"){await post("/api/grafana/settings",{pollMode:a.pollMode,confirm:true});notify("Panel load mode updated to "+a.pollMode+".");await monitoringPage();}
     else if(a.kind==="health"){await api("/api/operations/health?scan=1");notify("Deep health scan completed.");monitoringCategory="health";await monitoringPage();}
+    else if(a.kind==="dashboard"){monitoringCategory="console";await monitoringPage();}
     else if(a.kind==="protection"){notify("Action executed: "+a.label);}
    }));
   };

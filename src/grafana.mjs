@@ -663,8 +663,13 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
   if(/health|scan|doctor|check\s+server/i.test(q)){
    actions.push({id:'health-scan',label:'Run Deep Server Health Scan',kind:'health'});
   }
-  if(/provision|refresh\s+dashboard|rebuild\s+dashboard/i.test(q)){
+  if(/provision|refresh\s+dashboard|rebuild\s+dashboard/i.test(q)&&st.active){
    actions.push({id:'grafana-provision',label:'Re-provision Grafana Dashboards',kind:'provision'});
+  }
+  if(/overview|dashboard|telemetry|metrics|monitor(?:ing)?/i.test(q)){
+   actions.push(st.active
+    ?{id:'open-overview-dash',label:'View Server Overview in Grafana',kind:'dashboard',target:st.dashboardURL}
+    :{id:'open-monitoring-console',label:'Open Monitoring Console',kind:'dashboard',target:'#/monitoring/console'});
   }
   const compactContext={
    host:ctx.metrics?{hostname:ctx.metrics.hostname,cpuPercent:Number((ctx.metrics.cpu||0).toFixed(1)),ramUsedGiB:Number(((ctx.metrics.memory?.used||0)/1024**3).toFixed(2)),ramTotalGiB:Number(((ctx.metrics.memory?.total||0)/1024**3).toFixed(2)),diskFreeGiB:Number(((ctx.metrics.disk?.available||0)/1024**3).toFixed(2)),gpus:ctx.metrics.gpus?.count?ctx.metrics.gpus.gpus.map(g=>({name:g.name,vendor:g.vendor,tempC:g.temperatureC,thermalState:g.thermalState,utilPct:g.utilizationPercent,vramUsedMiB:g.memoryUsedMiB,vramTotalMiB:g.memoryTotalMiB,vramPct:g.memoryPercent,fanPct:g.fanSpeedPercent,powerW:g.powerDrawW,pstate:g.pstate})):[]}:null,
@@ -677,7 +682,8 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
     idsAlerts24h:sec.cyberpross_security_ids_alerts_24h,
     crowdsecActiveBans:sec.cyberpross_security_crowdsec_decisions
    },
-   grafana:{active:st.active,healthy:st.healthy,pollMode:st.pollMode,intervalMs:st.effectiveIntervalMs}
+   telemetry:{engine:st.active?'grafana':'cp-panel-inbuilt',pollMode:st.pollMode,intervalMs:st.effectiveIntervalMs},
+   ...(st.active?{grafana:{active:st.active,healthy:st.healthy,pollMode:st.pollMode,intervalMs:st.effectiveIntervalMs}}:{})
   };
   // Parse optional in-chat model switcher (/fast, /gpu, /coder, /parallel) or explicit b.model
   let cleanPrompt=prompt;
@@ -693,12 +699,20 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
    else localAlias='cp-lgb';
   }
 
+  const isCasualChat=/^(?:hi+|hello+|hey+|yo+|hola|sup|good\s+(?:morning|afternoon|evening|night)|how\s+are\s+you(?:\s+doing)?|what(?:'s|\s+is)\s+up|thanks?(?:\s+you)?|ok(?:ay)?|cool|nice|great|bye|goodbye|who\s+are\s+you|what\s+can\s+you\s+do|help)[!?.~,\s]*$/i.test(cleanPrompt);
+  const shouldSearchRag=!isCasualChat&&cleanPrompt.length>=4;
+
   let ragResult={hits:[],context:'',elapsedMs:0};
-  if(typeof knowledgeSearch==='function'){
+  if(shouldSearchRag&&typeof knowledgeSearch==='function'){
    try{ragResult=knowledgeSearch(cleanPrompt,{limit:3,maxChars:1600})||{hits:[],context:'',elapsedMs:0};}catch{}
   }
 
-  const systemInstruction='You are the CyberPross Internal Operations Copilot running privately on local CP-LGB hardware ($0 external cost).\nSTRICT RULES:\n- Output exact, verified, copy-pasteable Ubuntu/Linux/Kali commands in fenced bash blocks.\n- Keep text minimal: 1 short header or inline comment per step. No filler intros, no "Replace <x> with..." boilerplate, no long essays.\n- Follow the Verified Local Knowledge Excerpts below whenever present and never invent flags, commands, or Metasploit modules.'+(ragResult.context?'\n\nVerified Local Knowledge Excerpts:\n'+ragResult.context:'');
+  const systemInstruction=isCasualChat
+   ?'You are the CyberPross Operations Copilot inside CP-Panel, running privately on local CP-LGB hardware ($0 external cost). Respond naturally, warmly, and concisely in 1–2 sentences of plain English. Do NOT output bash or code blocks for greetings or casual chat. Briefly mention you can help with live server telemetry, Docker containers, Linux commands, logs, and deployments.'
+   :'You are the CyberPross Operations Copilot inside CP-Panel, running privately on local CP-LGB hardware ($0 external cost).\nRULES:\n- Answer naturally and concisely in plain English. Do NOT wrap ordinary replies or greetings in bash code blocks.\n- When the user asks about live server status, CPU/RAM/GPU/disk, or containers, answer directly from the Live Host Telemetry provided.\n- When the user asks for Linux/Ubuntu/Docker/network commands, scripts, or troubleshooting steps, provide exact, verified, copy-pasteable commands in fenced bash blocks with brief explanations.\n- Use the Verified Local Knowledge Excerpts below only when directly relevant to the request, and never invent flags or commands.'+(ragResult.context?'\n\nVerified Local Knowledge Excerpts:\n'+ragResult.context:'');
+  const userMessage=isCasualChat
+   ?`Host: ${compactContext.host?.hostname||'server'}.\nUser message: ${cleanPrompt}`
+   :`Live Host Telemetry:\n${JSON.stringify(compactContext)}\n\nAdmin request: ${cleanPrompt}`;
   let answer=null,providerUsed='graphify-local',modelUsed='graphify-heuristic-v1',backendUsed=null,tokensPerSec=null,latencyMs=null;
 
   // Prefer zero-cost local CP-LGB whenever provider is auto, local, or cp-lgb (or explicit /slash or cp-lgb* model)
@@ -709,11 +723,11 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
     const localResp=await localAi({
      model:localAlias,
      stream:false,
-     temperature:0.1,
-     max_tokens:700,
+     temperature:isCasualChat?0.4:0.15,
+     max_tokens:isCasualChat?160:700,
      messages:[
       {role:'system',content:systemInstruction},
-      {role:'user',content:`Live Host Telemetry:\n${JSON.stringify(compactContext)}\n\nAdmin request: ${cleanPrompt}`}
+      {role:'user',content:userMessage}
      ]
     });
     const text=localResp?.choices?.[0]?.message?.content;
@@ -745,7 +759,7 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
        model,
        messages:[
         {role:'system',content:systemInstruction},
-        {role:'user',content:`Telemetry digest:\n${JSON.stringify(compactContext)}\n\nAdmin request: ${prompt}`}
+        {role:'user',content:userMessage}
        ],
        max_tokens:600,
        temperature:0.2
@@ -763,7 +777,7 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
      const r=await request((aiCfg.baseUrl||'https://api.openai.com')+'/v1/chat/completions',{
       method:'POST',
       headers:{'Content-Type':'application/json',Authorization:'Bearer '+aiCfg.apiKey},
-      body:JSON.stringify({model,messages:[{role:'system',content:systemInstruction},{role:'user',content:`Telemetry digest:\n${JSON.stringify(compactContext)}\n\nAdmin request: ${prompt}`}],max_tokens:450,temperature:0.2}),
+      body:JSON.stringify({model,messages:[{role:'system',content:systemInstruction},{role:'user',content:userMessage}],max_tokens:450,temperature:0.2}),
       signal:AbortSignal.timeout(15000)
      });
      const data=await r.json();
@@ -773,7 +787,7 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
      const r=await request(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(aiCfg.apiKey)}`,{
       method:'POST',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({contents:[{parts:[{text:`${systemInstruction}\n\nTelemetry digest:\n${JSON.stringify(compactContext)}\n\nAdmin request: ${prompt}`}]}]}),
+      body:JSON.stringify({contents:[{parts:[{text:`${systemInstruction}\n\n${userMessage}`}]}]}),
       signal:AbortSignal.timeout(15000)
      });
      const data=await r.json();
@@ -784,7 +798,7 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
      const r=await request('https://api.anthropic.com/v1/messages',{
       method:'POST',
       headers:{'Content-Type':'application/json','x-api-key':aiCfg.apiKey,'anthropic-version':'2023-06-01'},
-      body:JSON.stringify({model,max_tokens:450,system:systemInstruction,messages:[{role:'user',content:`Telemetry digest:\n${JSON.stringify(compactContext)}\n\nAdmin request: ${prompt}`}]}),
+      body:JSON.stringify({model,max_tokens:450,system:systemInstruction,messages:[{role:'user',content:userMessage}]}),
       signal:AbortSignal.timeout(15000)
      });
      const data=await r.json();
@@ -794,22 +808,23 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
    }catch{}
   }
   if(!answer){
-   const h=compactContext.host,s=compactContext.security;
-   const runningCount=compactContext.containers.filter(c=>c.state==='running').length;
-   const gpuSummary=Array.isArray(h?.gpus)&&h.gpus.length
-    ?'GPUs: '+h.gpus.map(g=>`${g.name} (${g.tempC!==null&&g.tempC!==undefined?g.tempC+'°C':'temp N/A'}${g.vramUsedMiB!==null&&g.vramTotalMiB?`, VRAM ${g.vramUsedMiB}/${g.vramTotalMiB} MiB (${g.vramPct}%)`:''}${g.utilPct!==null&&g.utilPct!==undefined?`, Load ${g.utilPct}%`:''}${g.fanPct!==null&&g.fanPct!==undefined?`, Fan ${g.fanPct}%`:''})`).join('; ')+'.'
-    :'No host GPUs detected.';
-   answer=[
-    `[Graphify + Prometheus Telemetry Summary] Host ${h?.hostname||'server'} is at ${h?.cpuPercent??0}% CPU, ${h?.ramUsedGiB??0}/${h?.ramTotalGiB??0} GiB RAM, and ${h?.diskFreeGiB??0} GiB free disk with ${runningCount}/${compactContext.containers.length} containers running.`,
-    gpuSummary,
-    `Grafana is ${st.active?'running embedded':'stopped'} with panel load set to "${st.pollMode}" (${Math.round(st.effectiveIntervalMs/1000)}s interval).`,
-    actions.length?'Click any suggested action button below to execute the change immediately.':'Use the quick action buttons or add an OpenAI / Gemini / Anthropic API key in Credentials & Setup for deep conversational analysis.'
-   ].join(' ');
-  }
-  if(!actions.length){
-   actions.push(
-    {id:'open-overview-dash',label:'View Server Overview in Grafana',kind:'dashboard',target:st.dashboardURL}
-   );
+   if(isCasualChat){
+    answer=`Hello! I'm your CyberPross Operations Copilot for ${compactContext.host?.hostname||'this server'}. Ask me about live CPU/RAM/GPU metrics, Docker containers, Linux troubleshooting commands, backups, or deployments.`;
+   }else{
+    const h=compactContext.host;
+    const runningCount=compactContext.containers.filter(c=>c.state==='running').length;
+    const gpuSummary=Array.isArray(h?.gpus)&&h.gpus.length
+     ?'GPUs: '+h.gpus.map(g=>`${g.name} (${g.tempC!==null&&g.tempC!==undefined?g.tempC+'°C':'temp N/A'}${g.vramUsedMiB!==null&&g.vramTotalMiB?`, VRAM ${g.vramUsedMiB}/${g.vramTotalMiB} MiB (${g.vramPct}%)`:''}${g.utilPct!==null&&g.utilPct!==undefined?`, Load ${g.utilPct}%`:''}${g.fanPct!==null&&g.fanPct!==undefined?`, Fan ${g.fanPct}%`:''})`).join('; ')+'.'
+     :'No host GPUs detected.';
+    answer=[
+     `[Graphify + Telemetry Summary] Host ${h?.hostname||'server'} is at ${h?.cpuPercent??0}% CPU, ${h?.ramUsedGiB??0}/${h?.ramTotalGiB??0} GiB RAM, and ${h?.diskFreeGiB??0} GiB free disk with ${runningCount}/${compactContext.containers.length} containers running.`,
+     gpuSummary,
+     st.active
+      ?`Grafana is running embedded with panel load set to "${st.pollMode}" (${Math.round(st.effectiveIntervalMs/1000)}s interval).`
+      :`Inbuilt CP-Panel telemetry is active with load mode "${st.pollMode}" (${Math.round(st.effectiveIntervalMs/1000)}s interval).`,
+     actions.length?'Click any suggested action button below to execute the change immediately.':'Ask a specific server question or configure a cloud API key in Monitoring → Setup & AI if local CP-LGB is offline.'
+    ].join(' ');
+   }
   }
   return {
    answer,

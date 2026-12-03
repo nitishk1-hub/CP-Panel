@@ -128,7 +128,7 @@ async function securityCenterPage(){
      </button>
     </div>
     <div class="security-hero-quick-actions">
-     ${button('security-open-grafana','Grafana SIEM','cpu','secondary')}
+     ${button('security-open-grafana','Monitoring Console','cpu','secondary')}
      ${button('security-coraza-test','Attack Simulation','check','secondary')}
      ${button('security-map-refresh','Refresh','refresh','secondary')}
     </div>

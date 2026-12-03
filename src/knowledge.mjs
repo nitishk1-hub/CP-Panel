@@ -21,7 +21,9 @@ const STOP_WORDS = new Set([
   'tell', 'me', 'my', 'your', 'i', 'you', 'we', 'it', 'this', 'that', 'these', 'those',
   'please', 'help', 'need', 'want', 'all', 'any', 'some', 'example', 'examples', 'command',
   'commands', 'check', 'checking', 'list', 'listing', 'find', 'finding', 'get', 'run', 'running',
-  'open', 'close', 'ubuntu', 'linux', 'kali', 'tool', 'tools', 'server', 'system'
+  'open', 'close', 'ubuntu', 'linux', 'kali', 'tool', 'tools', 'server', 'system',
+  'hi', 'hello', 'hey', 'yo', 'hola', 'thanks', 'thank', 'ok', 'okay', 'bye', 'goodbye',
+  'good', 'morning', 'afternoon', 'evening', 'night', 'yes', 'no', 'sure', 'cool', 'nice', 'great'
 ]);
 
 function deriveTitle(relPath, content) {
