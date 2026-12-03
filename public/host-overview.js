@@ -1,17 +1,93 @@
 function bytes(v){if(v===null||v===undefined)return '—';const units=['B','KiB','MiB','GiB','TiB'];const i=v>0?Math.max(0,Math.min(4,Math.floor(Math.log(v)/Math.log(1024)))):0;return (v/1024**i).toFixed(i?1:0)+' '+units[i];}
+function formatMiB(v){if(v===null||v===undefined||!Number.isFinite(v))return '—';return v>=1024?(v/1024).toFixed(2)+' GiB':Math.round(v)+' MiB';}
 function rate(v){return v===null||v===undefined?'—':bytes(v)+'/s';}
+function gpuThermalTone(state){return state==='hot'?'red':state==='warm'?'amber':state==='normal'?'green':'';}
+function gpuThermalBadge(g){if(g.temperatureC===null||g.temperatureC===undefined)return pill('Temp N/A','');const label=g.thermalState==='hot'?'Hot':g.thermalState==='warm'?'Warm':'Normal';return pill(`${g.temperatureC}°C · ${label}`,gpuThermalTone(g.thermalState));}
+function gpuChart(containerId='gpu-chart'){const el=document.getElementById(containerId);const w=Math.max(320,Math.floor((el?.clientWidth||650)-32)),h=190,l=42,r=w-18,t=18,b=156;const valid=samples.filter(s=>s.gpuTemp!==null||s.gpuMem!==null||s.gpuUtil!==null);const path=key=>{let d='',pen=false;samples.forEach((s,i)=>{const v=s[key];if(v===null||v===undefined||!Number.isFinite(v)){pen=false;return;}const x=l+(r-l)*i/Math.max(59,samples.length-1),y=b-(b-t)*percent(v)/100;d+=`${pen?'L':'M'}${x},${y} `;pen=true;});return d;};const tempPath=path('gpuTemp'),memPath=path('gpuMem'),utilPath=path('gpuUtil');const last=samples.at(-1);return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="GPU temperature in Celsius and VRAM or compute utilization percentage">${[0,25,50,75,100].map(p=>`<path class="chart-grid" d="M${l} ${b-(b-t)*p/100}H${r}"/><text class="chart-label" x="4" y="${b-(b-t)*p/100+3}">${p}</text>`).join('')}${valid.length>1?`${tempPath?`<path class="chart-gpu-temp" d="${tempPath}"/>`:''}${memPath?`<path class="chart-gpu-mem" d="${memPath}"/>`:''}${utilPath?`<path class="chart-gpu-util" d="${utilPath}"/>`:''}`:valid.length===1&&last?.gpuTemp!==null?`<circle cx="${l}" cy="${b-(b-t)*percent(last.gpuTemp)/100}" r="3.5" fill="var(--amber)"/>`:''}<text class="chart-label" x="${l}" y="182">${samples.length?new Date(samples[0].time).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'}):''}</text><text class="chart-label" text-anchor="end" x="${r}" y="182">${samples.length>1?new Date(last.time).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'Collecting GPU telemetry'}</text></svg>`;}
+function gpuSectionMarkup(gpuState,chartId='gpu-chart'){
+ if(!gpuState){return empty('Detecting GPUs','Querying NVIDIA, AMD, Intel and Linux DRM sensors.','gpu');}
+ const list=Array.isArray(gpuState.gpus)?gpuState.gpus:[];
+ if(!list.length){return `<div class="gpu-empty-strip">${icon('gpu')}<div><strong>No GPU hardware detected</strong><p class="muted tiny">${esc(gpuState.note||'No discrete or integrated GPU sensors were found on this host. Monitoring activates automatically when NVIDIA, AMD, or Intel DRM/hwmon devices are present.')}</p></div></div>`;}
+ const cards=list.map(g=>{
+  const tempTone=gpuThermalTone(g.thermalState);
+  const vramTone=g.memoryPercent!==null&&g.memoryPercent>=90?'red':g.memoryPercent!==null&&g.memoryPercent>=75?'amber':'violet';
+  const utilTone=g.utilizationPercent!==null&&g.utilizationPercent>=90?'amber':'';
+  const specs=[
+   g.fanSpeedPercent!==null&&g.fanSpeedPercent!==undefined?`<span class="gpu-spec-chip"><strong>Fan</strong> ${g.fanSpeedPercent}%</span>`:'',
+   g.powerDrawW!==null&&g.powerDrawW!==undefined?`<span class="gpu-spec-chip"><strong>Power</strong> ${g.powerDrawW}W${g.powerLimitW?` / ${g.powerLimitW}W`:''}</span>`:'',
+   g.clockGraphicsMHz!==null&&g.clockGraphicsMHz!==undefined?`<span class="gpu-spec-chip"><strong>Core</strong> ${g.clockGraphicsMHz} MHz</span>`:'',
+   g.clockMemoryMHz!==null&&g.clockMemoryMHz!==undefined?`<span class="gpu-spec-chip"><strong>Mem</strong> ${g.clockMemoryMHz} MHz</span>`:'',
+   g.pstate?`<span class="gpu-spec-chip"><strong>State</strong> ${esc(g.pstate)}</span>`:'',
+   g.driverVersion?`<span class="gpu-spec-chip"><strong>Driver</strong> ${esc(g.driverVersion)}</span>`:'',
+   g.pciBusId?`<span class="gpu-spec-chip mono">${esc(g.pciBusId)}</span>`:''
+  ].filter(Boolean).join('');
+  const procs=Array.isArray(g.processes)&&g.processes.length?`<div class="gpu-procs"><div class="gpu-procs-title">Active GPU processes (${g.processes.length})</div><div class="table-wrap"><table><thead><tr><th>PID</th><th>PROCESS</th><th>VRAM</th></tr></thead><tbody>${g.processes.map(p=>`<tr><td class="mono">${esc(p.pid)}</td><td class="mono">${esc(p.name)}</td><td>${formatMiB(p.memoryMiB)}</td></tr>`).join('')}</tbody></table></div></div>`:'';
+  return `<div class="gpu-card">
+   <div class="gpu-card-head">
+    <div class="gpu-identity">
+     <span class="gpu-icon-badge">${icon('gpu')}</span>
+     <div>
+      <div class="gpu-name-row"><strong>${esc(g.name)}</strong><span class="badge">${esc(g.vendor)}</span><span class="badge">GPU #${g.index}</span></div>
+      <small class="muted">Telemetry source: ${esc(g.source)}${g.driverVersion?` · Driver ${esc(g.driverVersion)}`:''}</small>
+     </div>
+    </div>
+    <div class="gpu-head-pills">${gpuThermalBadge(g)}</div>
+   </div>
+   <div class="gpu-metrics-grid">
+    <div class="gpu-metric-box">
+     <div class="gpu-metric-label"><span>${icon('thermometer')} Temperature</span><strong>${g.temperatureC!==null&&g.temperatureC!==undefined?`${g.temperatureC}°C`:'N/A'}</strong></div>
+     <div class="meter"><div class="meter-fill ${tempTone}" data-width="${g.temperatureC!==null&&g.temperatureC!==undefined?percent(g.temperatureC):0}"></div></div>
+     <small class="muted">${g.temperatureC!==null&&g.temperatureC!==undefined?(g.fanSpeedPercent!==null&&g.fanSpeedPercent!==undefined?`Fan speed ${g.fanSpeedPercent}% · Threshold 83°C`:'Thermal scale 0–100°C'):'Thermal sensor unavailable'}</small>
+    </div>
+    <div class="gpu-metric-box">
+     <div class="gpu-metric-label"><span>VRAM Memory</span><strong>${g.memoryPercent!==null&&g.memoryPercent!==undefined?`${g.memoryPercent}%`:'N/A'}</strong></div>
+     <div class="meter"><div class="meter-fill ${vramTone}" data-width="${g.memoryPercent!==null&&g.memoryPercent!==undefined?percent(g.memoryPercent):0}"></div></div>
+     <small class="muted">${g.memoryTotalMiB?`${formatMiB(g.memoryUsedMiB)} / ${formatMiB(g.memoryTotalMiB)} · ${formatMiB(g.memoryFreeMiB)} free`:'VRAM counters unavailable'}</small>
+    </div>
+    <div class="gpu-metric-box">
+     <div class="gpu-metric-label"><span>GPU Compute Load</span><strong>${g.utilizationPercent!==null&&g.utilizationPercent!==undefined?`${g.utilizationPercent}%`:'N/A'}</strong></div>
+     <div class="meter"><div class="meter-fill ${utilTone}" data-width="${g.utilizationPercent!==null&&g.utilizationPercent!==undefined?percent(g.utilizationPercent):0}"></div></div>
+     <small class="muted">${g.utilizationPercent!==null&&g.utilizationPercent!==undefined?(g.powerDrawW!==null&&g.powerDrawW!==undefined?`Drawing ${g.powerDrawW}W${g.powerLimitW?` / ${g.powerLimitW}W`:''}`:'Core compute utilization'):'Not exposed by hardware/driver'}</small>
+    </div>
+   </div>
+   ${specs?`<div class="gpu-specs-strip">${specs}</div>`:''}
+   ${procs}
+  </div>`;
+ }).join('');
+ const hasUtil=list.some(g=>g.utilizationPercent!==null&&g.utilizationPercent!==undefined);
+ const chartBlock=gpuState.available?`<div class="gpu-chart-wrap"><div class="gpu-chart-head"><span class="muted tiny">Live thermal &amp; VRAM history (0–100 scale)</span><div class="legend"><span><i class="gpu-temp"></i>Temp (°C)</span><span><i class="gpu-mem"></i>VRAM (%)</span>${hasUtil?'<span><i class="gpu-util"></i>Load (%)</span>':''}</div></div><div id="${chartId}" class="chart-container">${gpuChart(chartId)}</div></div>`:'';
+ return `<div class="gpu-grid ${list.length===1?'single':''}">${cards}</div>${chartBlock}`;
+}
+function updateGpuHeading(gpuState,badgeId='gpu-summary-pill',subId='gpu-section-sub'){
+ const badge=document.getElementById(badgeId),sub=document.getElementById(subId);
+ if(badge){
+  if(!gpuState||!gpuState.count){badge.innerHTML=pill('None detected','');}
+  else{
+   const s=gpuState.summary||{};
+   const parts=[`${gpuState.count} GPU${gpuState.count>1?'s':''}`];
+   if(s.maxTemperatureC!==null&&s.maxTemperatureC!==undefined)parts.push(`Peak ${s.maxTemperatureC}°C`);
+   if(s.memoryPercent!==null&&s.memoryPercent!==undefined)parts.push(`VRAM ${s.memoryPercent}%`);
+   badge.innerHTML=pill(parts.join(' · '),gpuThermalTone(s.thermalState)||'blue');
+  }
+ }
+ if(sub){
+  sub.textContent=gpuState?.count
+   ?gpuState.gpus.map(g=>`${g.name}${g.driverVersion?` (${g.driverVersion})`:''}`).join(' · ')
+   :'Automatic hardware detection for NVIDIA, AMD ROCm, and Linux DRM/hwmon GPUs';
+ }
+}
 let resourceMounts=[],showSystemMounts=false,monitoringCategory='console';
 function mountedDrives(){const rows=resourceMounts.filter(m=>showSystemMounts||!m.system);return `<div class="table-wrap"><table><thead><tr><th>MOUNT / DEVICE</th><th>CAPACITY</th><th>USED</th><th>AVAILABLE</th><th>UTILIZATION</th></tr></thead><tbody>${rows.map(m=>`<tr><td><strong class="mount-name">${esc(m.mount)}</strong><small>${esc(m.source)} · ${esc(m.filesystem)}${m.readOnly?' · Read only':''}</small></td><td>${m.total===null?'—':bytes(m.total)}</td><td>${m.used===null?'—':bytes(m.used)}</td><td>${m.available===null?'—':bytes(m.available)}</td><td><div class="drive-usage"><div class="meter"><div class="meter-fill ${m.percent>=90?'amber':''}" data-width="${percent(m.percent||0)}"></div></div><span>${m.percent===null?'—':m.percent+'%'}</span></div></td></tr>`).join('')}</tbody></table></div><div class="table-footer">${rows.length} mounted filesystems · Shared and bind mounts are not added together.</div>`;}
 function applyMeters(root=content){root.querySelectorAll('[data-width]').forEach(e=>e.style.width=e.dataset.width+'%');}
 function networkChart(){const w=Math.max(360,Math.floor(document.getElementById('network-chart')?.clientWidth||650)-32),h=225,l=70,r=w-18,t=20,b=190,max=Math.max(1024,...samples.flatMap(s=>[s.rx||0,s.tx||0]))*1.15;const path=key=>{let d='',pen=false;samples.forEach((s,i)=>{if(s[key]===null||s[key]===undefined){pen=false;return;}d+=`${pen?'L':'M'}${l+(r-l)*i/59},${b-(b-t)*s[key]/max} `;pen=true;});return d;};return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Incoming and outgoing network traffic in bytes per second">${[0,.5,1].map(p=>`<path class="chart-grid" d="M${l} ${b-(b-t)*p}H${r}"/><text class="chart-label" x="4" y="${b-(b-t)*p+3}">${esc(rate(max*p))}</text>`).join('')}<path class="chart-cpu" d="${path('rx')}"/><path class="chart-ram" d="${path('tx')}"/><text class="chart-label" x="${l}" y="219">Recent samples · 2 minute window</text></svg>`;}
 async function hostOverview(id){samples.length=0;const obs=await api('/api/grafana/status').catch(()=>({pollMode:'standard',effectiveIntervalMs:2000,installed:false,active:false}));if(id!==generation)return;const intervalMs=obs.effectiveIntervalMs||2000;
- content.innerHTML=`<div class="overview-control-bar card"><div class="overview-control-copy"><span class="status-dot"></span><strong>Telemetry & panel load:</strong> ${pill(obs.pollMode==='low-load'?'Low-load (15s)':obs.pollMode==='offloaded'?'Offloaded (60s)':obs.pollMode==='balanced'?'Balanced (5s)':'Live (2s)',obs.pollMode==='low-load'||obs.pollMode==='offloaded'?'green':'blue')}<span class="muted tiny">Coalesced zero-wait host sampler active</span></div>${me.role==='admin'?`<div class="toolbar-group"><select id="overview-poll-mode" class="filters-select" aria-label="Panel polling mode"><option value="standard" ${obs.pollMode==='standard'?'selected':''}>Live · 2s</option><option value="balanced" ${obs.pollMode==='balanced'?'selected':''}>Balanced · 5s</option><option value="low-load" ${obs.pollMode==='low-load'?'selected':''}>Low-load · 15s</option><option value="offloaded" ${obs.pollMode==='offloaded'?'selected':''}>Offloaded · 60s</option></select><button id="overview-monitoring-open" class="button secondary small" type="button">${icon('cpu')}Monitoring &amp; Telemetry</button><button id="overview-ops-open" class="button secondary small" type="button">${icon('clock')}Operations & Audit</button></div>`:''}</div><div class="metric-grid">${metricCard('cpu','CPU usage','')}${metricCard('memory','Memory usage','green')}${metricCard('download','Network received','violet')}${metricCard('upload','Network sent','amber')}</div><div class="overview-chart-grid"><div class="card"><div class="card-header"><div><h2>Resource activity</h2><p>CPU and memory · ${Math.round(intervalMs/1000)}s interval</p></div><div class="legend"><span><i></i>CPU</span><span><i class="ram"></i>RAM</span></div></div><div class="chart-container" id="resource-chart"></div></div><div class="card"><div class="card-header"><div><h2>Network activity</h2><p id="network-scope">Detecting host uplinks…</p></div><div class="legend"><span><i></i>In</span><span><i class="ram"></i>Out</span></div></div><div class="chart-container" id="network-chart"></div></div></div><div class="card"><div class="card-header"><div><h2>Mounted drives</h2><p>Capacity and available space on every mounted filesystem</p></div><label class="mount-toggle"><input id="show-system-mounts" type="checkbox" ${showSystemMounts?'checked':''}> Include system & bind mounts</label></div><div id="mounted-drives">${empty('Reading mounted drives','Collecting storage information.','disk')}</div></div><div class="overview-bottom-grid"><div class="card"><div class="card-header"><h2>Applications &amp; Websites <span id="overview-apps-count" class="count-inline"></span></h2><button id="view-all-websites" class="text-button" type="button">Manage ${icon('arrow')}</button></div><div id="overview-apps" class="card-pad">${empty('Scanning applications…','Detecting host services and web routes.','globe')}</div></div><div class="card"><div class="card-header"><h2>Containers <span id="overview-docker-count" class="count-inline"></span></h2><button id="view-containers" class="text-button">Manage ${icon('arrow')}</button></div><div id="overview-containers">${empty('Reading containers','Connecting to Docker.','docker')}</div></div><div><div class="card"><div class="card-header"><h2>System Telemetry & Monitoring</h2><button id="view-monitoring-card" class="text-button">Manage ${icon('arrow')}</button></div><div class="card-pad" id="monitoring-summary"><div style="margin-bottom:8px">${pill('Inbuilt Real-Time','green')} ${pill(obs.pollMode==='low-load'?'15s interval':obs.pollMode==='balanced'?'5s interval':'2s live','blue')}</div><p class="field-help">Native zero-overhead kernel telemetry engine active. Real-time CPU, RAM, network and storage charts.</p></div></div><div class="card"><div class="card-header"><h2>Cloudflare Tunnel</h2><button id="view-tunnel" class="text-button">Manage ${icon('arrow')}</button></div><div class="card-pad" id="tunnel-summary">Checking connector…</div></div><div class="card"><div class="card-header"><h2>Server information</h2>${pill('Online','green')}</div><div class="info-list" id="host-info"></div></div></div></div><details class="card"><summary class="card-pad">Network interfaces · counters since boot</summary><div id="network-interfaces"></div></details>`;
+ content.innerHTML=`<div class="overview-control-bar card"><div class="overview-control-copy"><span class="status-dot"></span><strong>Telemetry & panel load:</strong> ${pill(obs.pollMode==='low-load'?'Low-load (15s)':obs.pollMode==='offloaded'?'Offloaded (60s)':obs.pollMode==='balanced'?'Balanced (5s)':'Live (2s)',obs.pollMode==='low-load'||obs.pollMode==='offloaded'?'green':'blue')}<span class="muted tiny">Coalesced zero-wait host sampler active</span></div>${me.role==='admin'?`<div class="toolbar-group"><select id="overview-poll-mode" class="filters-select" aria-label="Panel polling mode"><option value="standard" ${obs.pollMode==='standard'?'selected':''}>Live · 2s</option><option value="balanced" ${obs.pollMode==='balanced'?'selected':''}>Balanced · 5s</option><option value="low-load" ${obs.pollMode==='low-load'?'selected':''}>Low-load · 15s</option><option value="offloaded" ${obs.pollMode==='offloaded'?'selected':''}>Offloaded · 60s</option></select><button id="overview-monitoring-open" class="button secondary small" type="button">${icon('cpu')}Monitoring &amp; Telemetry</button><button id="overview-ops-open" class="button secondary small" type="button">${icon('clock')}Operations & Audit</button></div>`:''}</div><div class="metric-grid">${metricCard('cpu','CPU usage','')}${metricCard('memory','Memory usage','green')}${metricCard('download','Network received','violet')}${metricCard('upload','Network sent','amber')}</div><div class="overview-chart-grid"><div class="card"><div class="card-header"><div><h2>Resource activity</h2><p>CPU and memory · ${Math.round(intervalMs/1000)}s interval</p></div><div class="legend"><span><i></i>CPU</span><span><i class="ram"></i>RAM</span></div></div><div class="chart-container" id="resource-chart"></div></div><div class="card"><div class="card-header"><div><h2>Network activity</h2><p id="network-scope">Detecting host uplinks…</p></div><div class="legend"><span><i></i>In</span><span><i class="ram"></i>Out</span></div></div><div class="chart-container" id="network-chart"></div></div></div><div class="card"><div class="card-header"><div><h2>GPU Hardware &amp; Thermals</h2><p id="gpu-section-sub">Detecting NVIDIA, AMD, and Intel GPU telemetry…</p></div><div id="gpu-summary-pill">${pill('Scanning…','blue')}</div></div><div id="gpu-section" class="card-pad">${empty('Detecting GPUs','Reading thermal sensors and VRAM counters.','gpu')}</div></div><div class="card"><div class="card-header"><div><h2>Mounted drives</h2><p>Capacity and available space on every mounted filesystem</p></div><label class="mount-toggle"><input id="show-system-mounts" type="checkbox" ${showSystemMounts?'checked':''}> Include system & bind mounts</label></div><div id="mounted-drives">${empty('Reading mounted drives','Collecting storage information.','disk')}</div></div><div class="overview-bottom-grid"><div class="card"><div class="card-header"><h2>Applications &amp; Websites <span id="overview-apps-count" class="count-inline"></span></h2><button id="view-all-websites" class="text-button" type="button">Manage ${icon('arrow')}</button></div><div id="overview-apps" class="card-pad">${empty('Scanning applications…','Detecting host services and web routes.','globe')}</div></div><div class="card"><div class="card-header"><h2>Containers <span id="overview-docker-count" class="count-inline"></span></h2><button id="view-containers" class="text-button">Manage ${icon('arrow')}</button></div><div id="overview-containers">${empty('Reading containers','Connecting to Docker.','docker')}</div></div><div><div class="card"><div class="card-header"><h2>System Telemetry & Monitoring</h2><button id="view-monitoring-card" class="text-button">Manage ${icon('arrow')}</button></div><div class="card-pad" id="monitoring-summary"><div style="margin-bottom:8px">${pill('Inbuilt Real-Time','green')} ${pill(obs.pollMode==='low-load'?'15s interval':obs.pollMode==='balanced'?'5s interval':'2s live','blue')}</div><p class="field-help">Native zero-overhead kernel telemetry engine active. Real-time CPU, RAM, network and storage charts.</p></div></div><div class="card"><div class="card-header"><h2>Cloudflare Tunnel</h2><button id="view-tunnel" class="text-button">Manage ${icon('arrow')}</button></div><div class="card-pad" id="tunnel-summary">Checking connector…</div></div><div class="card"><div class="card-header"><h2>Server information</h2>${pill('Online','green')}</div><div class="info-list" id="host-info"></div></div></div></div><details class="card"><summary class="card-pad">Network interfaces · counters since boot</summary><div id="network-interfaces"></div></details>`;
  bind('view-all-websites',()=>{websiteTab='sites';websiteCategory='all';route('websites');});bind('view-containers',()=>route('docker'));bind('view-tunnel',()=>{sub='tunnel';route('system');});bind('view-monitoring-card',()=>{monitoringCategory='console';route('monitoring');});bind('overview-monitoring-open',()=>{monitoringCategory='console';route('monitoring');});bind('overview-ops-open',()=>route('tasks'));
  if($('#overview-poll-mode'))$('#overview-poll-mode').onchange=action(async()=>{const pollMode=$('#overview-poll-mode').value;await post('/api/grafana/settings',{pollMode,confirm:true});notify('Panel polling updated to '+pollMode+'.');await hostOverview(generation);});
  bind('show-system-mounts',()=>{showSystemMounts=$('#show-system-mounts').checked;$('#mounted-drives').innerHTML=mountedDrives();applyMeters();});let updating=false,ticks=0;
- const update=async()=>{if(updating)return;updating=true;try{const m=await api('/api/metrics');if(id!==generation)return;const n=m.network;samples.push({time:m.time,cpu:m.cpu,ram:m.memory.used/m.memory.total*100,rx:n.receiveRate,tx:n.sendRate});if(samples.length>60)samples.shift();for(const [key,value,detail]of [['cpu',m.cpu,`${m.cores} logical cores`],['memory',m.memory.used/m.memory.total*100,`${size(m.memory.used)} / ${size(m.memory.total)}`]]){$('#'+key+'-value').innerHTML=value.toFixed(1)+'<span>%</span>';$('#'+key+'-bar').style.width=percent(value)+'%';$('#'+key+'-detail').textContent=detail;}
+ const update=async()=>{if(updating)return;updating=true;try{const m=await api('/api/metrics');if(id!==generation)return;const n=m.network,gs=m.gpus?.summary;samples.push({time:m.time,cpu:m.cpu,ram:m.memory.used/m.memory.total*100,rx:n.receiveRate,tx:n.sendRate,gpuTemp:gs?.maxTemperatureC??null,gpuMem:gs?.memoryPercent??null,gpuUtil:gs?.avgUtilizationPercent??null});if(samples.length>60)samples.shift();for(const [key,value,detail]of [['cpu',m.cpu,`${m.cores} logical cores`],['memory',m.memory.used/m.memory.total*100,`${size(m.memory.used)} / ${size(m.memory.total)}`]]){$('#'+key+'-value').innerHTML=value.toFixed(1)+'<span>%</span>';$('#'+key+'-bar').style.width=percent(value)+'%';$('#'+key+'-detail').textContent=detail;}
  for(const [key,value,total]of [['download',n.receiveRate,n.received],['upload',n.sendRate,n.sent]]){$('#'+key+'-value').textContent=rate(value);$('#'+key+'-detail').textContent=total===null||total===undefined?'Collecting interface samples':bytes(total)+' since boot';$('#'+key+'-bar').style.width='0';}
- $('#network-scope').textContent=n.included.length?'Host uplinks: '+n.included.join(', ')+' · bytes/sec':'No host uplink detected · inspect interfaces below';$('#resource-chart').innerHTML=chartMarkup();$('#network-chart').innerHTML=networkChart();resourceMounts=m.mounts.items;$('#mounted-drives').innerHTML=m.mounts.available?mountedDrives():empty('Drive information unavailable',m.mounts.error,'disk');applyMeters();$('#host-info').innerHTML=[['Hostname',m.hostname],['Uptime',Math.floor(m.uptime/86400)+'d '+Math.floor(m.uptime%86400/3600)+'h'],['CPU cores',m.cores],['Total memory',size(m.memory.total)]].map(([k,v])=>`<div class="info-row"><span>${k}</span><strong>${esc(v)}</strong></div>`).join('');$('#network-interfaces').innerHTML=`<div class="table-wrap"><table><thead><tr><th>INTERFACE</th><th>IN / OUT</th><th>RECEIVED / SENT</th><th>ERRORS / DROPS</th></tr></thead><tbody>${n.interfaces.map(i=>`<tr><td>${esc(i.name)} ${i.aggregate?pill('Host uplink','blue'):''}</td><td>${rate(i.receiveRate)} / ${rate(i.sendRate)}</td><td>${bytes(i.received)} / ${bytes(i.sent)}</td><td>${i.rxErrors+i.txErrors} / ${i.rxDropped+i.txDropped}</td></tr>`).join('')}</tbody></table></div>`;
+ $('#network-scope').textContent=n.included.length?'Host uplinks: '+n.included.join(', ')+' · bytes/sec':'No host uplink detected · inspect interfaces below';$('#resource-chart').innerHTML=chartMarkup();$('#network-chart').innerHTML=networkChart();updateGpuHeading(m.gpus);if($('#gpu-section'))$('#gpu-section').innerHTML=gpuSectionMarkup(m.gpus,'gpu-chart');resourceMounts=m.mounts.items;$('#mounted-drives').innerHTML=m.mounts.available?mountedDrives():empty('Drive information unavailable',m.mounts.error,'disk');applyMeters();const gpuInfoVal=m.gpus?.count?`${m.gpus.gpus[0].name}${m.gpus.count>1?` (+${m.gpus.count-1})`:''}${m.gpus.summary?.maxTemperatureC!==null&&m.gpus.summary?.maxTemperatureC!==undefined?` · ${m.gpus.summary.maxTemperatureC}°C`:''}`:'None detected';$('#host-info').innerHTML=[['Hostname',m.hostname],['Uptime',Math.floor(m.uptime/86400)+'d '+Math.floor(m.uptime%86400/3600)+'h'],['CPU cores',m.cores],['Total memory',size(m.memory.total)],['GPU',gpuInfoVal]].map(([k,v])=>`<div class="info-row"><span>${k}</span><strong>${esc(v)}</strong></div>`).join('');$('#network-interfaces').innerHTML=`<div class="table-wrap"><table><thead><tr><th>INTERFACE</th><th>IN / OUT</th><th>RECEIVED / SENT</th><th>ERRORS / DROPS</th></tr></thead><tbody>${n.interfaces.map(i=>`<tr><td>${esc(i.name)} ${i.aggregate?pill('Host uplink','blue'):''}</td><td>${rate(i.receiveRate)} / ${rate(i.sendRate)}</td><td>${bytes(i.received)} / ${bytes(i.sent)}</td><td>${i.rxErrors+i.txErrors} / ${i.rxDropped+i.txDropped}</td></tr>`).join('')}</tbody></table></div>`;
  if(ticks++%5===0){api('/api/cloudflare/summary').then(s=>{if(id!==generation)return;$('#tunnel-summary').innerHTML=`${pill(s.health,s.health==='Connected'?'green':'amber')}<p class="field-help">${s.verified?s.connections+' edge connections observed on local metrics.':'Edge connectivity has not been verified.'}</p>${!s.installed&&me.role==='admin'?'<p>Optional setup: open Manage to install and connect a tunnel.</p>':''}`;}).catch(()=>{});api('/api/applications').then(res=>{if(id!==generation)return;const apps=res.applications||[];if($('#apps-nav-count'))$('#apps-nav-count').textContent=apps.length||'';if($('#overview-apps-count'))$('#overview-apps-count').textContent=apps.length||'';if($('#overview-apps')){
   $('#overview-apps').innerHTML=apps.length?`<div class="compact-container-grid">`+apps.map(a=>`<div class="compact-container overview-app-click" style="cursor:pointer;"><div><strong title="${esc(a.name)}">${esc(a.name)}</strong><small class="muted" style="display:block;font-size:11px;">${esc(a.badge||a.type)}${a.ports?.length?' · Port '+a.ports[0]:''}</small></div><div>${pill(a.status==='running'?'● Active':'Stopped',a.status==='running'?'green':'amber')}</div></div>`).join('')+`</div>`:'<p class="card-pad">No applications detected.</p>';
   $$('.overview-app-click').forEach(el=>el.onclick=()=>{websiteTab='sites';websiteCategory='all';route('websites');});
@@ -390,7 +466,8 @@ async function monitoringPage(){
    api("/api/docker").catch(()=>({containers:[],stats:[]}))
   ]);
   const aiPresets=[
-   ["Analyze Server Health & Workloads","Summarize current CPU, memory, storage, and container workloads"],
+   ["Analyze Server Health & Workloads","Summarize current CPU, memory, GPU, storage, and container workloads"],
+   ["Check GPU Thermals & VRAM","Check GPU temperature, VRAM usage, fan speed, and thermal status"],
    ["Inspect Applications & Routes","Inspect active web domains, reverse proxies, and hosted apps"],
    ["Switch to Low-Load (15s)","Switch panel polling to low-load 15s mode"],
    ["Run Deep Health Scan","Run a deep server health scan and check all services"]
@@ -447,6 +524,14 @@ async function monitoringPage(){
 
    <div class="card">
     <div class="card-header">
+     <div><h2>GPU Hardware &amp; Thermals</h2><p id="mon-gpu-section-sub">Real-time GPU temperature, VRAM, compute load and fan telemetry</p></div>
+     <div id="mon-gpu-summary-pill">${pill("Scanning…","blue")}</div>
+    </div>
+    <div id="mon-gpu-section" class="card-pad">${gpuSectionMarkup(m.gpus,"mon-gpu-chart")}</div>
+   </div>
+
+   <div class="card">
+    <div class="card-header">
      <div><h2>Mounted filesystems &amp; storage</h2><p>Capacity and available space on every mounted filesystem</p></div>
      <label class="mount-toggle"><input id="show-system-mounts" type="checkbox" ${showSystemMounts?"checked":""}> Include system &amp; bind mounts</label>
     </div>
@@ -470,6 +555,7 @@ async function monitoringPage(){
   bind("show-system-mounts",()=>{showSystemMounts=$("#show-system-mounts").checked;$("#mounted-drives").innerHTML=mountedDrives();applyMeters();});
 
   if(m.mounts?.items)resourceMounts=m.mounts.items;
+  updateGpuHeading(m.gpus,"mon-gpu-summary-pill","mon-gpu-section-sub");
   if($("#resource-chart"))$("#resource-chart").innerHTML=chartMarkup();
   if($("#network-chart"))$("#network-chart").innerHTML=networkChart();
   applyMeters();
@@ -502,8 +588,8 @@ async function monitoringPage(){
    try{
     const lm=await api("/api/metrics");
     if(monitoringCategory!=="console"||!$("#resource-chart"))return;
-    const n=lm.network;
-    samples.push({time:lm.time,cpu:lm.cpu,ram:lm.memory.used/lm.memory.total*100,rx:n.receiveRate,tx:n.sendRate});
+    const n=lm.network,gs=lm.gpus?.summary;
+    samples.push({time:lm.time,cpu:lm.cpu,ram:lm.memory.used/lm.memory.total*100,rx:n.receiveRate,tx:n.sendRate,gpuTemp:gs?.maxTemperatureC??null,gpuMem:gs?.memoryPercent??null,gpuUtil:gs?.avgUtilizationPercent??null});
     if(samples.length>60)samples.shift();
     for(const [key,value,detail]of [["cpu",lm.cpu,`${lm.cores} logical cores`],["memory",lm.memory.used/lm.memory.total*100,`${size(lm.memory.used)} / ${size(lm.memory.total)}`]]){
      if($("#"+key+"-value"))$("#"+key+"-value").innerHTML=value.toFixed(1)+"<span>%</span>";
@@ -516,7 +602,10 @@ async function monitoringPage(){
     }
     if($("#resource-chart"))$("#resource-chart").innerHTML=chartMarkup();
     if($("#network-chart"))$("#network-chart").innerHTML=networkChart();
-    if(lm.mounts?.items){resourceMounts=lm.mounts.items;if($("#mounted-drives"))$("#mounted-drives").innerHTML=mountedDrives();applyMeters();}
+    updateGpuHeading(lm.gpus,"mon-gpu-summary-pill","mon-gpu-section-sub");
+    if($("#mon-gpu-section"))$("#mon-gpu-section").innerHTML=gpuSectionMarkup(lm.gpus,"mon-gpu-chart");
+    if(lm.mounts?.items){resourceMounts=lm.mounts.items;if($("#mounted-drives"))$("#mounted-drives").innerHTML=mountedDrives();}
+    applyMeters();
    }catch{}finally{updating=false;}
   };
   clearInterval(poll);
@@ -534,12 +623,13 @@ async function monitoringPage(){
      <div class="form-grid">
       <label>AI Provider
        <select id="grafana-ai-provider">
+        <option value="cp-lgb" ${s.ai?.provider==="cp-lgb"||!s.ai?.provider?"selected":""}>Local CP-LGB AI Engine ($0 · Xeon + GT 740)</option>
+        <option value="auto" ${s.ai?.provider==="auto"?"selected":""}>Auto (Prefer Local CP-LGB $0 first)</option>
         <option value="openrouter" ${s.ai?.provider==="openrouter"?"selected":""}>OpenRouter (Anthropic, Meta, DeepSeek, etc.)</option>
         <option value="openai" ${s.ai?.provider==="openai"?"selected":""}>OpenAI (GPT-4o, GPT-4o-mini)</option>
         <option value="gemini" ${s.ai?.provider==="gemini"?"selected":""}>Google Gemini (Gemini 2.5 Flash, Pro)</option>
         <option value="anthropic" ${s.ai?.provider==="anthropic"?"selected":""}>Anthropic (Claude 3.5 Sonnet)</option>
         <option value="local" ${s.ai?.provider==="local"?"selected":""}>Local Graphify Heuristic Engine (No API key needed)</option>
-        <option value="auto" ${s.ai?.provider==="auto"?"selected":""}>Auto-select best available</option>
        </select>
       </label>
       <label>Model ID
@@ -593,12 +683,12 @@ async function monitoringPage(){
     const m=$("#grafana-ai-model");
     if(!m)return;
     const v=provSelect.value;
-    if(v==="openrouter")m.value="anthropic/claude-3.5-sonnet";
+    if(v==="cp-lgb"||v==="auto")m.value="cp-lgb";
+    else if(v==="openrouter")m.value="anthropic/claude-3.5-sonnet";
     else if(v==="openai")m.value="gpt-4o-mini";
     else if(v==="gemini")m.value="gemini-2.5-flash";
     else if(v==="anthropic")m.value="claude-3-5-sonnet-latest";
     else if(v==="local")m.value="graphify-heuristic-v1";
-    else if(v==="auto")m.value="anthropic/claude-3.5-sonnet";
    };
   }
   form("grafana-ai-settings-form",async()=>{
@@ -630,7 +720,11 @@ async function monitoringPage(){
   bind("graphify-report-btn",action(async()=>{const r=await api("/api/ai/graph?action=report&budget=3000");$("#monitoring-metrics-output").textContent=r.report||JSON.stringify(r,null,2);}));
   bind("prom-preview-btn",action(async()=>{const res=await fetch("/api/grafana/prometheus",{credentials:"same-origin"});$("#prom-metrics-output").textContent=await res.text();}));
  }else if(monitoringCategory==="health"){
-  const [h,pol]=await Promise.all([api("/api/operations/health").catch(()=>({status:"unknown",ok:false,issues:[],checks:[]})),api("/api/operations/health-policy").catch(()=>({rules:{}}))]);
+  const [h,pol,inv]=await Promise.all([
+   api("/api/operations/health").catch(()=>({status:"unknown",ok:false,issues:[],checks:[]})),
+   api("/api/operations/health-policy").catch(()=>({rules:{}})),
+   api("/api/findings/inventory").catch(()=>({assets:[],summary:{total:0,open:0,openCritical:0,openHigh:0}}))
+  ]);
   const issues=h.issues?.length?h.issues:(h.checks||[]).filter(c=>!c.ok).map(c=>({
    kind:c.kind,
    target:c.target,
@@ -640,8 +734,19 @@ async function monitoringPage(){
   const isHealthy=h.status==="healthy"||(h.ok===true&&issues.length===0);
   const statusLabel=isHealthy?"Healthy":(issues.length?"Issues Detected":(h.status||"Unknown"));
   const statusColor=isHealthy?"green":"amber";
-  content.innerHTML=`${strip}${navBar}<div class="card management-card"><div class="toolbar"><div class="section-table-heading"><h2>Autonomous Health Monitor</h2>${pill(statusLabel,statusColor)}</div><div class="table-toolbar-actions">${button("health-scan-now","Run deep health scan","refresh","primary")}</div></div><div class="card-pad">${issues.length?`<div class="table-wrap"><table class="management-table"><thead><tr><th>KIND</th><th>TARGET</th><th>DETAIL</th><th>SEVERITY</th></tr></thead><tbody>${issues.map(x=>`<tr><td><strong>${esc(x.kind)}</strong></td><td><code>${esc(x.target||x.unit||x.container||"host")}</code></td><td>${esc(x.detail||x.message||JSON.stringify(x))}</td><td>${pill(x.severity||"warning","amber")}</td></tr>`).join("")}</tbody></table></div>`:`<p>${icon("check")} All monitored systemd services, Docker containers, HTTP endpoints (403/502/503 detection) and filesystems are healthy.</p>`}<p class="field-help">Last checked: ${esc(h.checkedAt?new Date(h.checkedAt).toLocaleString():"Just now")} · Safe auto-remediation rules configured: ${Object.keys(pol.rules||{}).length}</p></div></div>`;
+  const assets=Array.isArray(inv.assets)?inv.assets:[];
+  const inspectableTypes=new Set(["website","container","repository"]);
+  content.innerHTML=`${strip}${navBar}<div class="card management-card"><div class="toolbar"><div class="section-table-heading"><h2>Autonomous Health Monitor</h2>${pill(statusLabel,statusColor)}</div><div class="table-toolbar-actions">${button("health-scan-now","Run deep health scan","refresh","primary")}</div></div><div class="card-pad">${issues.length?`<div class="table-wrap"><table class="management-table"><thead><tr><th>KIND</th><th>TARGET</th><th>DETAIL</th><th>SEVERITY</th></tr></thead><tbody>${issues.map(x=>`<tr><td><strong>${esc(x.kind)}</strong></td><td><code>${esc(x.target||x.unit||x.container||"host")}</code></td><td>${esc(x.detail||x.message||JSON.stringify(x))}</td><td>${pill(x.severity||"warning","amber")}</td></tr>`).join("")}</tbody></table></div>`:`<p>${icon("check")} All monitored systemd services, Docker containers, HTTP endpoints (403/502/503 detection) and filesystems are healthy.</p>`}<p class="field-help">Last checked: ${esc(h.checkedAt?new Date(h.checkedAt).toLocaleString():"Just now")} · Safe auto-remediation rules configured: ${Object.keys(pol.rules||{}).length}</p></div></div><div class="card management-card"><div class="toolbar"><div class="section-table-heading"><h2>Unified Asset Inventory &amp; Security Verdict</h2>${pill(`${assets.length} assets`,"blue")}${inv.summary?.open?pill(`${inv.summary.open} open findings`,inv.summary.openCritical?"red":"amber"):pill("0 open findings","green")}</div></div><div class="card-pad">${assets.length?`<div class="table-wrap"><table class="management-table"><thead><tr><th>TYPE</th><th>ASSET</th><th>STATUS</th><th>OPEN FINDINGS</th><th>ACTION</th></tr></thead><tbody>${assets.map(a=>`<tr><td>${pill(a.type,"blue")}</td><td><strong>${esc(a.name)}</strong></td><td>${pill(a.status||"unknown",["active","running","ready"].includes(String(a.status||"").toLowerCase())?"green":"amber")}</td><td>${a.findings?.open?pill(`${a.findings.open} open${a.findings.critical?` (${a.findings.critical} critical)`:""}`,a.findings.critical?"red":"amber"):pill("None","green")}</td><td>${inspectableTypes.has(a.type)?`<button class="button secondary small" type="button" data-inspect-type="${esc(a.type)}" data-inspect-id="${esc(a.id)}">Inspect</button>`:`<span class="muted">—</span>`}</td></tr>`).join("")}</tbody></table></div>`:`<p class="muted">No inventory assets discovered yet.</p>`}</div></div>`;
   bind("health-scan-now",action(async()=>{await api("/api/operations/health?scan=1");notify("Health scan completed.");await monitoringPage();}));
+  $$("[data-inspect-type]").forEach(btn=>btn.onclick=action(async()=>{
+   const t=btn.dataset.inspectType,aid=btn.dataset.inspectId;
+   const d=await api(`/api/findings/asset/${encodeURIComponent(t)}/${encodeURIComponent(aid)}`);
+   const expPill=d.verdict.exposed===true?pill("Public","amber"):d.verdict.exposed===false?pill("Internal","blue"):pill("Unknown","amber");
+   const recPill=d.verdict.recoverable===true?pill("Verified","green"):pill("Unknown","amber");
+   const healthPill=d.verdict.healthy?pill("Healthy","green"):pill("Attention needed","red");
+   const bodyHtml=`<div class="modal-body"><dl class="detail-grid"><dt>Health verdict</dt><dd>${healthPill}</dd><dt>Network exposure</dt><dd>${expPill} <span class="field-help">${esc(d.exposure?.reason||"")}</span></dd><dt>Recoverability</dt><dd>${recPill} <span class="field-help">${esc(d.recovery?.coverageReason||"")}</span></dd><dt>Last restore check</dt><dd>${esc(d.recovery?.lastRestoreCheck?new Date(d.recovery.lastRestoreCheck).toLocaleString():"Not verified")}</dd><dt>Open findings (SQL)</dt><dd>${d.security.openCount} open (${d.security.openCritical} critical, ${d.security.openHigh} high)</dd><dt>Related containers</dt><dd>${d.related.containers.length?d.related.containers.map(c=>`<code>${esc(c.name)}</code> (${esc(c.status)})`).join(", "):"None matched"}</dd><dt>Related repos</dt><dd>${d.related.repositories.length?d.related.repositories.map(r=>`<code>${esc(r.fullName)}</code>`).join(", "):"None matched"}</dd></dl>${d.security.openFindings.length?`<h3>Open findings</h3><div class="table-wrap"><table class="management-table"><thead><tr><th>SEVERITY</th><th>TITLE</th><th>LOCATION</th></tr></thead><tbody>${d.security.openFindings.slice(0,15).map(f=>`<tr><td>${pill(f.severity,f.severity==="CRITICAL"?"red":"amber")}</td><td>${esc(f.title)}</td><td><code>${esc(f.location||"—")}</code></td></tr>`).join("")}</tbody></table></div>`:""}</div><div class="form-actions"><button type="button" class="button secondary" data-modal-close>Close</button></div>`;
+   openModal(`Asset detail: ${d.asset.name}`,bodyHtml,"modal-wide");
+  }));
  }
  $$("[data-monitoring-tab]").forEach(b=>b.onclick=()=>{monitoringCategory=b.dataset.monitoringTab;render();});
 }

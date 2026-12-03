@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>CyberPross AI</title>
+  <link rel="stylesheet" href="/ai-chat.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Left Sidebar -->
+    <aside id="sidebar" class="sidebar" aria-label="Conversations">
+      <div class="sidebar-top">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/>
+              <path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>
+            </svg>
+          </div>
+          <span class="brand-name">CyberPross AI</span>
+        </div>
+        <button id="sidebar-close" class="icon-btn" type="button" title="Collapse sidebar" aria-label="Collapse sidebar">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="16" rx="2"/>
+            <path d="M9 4v16"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="sidebar-actions">
+        <button id="new-chat-btn" class="new-chat-btn" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 5v14M5 12h14"/>
+          </svg>
+          <span>New chat</span>
+        </button>
+        <div class="search-field">
+          <svg class="search-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"/>
+            <path d="M21 21l-4.3-4.3"/>
+          </svg>
+          <input id="thread-search" type="search" placeholder="Search chats" aria-label="Search conversations" autocomplete="off">
+        </div>
+      </div>
+
+      <nav id="thread-list" class="thread-list" aria-label="Conversation history"></nav>
+
+      <div class="sidebar-footer">
+        <div class="user-card">
+          <div id="user-avatar" class="user-avatar" aria-hidden="true">A</div>
+          <div class="user-meta">
+            <span id="brand-user" class="user-name">Loading…</span>
+            <span id="brand-role" class="user-role">Private session</span>
+          </div>
+        </div>
+        <button id="logout-btn" class="icon-btn" type="button" title="Sign out" aria-label="Sign out">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/>
+            <polyline points="16 17 21 12 16 7"/>
+            <line x1="21" y1="12" x2="9" y2="12"/>
+          </svg>
+        </button>
+      </div>
+    </aside>
+
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden" aria-hidden="true"></div>
+
+    <!-- Main Workspace -->
+    <main id="drop-zone" class="workspace">
+      <div id="drop-overlay" class="drop-overlay hidden" aria-hidden="true">
+        <div class="drop-box">
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+          <span>Drop files to attach (.xml, .log, .conf, .json, .txt)</span>
+        </div>
+      </div>
+
+      <!-- Minimal Top Bar with Organized Menus -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="sidebar-open" class="icon-btn sidebar-open-btn" type="button" title="Open sidebar" aria-label="Open sidebar">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="16" rx="2"/>
+              <path d="M9 4v16"/>
+            </svg>
+          </button>
+          <h1 id="thread-title" class="thread-title">New chat</h1>
+        </div>
+
+        <div class="topbar-menus">
+          <!-- 1. Model Picker Menu -->
+          <div class="menu-wrap">
+            <button id="model-menu-btn" class="menu-trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="model-menu">
+              <span id="model-menu-label">Coder 3B</span>
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+            </button>
+            <div id="model-menu" class="popover-menu hidden" role="menu" aria-label="Select AI model">
+              <div class="popover-header">Model lane</div>
+              <button class="model-option" type="button" role="menuitemradio" data-model="cp-lgb-coder">
+                <span class="option-text">
+                  <span class="option-title">Coder 3B</span>
+                  <span class="option-desc">Default speculative CPU lane · fast &amp; accurate</span>
+                </span>
+                <span class="option-check" aria-hidden="true"></span>
+              </button>
+              <button class="model-option" type="button" role="menuitemradio" data-model="cp-lgb-deep">
+                <span class="option-text">
+                  <span class="option-title">Deep 7B</span>
+                  <span class="option-desc">Heavy reasoning &amp; complex playbooks</span>
+                </span>
+                <span class="option-check" aria-hidden="true"></span>
+              </button>
+              <button class="model-option" type="button" role="menuitemradio" data-model="cp-lgb-fast">
+                <span class="option-text">
+                  <span class="option-title">Fast 1.5B</span>
+                  <span class="option-desc">Balanced hybrid CPU + GT 740 speed</span>
+                </span>
+                <span class="option-check" aria-hidden="true"></span>
+              </button>
+              <button class="model-option" type="button" role="menuitemradio" data-model="cp-lgb-gpu">
+                <span class="option-text">
+                  <span class="option-title">Instant 0.5B</span>
+                  <span class="option-desc">Sub-second replies on GT 740 Vulkan</span>
+                </span>
+                <span class="option-check" aria-hidden="true"></span>
+              </button>
+              <button class="model-option" type="button" role="menuitemradio" data-model="cp-lgb-parallel">
+                <span class="option-text">
+                  <span class="option-title">Parallel</span>
+                  <span class="option-desc">Auto-routed across idle workers</span>
+                </span>
+                <span class="option-check" aria-hidden="true"></span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 2. Capabilities & Modes Menu -->
+          <div class="menu-wrap">
+            <button id="modes-menu-btn" class="menu-trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="modes-menu">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/>
+                <line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/>
+                <line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/>
+                <line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>
+              </svg>
+              <span>Modes</span>
+              <span id="modes-badge" class="menu-badge hidden"></span>
+            </button>
+            <div id="modes-menu" class="popover-menu popover-wide hidden" role="menu" aria-label="Assistant modes and tools">
+              <div class="popover-header">Capabilities</div>
+              <button id="agent-toggle" class="switch-row" type="button" role="menuitemcheckbox" aria-checked="false">
+                <span class="option-text">
+                  <span class="option-title">Autonomous Agent</span>
+                  <span class="option-desc">Chain up to 5 VM, browser &amp; KB steps</span>
+                </span>
+                <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+              </button>
+              <button id="concise-toggle" class="switch-row" type="button" role="menuitemcheckbox" aria-checked="true">
+                <span class="option-text">
+                  <span class="option-title">Concise commands</span>
+                  <span class="option-desc">Exact commands first, minimal filler prose</span>
+                </span>
+                <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+              </button>
+              <button id="rag-toggle" class="switch-row" type="button" role="menuitemcheckbox" aria-checked="true">
+                <span class="option-text">
+                  <span class="option-title">Knowledge base (RAG)</span>
+                  <span class="option-desc">Retrieve verified Ubuntu &amp; Kali references</span>
+                </span>
+                <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+              </button>
+              <button id="sandbox-toggle" class="switch-row" type="button" role="menuitemcheckbox" aria-checked="true">
+                <span class="option-text">
+                  <span class="option-title">Sandbox tools</span>
+                  <span class="option-desc">Enable /vm, /browse, and /fetch commands</span>
+                </span>
+                <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+              </button>
+              <button id="telemetry-toggle" class="switch-row hidden" type="button" role="menuitemcheckbox" aria-checked="false">
+                <span class="option-text">
+                  <span class="option-title">Live host telemetry</span>
+                  <span class="option-desc">Include server CPU, RAM &amp; container list</span>
+                </span>
+                <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 3. Environment & VM Control Menu -->
+          <div class="menu-wrap">
+            <button id="env-menu-btn" class="menu-trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="env-menu">
+              <span id="status-dot" class="status-dot dot-loading" aria-hidden="true"></span>
+              <span id="status-short">System</span>
+            </button>
+            <div id="env-menu" class="popover-menu popover-wide hidden" role="menu" aria-label="Engine and KVM VM status">
+              <div class="popover-header">Local engine</div>
+              <div class="env-section">
+                <div id="status-label" class="env-status-line">Checking local engine…</div>
+                <div id="worker-pills" class="worker-grid"></div>
+              </div>
+              <div class="popover-divider"></div>
+              <div class="env-section">
+                <div class="env-row">
+                  <span class="env-key">Knowledge base</span>
+                  <span id="kb-stat" class="env-val">Loading…</span>
+                </div>
+                <div class="env-row">
+                  <span class="env-key">KVM sandbox VM</span>
+                  <span id="vm-stat-val" class="env-val">Checking…</span>
+                </div>
+              </div>
+              <div id="vm-controls" class="env-vm-actions hidden">
+                <div class="popover-divider"></div>
+                <div class="popover-header">VM controls (admin)</div>
+                <div class="vm-btn-grid">
+                  <button id="vm-start-btn" class="vm-action-btn" type="button">Start</button>
+                  <button id="vm-stop-btn" class="vm-action-btn" type="button">Stop</button>
+                  <button id="vm-reset-btn" class="vm-action-btn vm-danger" type="button">Reset</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4. Thread Actions Menu -->
+          <div class="menu-wrap">
+            <button id="thread-menu-btn" class="icon-btn" type="button" title="Conversation actions" aria-label="Conversation actions" aria-haspopup="menu" aria-expanded="false" aria-controls="thread-menu">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+                <circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/>
+              </svg>
+            </button>
+            <div id="thread-menu" class="popover-menu hidden" role="menu" aria-label="Conversation actions">
+              <button id="export-md-btn" class="menu-item" type="button" role="menuitem">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+                <span>Export Markdown (.md)</span>
+              </button>
+              <button id="export-pdf-btn" class="menu-item" type="button" role="menuitem">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>
+                </svg>
+                <span>Print or save PDF</span>
+              </button>
+              <div class="popover-divider"></div>
+              <button id="clear-btn" class="menu-item" type="button" role="menuitem">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/>
+                </svg>
+                <span>Clear messages</span>
+              </button>
+              <button id="delete-thread-btn" class="menu-item menu-item-danger" type="button" role="menuitem">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>
+                </svg>
+                <span>Delete conversation</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Conversation Area -->
+      <section id="messages-scroll" class="messages-scroll" aria-live="polite">
+        <div id="messages" class="messages-inner"></div>
+      </section>
+
+      <!-- Floating Composer -->
+      <footer class="composer-shell">
+        <div id="stream-bar" class="stream-bar hidden">
+          <div class="stream-info">
+            <span class="stream-pulse" aria-hidden="true"></span>
+            <span id="stream-bar-text">Generating response…</span>
+          </div>
+          <button id="stream-stop-inline" class="stop-pill" type="button">Stop (Esc)</button>
+        </div>
+
+        <div id="toast-bar" class="toast-bar hidden" role="status"></div>
+
+        <form id="composer-form" class="composer-card">
+          <div id="attachments-row" class="attachments-row hidden"></div>
+          <textarea
+            id="prompt-input"
+            class="prompt-input"
+            rows="1"
+            placeholder="Message CyberPross AI, or use /vm, /browse, /deep…"
+            aria-label="Message CyberPross AI"
+          ></textarea>
+          <div class="composer-footer">
+            <div class="composer-left">
+              <button id="attach-btn" class="composer-icon-btn" type="button" title="Attach file (.xml, .log, .conf, .json, .txt)" aria-label="Attach files">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/>
+                </svg>
+              </button>
+              <div class="menu-wrap">
+                <button id="cmd-menu-btn" class="composer-icon-btn" type="button" title="Insert quick command (/vm, /browse, /deep…)" aria-label="Quick commands" aria-haspopup="menu" aria-expanded="false" aria-controls="cmd-menu">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>
+                  </svg>
+                </button>
+                <div id="cmd-menu" class="popover-menu popover-up popover-wide hidden" role="menu" aria-label="Quick commands">
+                  <div class="popover-header">Quick commands</div>
+                  <button class="menu-item cmd-option" type="button" role="menuitem" data-cmd="/vm">
+                    <span class="option-text"><span class="option-title"><code>/vm</code> Run in KVM VM</span><span class="option-desc">Execute nmap, nuclei, ffuf, sslscan or bash safely</span></span>
+                  </button>
+                  <button class="menu-item cmd-option" type="button" role="menuitem" data-cmd="/browse" data-url-arg="1">
+                    <span class="option-text"><span class="option-title"><code>/browse</code> Virtual browser</span><span class="option-desc">Render page in sandboxed Chrome with screenshot</span></span>
+                  </button>
+                  <button class="menu-item cmd-option" type="button" role="menuitem" data-cmd="/fetch" data-url-arg="1">
+                    <span class="option-text"><span class="option-title"><code>/fetch</code> Fast HTTP fetch</span><span class="option-desc">Pull static page, headers or JSON via Rust</span></span>
+                  </button>
+                  <button class="menu-item cmd-option" type="button" role="menuitem" data-cmd="/deep">
+                    <span class="option-text"><span class="option-title"><code>/deep</code> Deep 7B lane</span><span class="option-desc">Route this prompt to Qwen2.5-Coder-7B</span></span>
+                  </button>
+                  <button class="menu-item cmd-option" type="button" role="menuitem" data-cmd="/gpu">
+                    <span class="option-text"><span class="option-title"><code>/gpu</code> Instant 0.5B lane</span><span class="option-desc">Sub-second reply on GT 740 GPU</span></span>
+                  </button>
+                </div>
+              </div>
+              <input id="file-input" type="file" class="hidden" multiple accept=".xml,.log,.txt,.conf,.cfg,.ini,.json,.yaml,.yml,.md,.sh,.py,.js,.ts,.toml,.csv,.nmap,.gnmap">
+              <div id="active-chips" class="active-chips"></div>
+            </div>
+            <div class="composer-right">
+              <button id="stop-btn" class="send-btn send-btn-stop hidden" type="button" title="Stop generating (Esc)" aria-label="Stop generating">
+                <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="2"/></svg>
+              </button>
+              <button id="send-btn" class="send-btn" type="submit" title="Send message (Enter)" aria-label="Send message">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 19V5M5 12l7-7 7 7"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </form>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Screenshot Lightbox -->
+  <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="Screenshot preview">
+    <button id="lightbox-close" class="lightbox-close" type="button" aria-label="Close preview">&times;</button>
+    <img id="lightbox-img" class="lightbox-img" alt="Virtual browser capture">
+  </div>
+
+  <script src="/ai-chat.js" defer></script>
+</body>
+</html>

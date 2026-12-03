@@ -219,6 +219,9 @@ export function createCloudBackup({dataDir}) {
     if (!config.endpoint || !config.bucket || !config.accessKeyId || !config.secretAccessKey) {
       throw bad('S3 cloud storage is not configured. Please enter endpoint, bucket and credentials in settings.');
     }
+    if (encrypt && !encPass) {
+      throw bad('Backup encryption was requested, but no encryption password is set. Configure an encryption password or explicitly disable encryption.', 400);
+    }
 
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
     const results = [];
@@ -228,44 +231,101 @@ export function createCloudBackup({dataDir}) {
       let tarBuffer;
 
       if (target === 'panel') {
+        const panelDirExists = await fs.access('/var/lib/server-panel').then(() => true, () => false);
+        if (!panelDirExists) {
+          log('Panel state directory /var/lib/server-panel does not exist; skipping.');
+          results.push({target, status: 'skipped', recoverable: false, reason: 'Directory /var/lib/server-panel not present'});
+          continue;
+        }
         const tempTar = `/var/tmp/backup-panel-${timestamp}.tar.gz`;
         try {
           await exec('tar', ['-czf', tempTar, '--exclude=*.sock', '--exclude=*.lock', '--exclude=audit.jsonl', '-C', '/var/lib', 'server-panel']);
           tarBuffer = await fs.readFile(tempTar);
+        } catch (err) {
+          log(`Panel archive failed: ${err.message}`);
+          results.push({target, status: 'error', recoverable: false, error: err.stderr || err.message || 'tar failed'});
+          continue;
         } finally {
           await fs.rm(tempTar, {force: true});
         }
       } else if (target === 'databases') {
-        let dumpOutput = '';
-        if (await fs.access('/usr/bin/pg_dumpall').then(() => true, () => false)) {
-          log('Dumping PostgreSQL databases...');
-          const pg = await exec('su', ['-l', 'postgres', '-c', 'pg_dumpall']).catch(() => null);
-          if (pg?.stdout) dumpOutput += pg.stdout;
+        const hasPg = await fs.access('/usr/bin/pg_dumpall').then(() => true, () => false);
+        const hasMaria = await fs.access('/usr/bin/mariadb-dump').then(() => true, () => false);
+        if (!hasPg && !hasMaria) {
+          log('No native database engines installed; skipping databases target.');
+          results.push({target, status: 'skipped', recoverable: false, engines: [], reason: 'No native PostgreSQL or MariaDB dump tools installed'});
+          continue;
         }
-        if (await fs.access('/usr/bin/mariadb-dump').then(() => true, () => false)) {
+        let dumpOutput = '';
+        const dumpErrors = [];
+        const engines = [];
+        if (hasPg) {
+          log('Dumping PostgreSQL databases...');
+          try {
+            const pg = await exec('su', ['-l', 'postgres', '-c', 'pg_dumpall']);
+            if (pg?.stdout) {
+              dumpOutput += pg.stdout;
+              engines.push({engine: 'postgresql', status: 'dumped', bytes: Buffer.byteLength(pg.stdout, 'utf8')});
+            } else {
+              engines.push({engine: 'postgresql', status: 'empty'});
+            }
+          } catch (err) {
+            const msg = (err.stderr || err.message || 'pg_dumpall failed').slice(0, 200);
+            dumpErrors.push(`postgres: ${msg}`);
+            engines.push({engine: 'postgresql', status: 'error', error: msg});
+          }
+        }
+        if (hasMaria) {
           log('Dumping MariaDB/MySQL databases...');
-          const my = await exec('mariadb-dump', ['--all-databases']).catch(() => null);
-          if (my?.stdout) dumpOutput += my.stdout;
+          try {
+            const my = await exec('mariadb-dump', ['--all-databases']);
+            if (my?.stdout) {
+              dumpOutput += my.stdout;
+              engines.push({engine: 'mariadb', status: 'dumped', bytes: Buffer.byteLength(my.stdout, 'utf8')});
+            } else {
+              engines.push({engine: 'mariadb', status: 'empty'});
+            }
+          } catch (err) {
+            const msg = (err.stderr || err.message || 'mariadb-dump failed').slice(0, 200);
+            dumpErrors.push(`mariadb: ${msg}`);
+            engines.push({engine: 'mariadb', status: 'error', error: msg});
+          }
+        }
+        if (dumpErrors.length > 0 && !dumpOutput) {
+          const msg = dumpErrors.join('; ').slice(0, 300);
+          log(`Database dump failed: ${msg}`);
+          results.push({target, status: 'error', recoverable: false, engines, error: msg});
+          continue;
         }
         if (!dumpOutput) {
-          log('No native database engines active to dump.');
+          log('No database content returned; skipping.');
+          results.push({target, status: 'skipped', recoverable: false, engines, reason: 'No active databases produced output'});
           continue;
         }
         tarBuffer = zlib.gzipSync(Buffer.from(dumpOutput, 'utf8'));
+        // Stash per-engine details for upload result recording
+        tarBuffer._dbEngines = engines;
+        tarBuffer._dbErrors = dumpErrors;
       } else if (target === 'websites') {
+        const wwwExists = await fs.access('/var/www').then(() => true, () => false);
+        if (!wwwExists) {
+          log('No /var/www directory found; skipping websites target.');
+          results.push({target, status: 'skipped', recoverable: false, reason: 'Directory /var/www not present'});
+          continue;
+        }
         const tempTar = `/var/tmp/backup-websites-${timestamp}.tar.gz`;
         try {
-          await exec('tar', ['-czf', tempTar, '-C', '/var', 'www']).catch(() => null);
-          if (await fs.access(tempTar).then(() => true, () => false)) {
-            tarBuffer = await fs.readFile(tempTar);
-          } else {
-            log('No /var/www directory found.');
-            continue;
-          }
+          await exec('tar', ['-czf', tempTar, '-C', '/var', 'www']);
+          tarBuffer = await fs.readFile(tempTar);
+        } catch (err) {
+          log(`Websites archive failed: ${err.message}`);
+          results.push({target, status: 'error', recoverable: false, error: err.stderr || err.message || 'tar failed'});
+          continue;
         } finally {
           await fs.rm(tempTar, {force: true});
         }
       } else {
+        results.push({target, status: 'skipped', recoverable: false, reason: `Unknown backup target "${target}"`});
         continue;
       }
 
@@ -295,16 +355,39 @@ export function createCloudBackup({dataDir}) {
       });
 
       if (uploadRes.status >= 200 && uploadRes.status < 300) {
-        log(`Successfully uploaded ${filename} to S3 bucket ${config.bucket}`);
-        results.push({target, filename, size: uploadPayload.length, status: 'uploaded'});
+        const hasEngineFailures = Array.isArray(tarBuffer._dbErrors) && tarBuffer._dbErrors.length > 0;
+        log(`Successfully uploaded ${filename} to S3 bucket ${config.bucket}${hasEngineFailures ? ' (partial: one or more DB engine dumps failed)' : ''}`);
+        results.push({
+          target,
+          filename,
+          size: uploadPayload.length,
+          status: hasEngineFailures ? 'partial' : 'uploaded',
+          recoverable: !hasEngineFailures,
+          encrypted: Boolean(encrypt && encPass),
+          ...(tarBuffer._dbEngines ? {engines: tarBuffer._dbEngines} : {}),
+          ...(hasEngineFailures ? {errors: tarBuffer._dbErrors} : {})
+        });
       } else {
         log(`Failed uploading ${filename}: HTTP ${uploadRes.status} - ${uploadRes.text.slice(0, 300)}`);
-        results.push({target, filename, status: 'error', error: uploadRes.text.slice(0, 300)});
+        results.push({
+          target,
+          filename,
+          status: 'error',
+          recoverable: false,
+          ...(tarBuffer._dbEngines ? {engines: tarBuffer._dbEngines} : {}),
+          error: uploadRes.text.slice(0, 300)
+        });
       }
     }
 
-    // Prune old backups if retentionCount set
-    if (config.retentionCount > 0) {
+    const uploadedCount = results.filter(r => r.status === 'uploaded').length;
+    const partialCount = results.filter(r => r.status === 'partial').length;
+    const failedCount = results.filter(r => r.status === 'error').length;
+    const skippedCount = results.filter(r => r.status === 'skipped').length;
+    const recoverableTargets = results.filter(r => r.recoverable).map(r => r.target);
+
+    // Prune old backups ONLY if retentionCount set and no uploads failed or degraded
+    if (config.retentionCount > 0 && failedCount === 0 && partialCount === 0 && uploadedCount > 0) {
       log(`Checking retention policy (keep last ${config.retentionCount} backups)...`);
       try {
         const listRes = await s3Request({
@@ -318,7 +401,7 @@ export function createCloudBackup({dataDir}) {
 
         if (listRes.status === 200) {
           const keys = [...listRes.text.matchAll(/<Key>(cyberpross-[^<]+)<\/Key>/g)].map(m => m[1]);
-          for (const target of targets) {
+          for (const target of recoverableTargets) {
             const targetKeys = keys.filter(k => k.startsWith(`cyberpross-${target}-`)).sort();
             if (targetKeys.length > config.retentionCount) {
               const toDelete = targetKeys.slice(0, targetKeys.length - config.retentionCount);
@@ -342,7 +425,26 @@ export function createCloudBackup({dataDir}) {
       }
     }
 
-    return {ok: true, results};
+    let status;
+    if (failedCount > 0 || partialCount > 0) {
+      status = (uploadedCount > 0 || partialCount > 0) ? 'partial' : 'failed';
+    } else if (uploadedCount === 0) {
+      status = 'skipped';
+    } else if (skippedCount > 0) {
+      status = 'partial';
+    } else {
+      status = 'completed';
+    }
+    return {
+      ok: failedCount === 0 && partialCount === 0 && uploadedCount > 0,
+      status,
+      uploadedCount,
+      partialCount,
+      skippedCount,
+      failedCount,
+      recoverableTargets,
+      results
+    };
   }
 
   async function listBackups() {

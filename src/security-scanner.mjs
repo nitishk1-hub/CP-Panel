@@ -34,21 +34,31 @@ function isSyntheticCredential(val) {
   return false;
 }
 
-async function scanSecretsInDirectory(dir, maxFiles = 300) {
+async function scanSecretsInDirectory(dir, maxFiles = 1000) {
   const findings = [];
   const ignoredDirs = new Set(['.git', 'node_modules', '__pycache__', '.venv', 'vendor', '.panel-snapshots', 'tests', 'test', 'fixtures', '__tests__', 'mock', 'spec', 'test_fixtures']);
   let scannedCount = 0;
+  let skippedFiles = 0;
+  let readErrors = 0;
+  let truncated = false;
 
   async function walk(currDir, relDir = '') {
-    if (scannedCount >= maxFiles) return;
+    if (scannedCount >= maxFiles) {
+      truncated = true;
+      return;
+    }
     let entries;
     try {
       entries = await fs.readdir(currDir, {withFileTypes: true});
     } catch {
+      readErrors++;
       return;
     }
     for (const e of entries) {
-      if (scannedCount >= maxFiles) break;
+      if (scannedCount >= maxFiles) {
+        truncated = true;
+        break;
+      }
       if (ignoredDirs.has(e.name)) continue;
       const full = path.join(currDir, e.name);
       const rel = path.join(relDir, e.name);
@@ -57,20 +67,27 @@ async function scanSecretsInDirectory(dir, maxFiles = 300) {
       } else if (e.isFile()) {
         scannedCount++;
         // Skip .env.example, sample files, lock files, binary files
-        if (rel.endsWith('.example') || rel.endsWith('.lock') || rel.endsWith('.min.js')) continue;
+        if (rel.endsWith('.example') || rel.endsWith('.lock') || rel.endsWith('.min.js')) {
+          skippedFiles++;
+          continue;
+        }
         try {
           const st = await fs.stat(full);
-          if (st.size > 2 * 1024 * 1024) continue; // Skip files > 2MB
+          if (st.size > 2 * 1024 * 1024) {
+            skippedFiles++;
+            continue;
+          }
           const content = await fs.readFile(full, 'utf8');
-          // Check if file is binary
-          if (content.slice(0, 512).includes('\0')) continue;
+          if (content.slice(0, 512).includes('\0')) {
+            skippedFiles++;
+            continue;
+          }
 
           for (const rule of SECRET_PATTERNS) {
             const matches = [...content.matchAll(rule.pattern)];
             for (const m of matches) {
               const matchedStr = m[1] || m[0];
               if (isSyntheticCredential(matchedStr)) continue;
-              // Mask the found secret
               const preview = matchedStr.length > 8
                 ? matchedStr.slice(0, 4) + '...' + matchedStr.slice(-4)
                 : '********';
@@ -83,20 +100,35 @@ async function scanSecretsInDirectory(dir, maxFiles = 300) {
               });
             }
           }
-        } catch {}
+        } catch {
+          readErrors++;
+        }
       }
     }
   }
 
   await walk(dir);
-  return {scannedFiles: scannedCount, findings};
+  return {
+    scannedFiles: scannedCount,
+    skippedFiles,
+    readErrors,
+    maxFiles,
+    truncated,
+    status: truncated || readErrors > 0 ? 'partial' : 'completed',
+    findings
+  };
 }
 
-export async function handleSecurityScan({directory = '', target = 'all', image = ''}) {
+export async function handleSecurityScan({directory = '', target = 'all', image = '', maxFiles = 1000}) {
+  if (target === 'container' && (!image || !String(image).trim())) {
+    throw bad('An image name is required when target is "container"', 400);
+  }
   const dir = directory ? path.resolve(directory) : process.cwd();
   const report = {
     scannedAt: new Date().toISOString(),
     directory: dir,
+    status: 'completed',
+    scanners: {},
     summary: {critical: 0, high: 0, medium: 0, low: 0, totalSecrets: 0, totalVulnerabilities: 0},
     secrets: [],
     dependencies: [],
@@ -106,15 +138,31 @@ export async function handleSecurityScan({directory = '', target = 'all', image 
 
   // 1. Secret Scanning
   if (target === 'all' || target === 'secrets') {
-    const secResult = await scanSecretsInDirectory(dir);
-    report.secrets = secResult.findings;
-    report.summary.totalSecrets = secResult.findings.length;
-    for (const f of secResult.findings) {
-      if (f.severity === 'CRITICAL') report.summary.critical++;
-      else if (f.severity === 'HIGH') report.summary.high++;
-    }
-    if (secResult.findings.length > 0) {
-      report.recommendations.push('Remove hardcoded secrets from project files. Store credentials using panel_secrets and inject them via environment variables.');
+    const dirExists = await fs.access(dir).then(() => true, () => false);
+    if (!dirExists) {
+      report.scanners.secrets = {status: 'failed', error: `Target directory not found: ${dir}`};
+    } else {
+      const secResult = await scanSecretsInDirectory(dir, maxFiles);
+      report.scanners.secrets = {
+        status: secResult.status,
+        scannedFiles: secResult.scannedFiles,
+        skippedFiles: secResult.skippedFiles,
+        readErrors: secResult.readErrors,
+        maxFiles: secResult.maxFiles,
+        truncated: secResult.truncated
+      };
+      report.secrets = secResult.findings;
+      report.summary.totalSecrets = secResult.findings.length;
+      for (const f of secResult.findings) {
+        if (f.severity === 'CRITICAL') report.summary.critical++;
+        else if (f.severity === 'HIGH') report.summary.high++;
+      }
+      if (secResult.findings.length > 0) {
+        report.recommendations.push('Remove hardcoded secrets from project files. Store credentials using panel_secrets and inject them via environment variables.');
+      }
+      if (secResult.truncated) {
+        report.recommendations.push(`Secret scan stopped at ${secResult.maxFiles} files (partial coverage). Increase maxFiles or scan specific subdirectories.`);
+      }
     }
   }
 
@@ -124,45 +172,63 @@ export async function handleSecurityScan({directory = '', target = 'all', image 
     if (hasPackageJson) {
       const auditRes = await runCmd('npm', ['audit', '--json'], {cwd: dir});
       try {
+        if (!auditRes.stdout) throw new Error(auditRes.stderr || 'npm audit produced no JSON output');
         const auditData = JSON.parse(auditRes.stdout);
-        const vulns = auditData.vulnerabilities || {};
-        for (const [pkg, info] of Object.entries(vulns)) {
-          const sev = (info.severity || 'low').toLowerCase();
-          if (sev === 'critical') report.summary.critical++;
-          else if (sev === 'high') report.summary.high++;
-          else if (sev === 'moderate') report.summary.medium++;
-          else report.summary.low++;
-          report.summary.totalVulnerabilities++;
-          report.dependencies.push({
-            package: pkg,
-            severity: sev.toUpperCase(),
-            title: info.via?.[0]?.title || 'Known vulnerability',
-            range: info.range || '',
-            fixAvailable: Boolean(info.fixAvailable)
-          });
+        if (auditData.error) {
+          report.scanners.npmAudit = {status: 'failed', error: auditData.error.summary || auditData.error.code || 'npm audit error'};
+        } else {
+          const vulns = auditData.vulnerabilities || {};
+          for (const [pkg, info] of Object.entries(vulns)) {
+            const sev = (info.severity || 'low').toLowerCase();
+            if (sev === 'critical') report.summary.critical++;
+            else if (sev === 'high') report.summary.high++;
+            else if (sev === 'moderate') report.summary.medium++;
+            else report.summary.low++;
+            report.summary.totalVulnerabilities++;
+            report.dependencies.push({
+              package: pkg,
+              severity: sev.toUpperCase(),
+              title: info.via?.[0]?.title || 'Known vulnerability',
+              range: info.range || '',
+              fixAvailable: Boolean(info.fixAvailable)
+            });
+          }
+          report.scanners.npmAudit = {status: 'completed', findings: Object.keys(vulns).length};
         }
-      } catch {}
+      } catch (err) {
+        report.scanners.npmAudit = {status: 'failed', error: err.message || auditRes.stderr || 'Failed parsing npm audit output'};
+      }
     }
 
     const hasComposer = await fs.access(path.join(dir, 'composer.json')).then(() => true, () => false);
     if (hasComposer) {
-      const compRes = await runCmd('composer', ['audit', '--format=json'], {cwd: dir});
-      try {
-        const cData = JSON.parse(compRes.stdout);
-        const advisories = cData.advisories || {};
-        for (const [pkg, advList] of Object.entries(advisories)) {
-          for (const adv of advList) {
-            report.summary.totalVulnerabilities++;
-            report.dependencies.push({
-              package: pkg,
-              severity: 'HIGH',
-              title: adv.title || 'Composer security advisory',
-              cve: adv.cve || '',
-              link: adv.link || ''
-            });
+      const compInstalled = await runCmd('which', ['composer']).then(r => r.ok);
+      if (!compInstalled) {
+        report.scanners.composerAudit = {status: 'unavailable', error: 'composer binary not installed'};
+      } else {
+        const compRes = await runCmd('composer', ['audit', '--format=json'], {cwd: dir});
+        try {
+          const cData = JSON.parse(compRes.stdout);
+          const advisories = cData.advisories || {};
+          let count = 0;
+          for (const [pkg, advList] of Object.entries(advisories)) {
+            for (const adv of advList) {
+              count++;
+              report.summary.totalVulnerabilities++;
+              report.dependencies.push({
+                package: pkg,
+                severity: 'HIGH',
+                title: adv.title || 'Composer security advisory',
+                cve: adv.cve || '',
+                link: adv.link || ''
+              });
+            }
           }
+          report.scanners.composerAudit = {status: 'completed', findings: count};
+        } catch (err) {
+          report.scanners.composerAudit = {status: 'failed', error: err.message || compRes.stderr || 'Failed parsing composer audit output'};
         }
-      } catch {}
+      }
     }
   }
 
@@ -172,9 +238,13 @@ export async function handleSecurityScan({directory = '', target = 'all', image 
     if (trivyInstalled) {
       const tRes = await runCmd('trivy', ['image', '--format', 'json', '--quiet', image]);
       try {
+        if (!tRes.stdout) throw new Error(tRes.stderr || 'trivy returned empty output');
         const tData = JSON.parse(tRes.stdout);
+        let truncatedCount = 0;
         for (const res of tData.Results || []) {
-          for (const v of (res.Vulnerabilities || []).slice(0, 30)) {
+          const allVulns = res.Vulnerabilities || [];
+          if (allVulns.length > 50) truncatedCount += allVulns.length - 50;
+          for (const v of allVulns.slice(0, 50)) {
             const sev = v.Severity || 'LOW';
             if (sev === 'CRITICAL') report.summary.critical++;
             else if (sev === 'HIGH') report.summary.high++;
@@ -190,8 +260,12 @@ export async function handleSecurityScan({directory = '', target = 'all', image 
             });
           }
         }
-      } catch {}
+        report.scanners.trivy = {status: truncatedCount > 0 ? 'partial' : 'completed', truncatedCount};
+      } catch (err) {
+        report.scanners.trivy = {status: 'failed', error: err.message || tRes.stderr || 'Failed parsing trivy output'};
+      }
     } else {
+      report.scanners.trivy = {status: 'unavailable', error: 'Trivy binary not installed on host'};
       report.containerVulnerabilities.push({
         status: 'notice',
         message: 'Trivy scanner is not installed on host. Standard Docker container inspection is available via panel_docker_security_inspect.'
@@ -199,6 +273,16 @@ export async function handleSecurityScan({directory = '', target = 'all', image 
     }
   }
 
-  report.ok = true;
+  const statuses = Object.values(report.scanners).map(s => s.status);
+  if (statuses.length === 0) {
+    report.ok = true;
+    report.status = 'skipped';
+    report.reason = `No applicable scanner matched target "${target}" in ${dir}`;
+    return report;
+  }
+  const anyFailed = statuses.includes('failed');
+  const anyPartial = statuses.includes('partial') || statuses.includes('unavailable');
+  report.ok = !anyFailed;
+  report.status = anyFailed ? 'failed' : (anyPartial ? 'partial' : 'completed');
   return report;
 }

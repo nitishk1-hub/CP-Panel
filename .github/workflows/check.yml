@@ -15,6 +15,12 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
+      - name: Secret-leak guard
+        run: |
+          if grep -rnE "Authorization['\"]?\s*:\s*['\"]Basic\s+['\"]?\s*\+|Buffer\.from\(['\"][^'\"]+:[^'\"]+['\"]\)|AKIA[0-9A-Z]{16}|ghp_[0-9A-Za-z]{36}" src/; then
+            echo "Embedded credentials detected in src/" >&2
+            exit 1
+          fi
       - run: npm run check
       - run: npm test
       - run: npm run build:tools

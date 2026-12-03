@@ -49,13 +49,14 @@ export async function metrics(){
   const b={...cpu(),at:Date.now()};lastCpu=b;
   let available=os.freemem();try{const m=(await fs.readFile('/proc/meminfo','utf8')).match(/^MemAvailable:\s+(\d+)/m);if(m)available=Number(m[1])*1024;}catch{}
   const disk=await fs.statfs('/');
-  const [network,mounts]=await Promise.all([hostResources.network(),hostResources.mounts()]);
-  metricsCache={network,mounts,time:new Date().toISOString(),cpu:Math.max(0,Math.min(100,100*(1-(b.idle-a.idle)/Math.max(1,b.total-a.total)))),cores:os.availableParallelism(),memory:{total:os.totalmem(),used:os.totalmem()-available,available},disk:{total:disk.blocks*disk.bsize,used:(disk.blocks-disk.bfree)*disk.bsize,available:disk.bavail*disk.bsize},hostname:os.hostname(),uptime:os.uptime()};
+  const [network,mounts,gpus]=await Promise.all([hostResources.network(),hostResources.mounts(),hostResources.gpus()]);
+  metricsCache={network,mounts,gpus,time:new Date().toISOString(),cpu:Math.max(0,Math.min(100,100*(1-(b.idle-a.idle)/Math.max(1,b.total-a.total)))),cores:os.availableParallelism(),memory:{total:os.totalmem(),used:os.totalmem()-available,available},disk:{total:disk.blocks*disk.bsize,used:(disk.blocks-disk.bfree)*disk.bsize,available:disk.bavail*disk.bsize},hostname:os.hostname(),uptime:os.uptime()};
   metricsStamp=Date.now();
   return metricsCache;
  })().finally(()=>{metricsInflight=null;});
  return metricsInflight;
 }
+export async function gpuMetrics(){return hostResources.gpus();}
 const jsonLines=s=>s?s.split('\n').filter(Boolean).map(JSON.parse):[];
 export async function dockerSnapshot(){
  let version;try{version=await run('docker',['version','--format','{{json .}}']);}catch(e){let installed=false;try{await run('docker',['--version']);installed=true;}catch{}return {available:false,installed,error:e.message,containers:[],stats:[],projects:[]};}

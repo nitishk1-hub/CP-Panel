@@ -1,0 +1,419 @@
+import {bad} from '../management.mjs';
+import {runAgentStream} from '../ai-agent.mjs';
+import {ownerKeyForUser} from '../sandbox.mjs';
+
+export async function handleAiEngineRoutes({
+  req,
+  res,
+  url,
+  user,
+  admin,
+  body,
+  send,
+  audit,
+  jobs,
+  publicURL,
+  metrics,
+  gpuMetrics,
+  dockerSnapshot,
+  aiEngine,
+  knowledge,
+  aiChatStore,
+  sandbox
+}) {
+  if (!url.pathname.startsWith('/api/ai-engine')) return false;
+
+  const ep = url.pathname.slice('/api/ai-engine'.length);
+  const requireAiUser = () => {
+    if (!['admin', 'ai-user'].includes(user.role)) {
+      throw bad('AI Workbench permission required (admin or ai-user)', 403);
+    }
+  };
+
+  // --- Shared AI Workbench endpoints (accessible to both admin and dedicated ai-user role) ---
+  if (req.method === 'GET' && ep === '/overview') {
+    requireAiUser();
+    send(200, await aiEngine.overview());
+    return true;
+  }
+  if (req.method === 'GET' && ep === '/knowledge') {
+    requireAiUser();
+    send(200, await knowledge.status());
+    return true;
+  }
+  if (req.method === 'POST' && ep === '/knowledge/search') {
+    requireAiUser();
+    const b = await body(req);
+    send(200, await knowledge.searchHybrid(b.query || '', {limit: b.limit || 5, category: b.category || '', maxChars: b.maxChars || 3200}));
+    return true;
+  }
+  if (req.method === 'GET' && ep === '/sandbox/status') {
+    requireAiUser();
+    send(200, await sandbox.status());
+    return true;
+  }
+  const ownerKey = ownerKeyForUser(user);
+  const resolveAllowPrivate = reqAllowPrivate => (
+    user.role === 'admin' &&
+    process.env.PANEL_ALLOW_PRIVATE_SANDBOX_URLS === '1' &&
+    reqAllowPrivate === true
+  );
+
+  if (req.method === 'POST' && ep === '/sandbox/vm/exec') {
+    requireAiUser();
+    const b = await body(req);
+    send(200, await sandbox.vmExec({command: b.command, timeoutSecs: b.timeoutSecs, cwd: b.cwd, actor: user.username, ownerKey}));
+    return true;
+  }
+  if (req.method === 'POST' && ep === '/sandbox/browse') {
+    requireAiUser();
+    const b = await body(req);
+    send(200, await sandbox.browse({
+      url: b.url,
+      screenshot: b.screenshot,
+      timeoutSecs: b.timeoutSecs,
+      maxChars: b.maxChars,
+      allowPrivate: resolveAllowPrivate(b.allowPrivate),
+      actor: user.username,
+      ownerKey
+    }));
+    return true;
+  }
+  if (req.method === 'POST' && ep === '/sandbox/interact') {
+    requireAiUser();
+    const b = await body(req);
+    send(200, await sandbox.interact({
+      url: b.url,
+      actions: b.actions,
+      screenshot: b.screenshot,
+      timeoutSecs: b.timeoutSecs,
+      maxChars: b.maxChars,
+      allowPrivate: resolveAllowPrivate(b.allowPrivate),
+      actor: user.username,
+      ownerKey
+    }));
+    return true;
+  }
+  if (req.method === 'POST' && ep === '/sandbox/fetch') {
+    requireAiUser();
+    const b = await body(req);
+    send(200, await sandbox.fetchPage({
+      url: b.url,
+      maxChars: b.maxChars,
+      allowPrivate: resolveAllowPrivate(b.allowPrivate),
+      actor: user.username,
+      ownerKey
+    }));
+    return true;
+  }
+  if (req.method === 'POST' && ep === '/sandbox/exec') {
+    requireAiUser();
+    const b = await body(req);
+    send(200, await sandbox.sandboxExec({tool: b.tool, args: b.args, stdin: b.stdin, timeoutSecs: b.timeoutSecs, actor: user.username, ownerKey}));
+    return true;
+  }
+  if (req.method === 'GET' && ep.startsWith('/sandbox/screenshots/')) {
+    requireAiUser();
+    const name = decodeURIComponent(ep.slice('/sandbox/screenshots/'.length));
+    const png = await sandbox.getScreenshot(name, {ownerKey, isAdmin: user.role === 'admin'});
+    res.writeHead(200, {'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=300'});
+    res.end(png);
+    return true;
+  }
+  if (req.method === 'GET' && ep === '/chat/threads') {
+    requireAiUser();
+    send(200, {
+      threads: aiChatStore.listThreads(user.username, url.searchParams.get('q') || '', {
+        limit: url.searchParams.get('limit') || 100,
+        offset: url.searchParams.get('offset') || 0
+      })
+    });
+    return true;
+  }
+  if (req.method === 'POST' && ep === '/chat/threads/import') {
+    requireAiUser();
+    const b = await body(req);
+    send(200, aiChatStore.importThreads(user.username, b.threads || []));
+    return true;
+  }
+  if (ep.startsWith('/chat/threads/')) {
+    requireAiUser();
+    const tid = decodeURIComponent(ep.slice('/chat/threads/'.length));
+    if (!tid || tid.includes('/')) throw bad('Invalid thread ID');
+    if (req.method === 'GET') {
+      const t = aiChatStore.getThread(user.username, tid);
+      t ? send(200, t) : send(404, {error: 'Thread not found'});
+      return true;
+    }
+    if (req.method === 'PUT') {
+      const b = await body(req);
+      send(200, aiChatStore.saveThreadMessages(user.username, tid, b));
+      return true;
+    }
+    if (req.method === 'PATCH') {
+      const b = await body(req);
+      const t = aiChatStore.updateThread(user.username, tid, b);
+      t ? send(200, t) : send(404, {error: 'Thread not found'});
+      return true;
+    }
+    if (req.method === 'DELETE') {
+      send(200, aiChatStore.deleteThread(user.username, tid));
+      return true;
+    }
+  }
+  if (req.method === 'POST' && ep === '/agent') {
+    requireAiUser();
+    const b = await body(req);
+    let telemetryBlock = '';
+    if (b.includeTelemetry === true && user.role === 'admin') {
+      try {
+        const [m, d] = await Promise.all([metrics().catch(() => null), dockerSnapshot().catch(() => ({containers: []}))]);
+        telemetryBlock = `\nLive Server Telemetry:\n${JSON.stringify({
+          host: m ? {hostname: m.hostname, cpuPct: Number(m.cpu.toFixed(1)), ramGiB: `${(m.memory.used / 1024 ** 3).toFixed(1)}/${(m.memory.total / 1024 ** 3).toFixed(1)}`, diskFreeGiB: Number((m.disk.available / 1024 ** 3).toFixed(1))} : null,
+          containers: (d?.containers || []).slice(0, 12).map(c => `${c.Names}:${c.State}`)
+        })}`;
+      } catch {}
+    }
+    req.setTimeout(0);
+    res.setTimeout(0);
+    await runAgentStream({req, res, body: b, sandbox, knowledge, telemetryBlock, actor: user.username, ownerKey});
+    return true;
+  }
+  if (req.method === 'POST' && ep === '/chat') {
+    requireAiUser();
+    const b = await body(req);
+    const rawMsgs = Array.isArray(b.messages) ? b.messages.filter(m => m && typeof m.content === 'string' && ['user', 'assistant'].includes(m.role)).slice(-16) : [];
+    if (!rawMsgs.length) throw bad('Provide at least one chat message');
+    let model = String(b.model || 'cp-lgb').trim() || 'cp-lgb';
+    const lastMsg = rawMsgs[rawMsgs.length - 1];
+    let queryText = lastMsg.role === 'user' ? lastMsg.content.trim() : '';
+    const slashMatch = queryText.match(/^\/(fast|1\.5b|hybrid|gpu|0\.5b|coder|3b|deep|7b|parallel|auto)(?:\s+([\s\S]*))?$/i);
+    if (slashMatch) {
+      const cmd = slashMatch[1].toLowerCase();
+      const rest = (slashMatch[2] || '').trim() || 'Confirm which model and worker lane you are running on.';
+      if (cmd === 'fast' || cmd === '1.5b' || cmd === 'hybrid') model = 'cp-lgb-fast';
+      else if (cmd === 'gpu' || cmd === '0.5b') model = 'cp-lgb-gpu';
+      else if (cmd === 'coder' || cmd === '3b') model = 'cp-lgb-coder';
+      else if (cmd === 'deep' || cmd === '7b') model = 'cp-lgb-deep';
+      else if (cmd === 'parallel') model = 'cp-lgb-parallel';
+      else model = 'cp-lgb';
+      rawMsgs[rawMsgs.length - 1] = {role: 'user', content: rest};
+      queryText = rest;
+    }
+
+    let toolMeta = null;
+    let toolBlock = '';
+    const useSandbox = b.useSandbox !== false;
+    if (useSandbox && queryText) {
+      const vmCmd = queryText.match(/^\/vm\s+([\s\S]+)$/i);
+      const browseCmd = queryText.match(/^\/browse\s+(https?:\/\/\S+)(?:\s+([\s\S]*))?$/i);
+      const fetchCmd = queryText.match(/^\/fetch\s+(https?:\/\/\S+)(?:\s+([\s\S]*))?$/i);
+      const autoUrl = (!vmCmd && !browseCmd && !fetchCmd && /\b(browse|open|visit|screenshot|check|read|summarize|inspect|scrape|fetch)\b/i.test(queryText))
+        ? queryText.match(/(https?:\/\/[^\s<>")']+)/i)
+        : null;
+      if (vmCmd) {
+        const cmd = vmCmd[1].trim();
+        try {
+          const r = await sandbox.vmExec({command: cmd, timeoutSecs: 45, actor: user.username, ownerKey});
+          const combined = [r.stdout, r.stderr ? `[stderr]\n${r.stderr}` : ''].filter(Boolean).join('\n').trim();
+          toolMeta = {kind: 'vm', label: `KVM VM: ${cmd.slice(0, 80)}`, ok: r.ok, exitCode: r.exit_code, elapsedMs: r.elapsed_ms, output: combined.slice(0, 4000)};
+          toolBlock = `\nLive Isolated KVM VM Execution Result (command: ${cmd}, exit ${r.exit_code}):\n${combined.slice(0, 4500) || '(no output)'}`;
+          rawMsgs[rawMsgs.length - 1] = {role: 'user', content: `Summarize and analyze this live KVM VM command output for: ${cmd}`};
+        } catch (err) {
+          toolMeta = {kind: 'vm', label: `KVM VM: ${cmd.slice(0, 80)}`, ok: false, error: err.message};
+          toolBlock = `\nKVM VM execution failed: ${err.message}`;
+        }
+      } else if (browseCmd || autoUrl) {
+        const targetUrl = (browseCmd ? browseCmd[1] : autoUrl[1]).trim();
+        const question = (browseCmd ? (browseCmd[2] || '').trim() : queryText) || `Summarize the live page at ${targetUrl}`;
+        try {
+          const r = await sandbox.browse({url: targetUrl, screenshot: true, maxChars: 6000, actor: user.username, ownerKey});
+          toolMeta = {kind: 'browse', label: `Virtual Browser: ${targetUrl}`, ok: r.ok, title: r.title || '', url: r.url || targetUrl, elapsedMs: r.elapsed_ms, screenshot: r.screenshot ? `/api/ai-engine/sandbox/screenshots/${encodeURIComponent(r.screenshot)}` : null, output: (r.text || '').slice(0, 2500)};
+          toolBlock = `\nLive Sandboxed Virtual Browser Result (${r.url || targetUrl}, title: "${r.title || ''}"):\n${(r.text || '').slice(0, 4500)}`;
+          if (browseCmd) rawMsgs[rawMsgs.length - 1] = {role: 'user', content: question};
+        } catch (err) {
+          toolMeta = {kind: 'browse', label: `Virtual Browser: ${targetUrl}`, ok: false, error: err.message};
+          toolBlock = `\nVirtual browser failed for ${targetUrl}: ${err.message}`;
+        }
+      } else if (fetchCmd) {
+        const targetUrl = fetchCmd[1].trim();
+        const question = (fetchCmd[2] || '').trim() || `Summarize the content fetched from ${targetUrl}`;
+        try {
+          const r = await sandbox.fetchPage({url: targetUrl, maxChars: 6000, actor: user.username, ownerKey});
+          toolMeta = {kind: 'fetch', label: `Rust HTTP Fetch: ${targetUrl}`, ok: r.ok, title: r.title || '', url: r.url || targetUrl, elapsedMs: r.elapsed_ms, output: (r.text || '').slice(0, 2500)};
+          toolBlock = `\nLive Rust HTTP Fetch Result (${r.url || targetUrl}, HTTP ${r.status}, title: "${r.title || ''}"):\n${(r.text || '').slice(0, 4500)}`;
+          rawMsgs[rawMsgs.length - 1] = {role: 'user', content: question};
+        } catch (err) {
+          toolMeta = {kind: 'fetch', label: `Rust HTTP Fetch: ${targetUrl}`, ok: false, error: err.message};
+          toolBlock = `\nHTTP fetch failed for ${targetUrl}: ${err.message}`;
+        }
+      }
+    }
+
+    const rawAttachments = Array.isArray(b.attachments) ? b.attachments.slice(0, 3) : [];
+    if (rawAttachments.length && rawMsgs[rawMsgs.length - 1].role === 'user') {
+      let budget = 24576;
+      const blocks = [];
+      for (const att of rawAttachments) {
+        if (!att || typeof att.content !== 'string' || !att.content.trim()) continue;
+        const safeName = String(att.name || 'attachment.txt').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80);
+        const slice = att.content.slice(0, Math.min(budget, 10000));
+        budget -= slice.length;
+        if (slice) blocks.push(`--- Attached file: ${safeName} ---\n${slice}\n--- End ${safeName} ---`);
+        if (budget <= 256) break;
+      }
+      if (blocks.length) {
+        rawMsgs[rawMsgs.length - 1] = {role: 'user', content: `${rawMsgs[rawMsgs.length - 1].content}\n\n${blocks.join('\n\n')}`};
+      }
+    }
+
+    let ragContext = '';
+    let ragMeta = {enabled: b.useRag !== false, hybrid: false, elapsedMs: 0, sources: []};
+    if (b.useRag !== false && queryText) {
+      try {
+        const hit = await knowledge.searchHybrid(queryText, {limit: 3, maxChars: 2200});
+        ragContext = hit.context || '';
+        ragMeta = {enabled: true, hybrid: Boolean(hit.hybrid), elapsedMs: hit.elapsedMs || 0, sources: (hit.hits || []).map(h => ({source: h.category, title: h.title, matchType: h.matchType || 'bm25'}))};
+      } catch {}
+    }
+
+    let telemetryBlock = '';
+    if (b.includeTelemetry === true && user.role === 'admin') {
+      try {
+        const [m, d] = await Promise.all([metrics().catch(() => null), dockerSnapshot().catch(() => ({containers: []}))]);
+        const compact = {
+          host: m ? {hostname: m.hostname, cpuPct: Number(m.cpu.toFixed(1)), ramGiB: `${(m.memory.used / 1024 ** 3).toFixed(1)}/${(m.memory.total / 1024 ** 3).toFixed(1)}`, diskFreeGiB: Number((m.disk.available / 1024 ** 3).toFixed(1)), gpus: (m.gpus?.gpus || []).map(g => `${g.name} ${g.temperatureC ?? 'N/A'}C ${g.memoryUsedMiB ?? '?'}/${g.memoryTotalMiB ?? '?'}MiB`)} : null,
+          containers: (d?.containers || []).slice(0, 15).map(c => `${c.Names}:${c.State}(${c.Status})`)
+        };
+        telemetryBlock = `\nLive Server Telemetry:\n${JSON.stringify(compact)}`;
+      } catch {}
+    }
+
+    const conciseMode = b.concise !== false;
+    const styleRules = conciseMode
+      ? `STRICT OUTPUT RULES:\n- Output exact, verified, copy-pasteable commands inside fenced bash code blocks.\n- Keep text minimal: 1 short header or inline comment per step. NO intro paragraphs, NO "To achieve this...", NO "Replace <x> with..." filler, NO closing summaries.\n- Use exact real syntax and flags from the Verified Local Knowledge Base Reference below whenever present. NEVER invent flags, commands, or Metasploit modules (e.g., use db_import / db_nmap, never load auxiliary/...).`
+      : `Give clear, accurate explanations alongside exact verified commands in fenced code blocks. Follow the Verified Local Knowledge Base Reference when provided and never invent flags or modules.`;
+    const sysContent = `You are CyberPross Local AI, a precision Ubuntu Linux, Kali Linux, and systems engineering command assistant.\n${styleRules}${telemetryBlock}${toolBlock}\n${ragContext ? '\nVerified Local Knowledge Base Reference:\n' + ragContext : ''}`;
+    const payload = {
+      model,
+      stream: b.stream !== false,
+      temperature: Number.isFinite(Number(b.temperature)) ? Math.max(0, Math.min(1.5, Number(b.temperature))) : 0.1,
+      max_tokens: Number.isFinite(Number(b.maxTokens)) ? Math.max(64, Math.min(4096, Math.round(Number(b.maxTokens)))) : 1024,
+      messages: [{role: 'system', content: sysContent}, ...rawMsgs]
+    };
+    req.setTimeout(0);
+    res.setTimeout(0);
+    const extraHeaders = {
+      'X-CP-LGB-Model': model,
+      'X-CP-LGB-RAG': Buffer.from(JSON.stringify(ragMeta)).toString('base64')
+    };
+    if (toolMeta) extraHeaders['X-CP-LGB-Tool'] = Buffer.from(JSON.stringify(toolMeta)).toString('base64');
+    await aiEngine.proxyStream(req, res, '/api/v1/playground', {
+      useMgmtToken: true,
+      forwardAuth: false,
+      rawBody: JSON.stringify(payload),
+      extraHeaders
+    });
+    return true;
+  }
+
+  // --- Administrator-only AI Engine, Sandbox Control & Host Telemetry routes ---
+  admin();
+  if (req.method === 'GET' && ep === '/service') { send(200, await aiEngine.serviceStatus()); return true; }
+  if (req.method === 'POST' && ep === '/service') { const b = await body(req); if (b.confirm !== true) throw bad('Confirm the CP-LGB service operation'); const r = await aiEngine.serviceAction(b.action); await audit('ai_engine.service.' + b.action); send(200, r); return true; }
+  if (req.method === 'POST' && ep === '/install') { const b = await body(req); if (b.confirm !== true) throw bad('Confirm CP-LGB service installation'); await audit('ai_engine.install'); send(202, jobs.start('Install CP-LGB AI Engine Service', log => aiEngine.installService(log))); return true; }
+  if (req.method === 'GET' && ep === '/hardware') {
+    try { send(200, await aiEngine.gatewayFetch('/api/v1/hardware')); return true; }
+    catch (e) { if (e.offline) { const g = await gpuMetrics().catch(() => null); send(200, {offline: true, hostGpu: g, profiles: [], workers: []}); return true; } throw e; }
+  }
+  if (req.method === 'POST' && ep === '/hardware/profile') { const b = await body(req); const r = await aiEngine.gatewayFetch('/api/v1/hardware/profile', {method: 'POST', body: b}); await audit('ai_engine.hardware.profile_saved'); send(200, r); return true; }
+  if (req.method === 'GET' && ep === '/models') { send(200, await aiEngine.gatewayFetch('/api/v1/models')); return true; }
+  if (req.method === 'POST' && ep === '/models/activate') { const b = await body(req); if (b.confirm !== true) throw bad('Confirm model activation'); const r = await aiEngine.gatewayFetch('/api/v1/models/activate', {method: 'POST', body: {filename: b.filename}, timeoutMs: 180000}); await audit('ai_engine.model.activated'); send(200, r); return true; }
+  if (req.method === 'POST' && ep === '/models/unload') { const b = await body(req); if (b.confirm !== true) throw bad('Confirm unloading models'); const r = await aiEngine.gatewayFetch('/api/v1/models/unload', {method: 'POST', body: {}}); await audit('ai_engine.model.unloaded'); send(200, r); return true; }
+  if (req.method === 'POST' && ep === '/models/download') { const b = await body(req); if (b.confirm !== true) throw bad('Confirm model download'); const r = await aiEngine.gatewayFetch('/api/v1/models/download', {method: 'POST', body: b}); await audit('ai_engine.model.download'); send(200, r); return true; }
+  if (req.method === 'GET' && ep === '/models/downloads') { send(200, await aiEngine.gatewayFetch('/api/v1/models/downloads')); return true; }
+  if (req.method === 'POST' && ep === '/models/delete') { const b = await body(req); if (b.confirm !== true) throw bad('Confirm model deletion'); const r = await aiEngine.gatewayFetch('/api/v1/models/delete', {method: 'POST', body: {filename: b.filename}}); await audit('ai_engine.model.deleted'); send(200, r); return true; }
+  if (req.method === 'GET' && ep === '/workers') { send(200, await aiEngine.gatewayFetch('/api/v1/workers')); return true; }
+  if (req.method === 'POST' && ep === '/workers/action') {
+    const b = await body(req);
+    if (!b.name || !/^[A-Za-z0-9_-]{1,32}$/.test(b.name) || !['start', 'stop', 'restart'].includes(b.action)) throw bad('Invalid worker operation');
+    if (b.confirm !== true) throw bad('Confirm worker operation');
+    const r = await aiEngine.gatewayFetch(`/api/v1/workers/${encodeURIComponent(b.name)}/${b.action}`, {method: 'POST', body: {}, timeoutMs: 150000});
+    await audit(`ai_engine.worker.${b.action}`);
+    send(200, r);
+    return true;
+  }
+  if (req.method === 'GET' && ep === '/keys') { send(200, await aiEngine.gatewayFetch('/api/v1/keys')); return true; }
+  if (req.method === 'POST' && ep === '/keys') { const b = await body(req); const r = await aiEngine.gatewayFetch('/api/v1/keys', {method: 'POST', body: b}); await audit('ai_engine.key.created'); send(201, r); return true; }
+  if (req.method === 'POST' && ep === '/keys/rotate') { const b = await body(req); if (!b.id || !/^[A-Za-z0-9_-]+$/.test(b.id)) throw bad('Invalid key ID'); if (b.confirm !== true) throw bad('Confirm key rotation'); const r = await aiEngine.gatewayFetch(`/api/v1/keys/${encodeURIComponent(b.id)}/rotate`, {method: 'POST', body: {}}); await audit('ai_engine.key.rotated'); send(200, r); return true; }
+  if (req.method === 'POST' && ep === '/keys/revoke') { const b = await body(req); if (!b.id || !/^[A-Za-z0-9_-]+$/.test(b.id)) throw bad('Invalid key ID'); if (b.confirm !== true) throw bad('Confirm key revocation'); const r = await aiEngine.gatewayFetch(`/api/v1/keys/${encodeURIComponent(b.id)}/revoke`, {method: 'POST', body: {}}); await audit('ai_engine.key.revoked'); send(200, r); return true; }
+  if (req.method === 'GET' && ep === '/aliases') {
+    const [aliasesData, hints] = await Promise.all([aiEngine.gatewayFetch('/api/v1/aliases'), aiEngine.dockerNetworkHints(publicURL?.origin)]);
+    send(200, {...aliasesData, networkHints: hints});
+    return true;
+  }
+  if (req.method === 'POST' && ep === '/aliases') { const b = await body(req); const r = await aiEngine.gatewayFetch('/api/v1/aliases', {method: 'POST', body: b}); await audit('ai_engine.alias.saved'); send(200, r); return true; }
+  if (req.method === 'POST' && ep === '/aliases/delete') { const b = await body(req); if (!b.alias) throw bad('Alias required'); const r = await aiEngine.gatewayFetch(`/api/v1/aliases/${encodeURIComponent(b.alias)}`, {method: 'DELETE'}); await audit('ai_engine.alias.deleted'); send(200, r); return true; }
+  if (req.method === 'POST' && ep === '/aliases/test') { const b = await body(req); const r = await aiEngine.gatewayFetch('/api/v1/aliases/test', {method: 'POST', body: {alias: b.alias}, timeoutMs: 45000}); send(200, r); return true; }
+  if (req.method === 'GET' && ep === '/benchmarks') { send(200, await aiEngine.gatewayFetch('/api/v1/benchmarks')); return true; }
+  if (req.method === 'POST' && ep === '/benchmarks') { const b = await body(req); if (b.confirm !== true) throw bad('Confirm benchmark execution'); const r = await aiEngine.gatewayFetch('/api/v1/benchmarks', {method: 'POST', body: b, timeoutMs: 300000}); await audit('ai_engine.benchmark.run'); send(200, r); return true; }
+  if (req.method === 'GET' && ep === '/monitoring') { send(200, await aiEngine.gatewayFetch('/api/v1/metrics/history?limit=' + encodeURIComponent(url.searchParams.get('limit') || '180'))); return true; }
+  if (req.method === 'GET' && ep === '/prometheus') {
+    const [lgbText, sbText] = await Promise.all([
+      fetch('http://127.0.0.1:17400/metrics', {signal: AbortSignal.timeout(4000)}).then(r => r.text()).catch(() => '# CP-LGB gateway offline\n'),
+      fetch('http://127.0.0.1:17420/metrics', {signal: AbortSignal.timeout(4000)}).then(r => r.text()).catch(() => '# CP-Sandbox daemon offline\n')
+    ]);
+    res.writeHead(200, {'Content-Type': 'text/plain; version=0.0.4; charset=utf-8'});
+    res.end(`${lgbText.trimEnd()}\n\n${sbText.trimEnd()}\n`);
+    return true;
+  }
+  if (req.method === 'GET' && ep === '/logs') {
+    const src = url.searchParams.get('source') || 'systemd', lines = url.searchParams.get('limit') || '200';
+    if (src === 'systemd') { send(200, await aiEngine.serviceLogs(lines)); return true; }
+    if (src === 'audit') { send(200, await aiEngine.gatewayFetch('/api/v1/audit?limit=' + encodeURIComponent(lines))); return true; }
+    send(200, await aiEngine.gatewayFetch('/api/v1/logs?source=' + encodeURIComponent(src) + '&limit=' + encodeURIComponent(lines)));
+    return true;
+  }
+  if (req.method === 'GET' && ep === '/config') {
+    try { send(200, await aiEngine.gatewayFetch('/api/v1/config')); return true; }
+    catch (e) { if (e.offline) { send(200, await aiEngine.readConfigFallback()); return true; } throw e; }
+  }
+  if (req.method === 'POST' && ep === '/config') { const b = await body(req); if (b.confirm !== true) throw bad('Confirm configuration update'); const r = await aiEngine.gatewayFetch('/api/v1/config', {method: 'PUT', body: b}); await audit('ai_engine.config.updated'); send(200, r); return true; }
+  if (req.method === 'POST' && ep === '/config/rollback') { const b = await body(req); if (b.confirm !== true) throw bad('Confirm configuration rollback'); const r = await aiEngine.gatewayFetch('/api/v1/config/rollback', {method: 'POST', body: {}}); await audit('ai_engine.config.rolled_back'); send(200, r); return true; }
+  if (req.method === 'POST' && ep === '/playground') {
+    const b = await body(req);
+    req.setTimeout(0);
+    res.setTimeout(0);
+    await aiEngine.proxyStream(req, res, '/api/v1/playground', {useMgmtToken: true, forwardAuth: false, rawBody: JSON.stringify(b)});
+    return true;
+  }
+  if (req.method === 'POST' && ep === '/sandbox/vm/control') { const b = await body(req); if (b.confirm !== true) throw bad('Confirm VM control action'); const r = await sandbox.vmControl(b.action); await audit('ai_sandbox.vm.' + b.action); send(200, r); return true; }
+  if (req.method === 'GET' && ep === '/sandbox/audit') {
+    const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 50));
+    send(200, await sandbox.auditTail(limit));
+    return true;
+  }
+  if (req.method === 'GET' && ep === '/telemetry') {
+    const [m, d] = await Promise.all([metrics().catch(() => null), dockerSnapshot().catch(() => ({containers: []}))]);
+    const hostSummary = m ? {
+      hostname: m.hostname,
+      cpuPercent: Number(m.cpu.toFixed(1)),
+      ramUsedGiB: Number((m.memory.used / 1024 ** 3).toFixed(2)),
+      ramTotalGiB: Number((m.memory.total / 1024 ** 3).toFixed(2)),
+      diskFreeGiB: Number((m.disk.available / 1024 ** 3).toFixed(2)),
+      uptimeHours: Math.round(m.uptime / 3600),
+      gpus: (m.gpus?.gpus || []).map(g => ({name: g.name, tempC: g.temperatureC, vramUsedMiB: g.memoryUsedMiB, vramTotalMiB: g.memoryTotalMiB}))
+    } : null;
+    const containers = (d?.containers || []).slice(0, 25).map(c => ({name: c.Names, state: c.State, status: c.Status}));
+    send(200, {host: hostSummary, containers, timestamp: new Date().toISOString()});
+    return true;
+  }
+  if (req.method === 'GET' && ep === '/updates') { send(200, await aiEngine.versionInfo()); return true; }
+  if (req.method === 'POST' && ep === '/updates/upgrade') { const b = await body(req); if (b.confirm !== true) throw bad('Confirm staged CP-LGB upgrade'); await audit('ai_engine.upgrade'); send(202, jobs.start('Upgrade CP-LGB Rust Engine', log => aiEngine.upgradeEngine(log))); return true; }
+  if (req.method === 'POST' && ep === '/updates/rollback') { const b = await body(req); if (b.confirm !== true) throw bad('Confirm CP-LGB binary rollback'); await audit('ai_engine.rollback'); send(202, jobs.start('Rollback CP-LGB Rust Engine', log => aiEngine.rollbackEngine(Boolean(b.restoreConfig), log))); return true; }
+  if (req.method === 'POST' && ep === '/knowledge/sync') { const b = await body(req); const r = await knowledge.sync({force: Boolean(b.force)}); await audit('ai_engine.knowledge.synced'); send(200, r); return true; }
+  if (req.method === 'POST' && ep === '/knowledge/embed') { const b = await body(req); const r = await knowledge.syncEmbeddings({maxDocs: Math.min(3000, Number(b.maxDocs) || 1500)}); send(200, r); return true; }
+  if (req.method === 'POST' && ep === '/knowledge/add') { const b = await body(req); const r = await knowledge.addDocument(b); await audit('ai_engine.knowledge.added'); send(201, r); return true; }
+
+  return false;
+}

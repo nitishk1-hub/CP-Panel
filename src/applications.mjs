@@ -37,6 +37,8 @@ async function scanDirectoryConfigs(dir) {
   if (!dir) return [];
   const candidates = [
     '.env', '.env.local', '.env.production', '.sample.env',
+    'go.mod', 'go.sum', 'main.go',
+    'Cargo.toml', 'Cargo.lock', 'src/main.rs',
     'app.py', 'main.py', 'server.py', 'wsgi.py',
     'pyproject.toml', 'requirements.txt', 'Pipfile', 'uv.lock',
     'package.json', 'tsconfig.json', 'vite.config.ts', 'vite.config.js', 'next.config.js',
@@ -55,7 +57,7 @@ async function scanDirectoryConfigs(dir) {
         let type = 'config';
         if (rel.includes('.env')) type = 'env';
         else if (['.json', '.toml', '.yaml', '.yml'].includes(ext)) type = 'structured';
-        else if (['.py', '.js', '.ts', '.mjs'].includes(ext)) type = 'code';
+        else if (['.py', '.js', '.ts', '.mjs', '.go', '.rs'].includes(ext)) type = 'code';
         else if (rel.toLowerCase().includes('compose') || rel === 'Dockerfile') type = 'docker';
 
         found.push({

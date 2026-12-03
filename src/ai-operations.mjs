@@ -546,7 +546,9 @@ export async function handleTestRunner({directory, runtime, command, confirm = f
   const defaultCmds = {
     node: 'npm test',
     python: 'pytest',
-    php: 'vendor/bin/phpunit'
+    php: 'vendor/bin/phpunit',
+    go: 'go test ./...',
+    rust: 'cargo test'
   };
 
   const testCmd = command || defaultCmds[runtime];
@@ -555,7 +557,9 @@ export async function handleTestRunner({directory, runtime, command, confirm = f
   const images = {
     node: 'node:24-bookworm-slim',
     python: 'python:3.14-slim-bookworm',
-    php: 'php:8.4-cli-bookworm'
+    php: 'php:8.4-cli-bookworm',
+    go: 'golang:1.24-bookworm',
+    rust: 'rust:1.86-slim-bookworm'
   };
 
   const image = images[runtime] || 'node:24-bookworm-slim';

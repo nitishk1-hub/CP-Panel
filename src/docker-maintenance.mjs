@@ -55,7 +55,7 @@ export function createDockerMaintenance({read=dockerRead,stream=dockerStream}={}
    log('Compose reports services running or healthy. Services without health checks have only a running-state check.');
   },
   async diskUsage(){const {stdout}=await read(['system','df','--format','json']);try{const parsed=JSON.parse(stdout);return Array.isArray(parsed)?parsed:[parsed];}catch{return stdout.trim().split('\n').filter(Boolean).map(parse);}},
-  async cleanup({kind,olderThan='24h'},log){const args=cleanupCommand(kind,olderThan);log('Removing '+kind+' older than '+olderThan+'. Volumes, containers and networks are not pruned.');await stream(args,log);log('Cleanup finished. Docker output above reports reclaimed space.');}
+  async cleanup({kind,olderThan='24h'},log){const args=cleanupCommand(kind,olderThan);log((olderThan==='all'?`Removing all unused ${kind}.`:`Removing ${kind} older than ${olderThan}.`)+' Volumes, containers and networks are not pruned.');await stream(args,log);log('Cleanup finished. Docker output above reports reclaimed space.');}
  };
 }
 export function cleanupCommand(kind,olderThan='24h'){

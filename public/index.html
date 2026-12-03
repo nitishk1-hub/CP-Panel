@@ -1,51 +1,291 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#171c27"><title>CP-Panel · by CyberPross</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/xterm.css"><link rel="stylesheet" href="/security-map.css"></head>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0d0f12">
+  <title>CP-Panel · by CyberPross</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/xterm.css">
+  <link rel="stylesheet" href="/security-map.css">
+</head>
 <body class="auth-mode">
 <a class="skip-link" href="#content">Skip to content</a>
+
 <aside id="sidebar" hidden>
-<a class="brand" href="/" aria-label="CP-Panel home"><span class="brand-symbol" aria-hidden="true"><span data-icon="server"></span></span><span class="brand-copy"><strong>CP-Panel</strong><small class="brand-sub">by CyberPross</small></span></a>
-<button id="nav-dismiss" class="icon-button nav-dismiss" aria-label="Close navigation"><span data-icon="close"></span></button>
+  <div class="sidebar-brand-row">
+    <a class="brand" href="/" aria-label="CP-Panel home">
+      <span class="brand-symbol" aria-hidden="true"><span data-icon="server"></span></span>
+      <span class="brand-copy">
+        <strong>CP-Panel</strong>
+        <small class="brand-sub">by CyberPross</small>
+      </span>
+    </a>
+    <button id="nav-dismiss" class="icon-button nav-dismiss" type="button" aria-label="Close navigation" title="Close navigation">
+      <span data-icon="close"></span>
+    </button>
+  </div>
 
-<nav aria-label="Main navigation"><button data-view="overview" class="nav-link active" aria-label="Overview" title="Overview"><span data-icon="overview"></span><span class="nav-text">Overview</span></button><button class="nav-link" data-view="docker" aria-label="Docker" title="Docker"><span data-icon="docker"></span><span class="nav-text">Docker</span><span class="nav-count" id="container-count"></span></button><div class="docker-subnav" aria-label="Docker sections"><button class="nav-link nav-child" data-view="docker" data-docker-nav="containers" aria-label="Containers" title="Containers"><span data-icon="docker"></span><span class="nav-text">Containers</span></button><button class="nav-link nav-child" data-view="docker" data-docker-nav="apps" data-admin aria-label="1-Click App Store" title="1-Click App Store"><span data-icon="overview"></span><span class="nav-text">1-Click App Store</span></button><button class="nav-link nav-child" data-view="docker" data-docker-nav="compose" aria-label="Compose projects" title="Compose projects"><span data-icon="file"></span><span class="nav-text">Compose projects</span></button><button class="nav-link nav-child" data-view="docker" data-docker-nav="networks" aria-label="Networks" title="Networks"><span data-icon="network"></span><span class="nav-text">Networks</span></button><button class="nav-link nav-child" data-view="docker" data-docker-nav="images" data-admin aria-label="Images" title="Images"><span data-icon="docker"></span><span class="nav-text">Images</span></button><button class="nav-link nav-child" data-view="docker" data-docker-nav="registry" data-admin aria-label="Self-Hosted Registry" title="Self-Hosted Registry"><span data-icon="server"></span><span class="nav-text">Self-Hosted Registry</span></button><button class="nav-link nav-child" data-view="docker" data-docker-nav="volumes" data-admin aria-label="Volumes" title="Volumes"><span data-icon="disk"></span><span class="nav-text">Volumes</span></button><button class="nav-link nav-child" data-view="docker" data-docker-nav="cleanup" data-admin aria-label="Storage &amp; cleanup" title="Storage &amp; cleanup"><span data-icon="trash"></span><span class="nav-text">Storage &amp; cleanup</span></button></div><button class="nav-link" data-view="git" data-admin aria-label="Git Server" title="Git Repositories &amp; Backups"><span data-icon="git"></span><span class="nav-text">Git Server</span></button><button class="nav-link" data-view="websites" data-admin aria-label="Websites" title="Websites"><span data-icon="globe"></span><span class="nav-text">Websites</span></button><div class="website-subnav" aria-label="Website categories" data-admin><button class="nav-link nav-child" data-view="websites" data-website-nav="all" data-website-tab-nav="sites" aria-label="All websites" title="All websites"><span data-icon="globe"></span><span class="nav-text">All websites</span></button><button class="nav-link nav-child" data-view="websites" data-website-nav="proxy" data-website-tab-nav="sites" aria-label="Reverse proxy" title="Reverse proxy"><span data-icon="network"></span><span class="nav-text">Reverse proxy</span></button><button class="nav-link nav-child" data-view="websites" data-website-nav="static" data-website-tab-nav="sites" aria-label="Static websites" title="Static websites"><span data-icon="globe"></span><span class="nav-text">Static websites</span></button><button class="nav-link nav-child" data-view="websites" data-website-nav="node" data-website-tab-nav="sites" aria-label="Node.js" title="Node.js"><span data-icon="file"></span><span class="nav-text">Node.js</span></button><button class="nav-link nav-child" data-view="websites" data-website-nav="php" data-website-tab-nav="sites" aria-label="PHP" title="PHP"><span data-icon="file"></span><span class="nav-text">PHP</span></button><button class="nav-link nav-child" data-view="websites" data-website-nav="python" data-website-tab-nav="sites" aria-label="Python" title="Python"><span data-icon="file"></span><span class="nav-text">Python</span></button><button class="nav-link nav-child" data-view="websites" data-website-nav="all" data-website-tab-nav="runtimes" aria-label="Runtimes" title="Runtimes"><span data-icon="cpu"></span><span class="nav-text">Runtimes</span></button><button class="nav-link nav-child" data-view="websites" data-website-nav="all" data-website-tab-nav="engine" aria-label="Web engine" title="Web engine"><span data-icon="server"></span><span class="nav-text">Web engine</span></button></div><button class="nav-link" data-view="databases" data-admin aria-label="Databases" title="Databases"><span data-icon="disk"></span><span class="nav-text">Databases</span></button><div class="database-subnav" aria-label="Database software categories" data-admin><button class="nav-link nav-child" data-view="databases" data-database-nav="all" aria-label="All databases" title="All databases"><span class="database-engine-mark" aria-hidden="true">DB</span><span class="nav-text">All databases</span></button><button class="nav-link nav-child" data-view="databases" data-database-nav="mysql" aria-label="MySQL" title="MySQL"><span class="database-engine-mark" aria-hidden="true">M</span><span class="nav-text">MySQL</span></button><button class="nav-link nav-child" data-view="databases" data-database-nav="postgresql" aria-label="PostgreSQL" title="PostgreSQL"><span class="database-engine-mark" aria-hidden="true">P</span><span class="nav-text">PostgreSQL</span></button><button class="nav-link nav-child" data-view="databases" data-database-nav="redis" aria-label="Redis" title="Redis"><span class="database-engine-mark" aria-hidden="true">R</span><span class="nav-text">Redis</span></button></div><button class="nav-link" data-view="monitoring" data-admin aria-label="Monitoring" title="Monitoring"><span data-icon="cpu"></span><span class="nav-text">Monitoring</span></button><div class="monitoring-subnav" aria-label="Monitoring categories" data-admin><button class="nav-link nav-child" data-view="monitoring" data-monitoring-nav="console" aria-label="Monitoring Console" title="Monitoring Console"><span data-icon="cpu"></span><span class="nav-text">Monitoring Console</span></button><button class="nav-link nav-child" data-view="monitoring" data-monitoring-nav="setup" aria-label="AI &amp; Settings" title="AI &amp; Settings"><span data-icon="key"></span><span class="nav-text">AI &amp; Settings</span></button><button class="nav-link nav-child" data-view="monitoring" data-monitoring-nav="metrics" aria-label="Metrics &amp; Graphify" title="Metrics &amp; Graphify"><span data-icon="overview"></span><span class="nav-text">Metrics &amp; Graphify</span></button><button class="nav-link nav-child" data-view="monitoring" data-monitoring-nav="health" aria-label="Health &amp; Repairs" title="Health &amp; Repairs"><span data-icon="check"></span><span class="nav-text">Health &amp; Repairs</span></button></div><button class="nav-link" data-view="system" aria-label="System" title="System"><span data-icon="server"></span><span class="nav-text">System</span></button><div class="system-subnav" aria-label="System tools" data-admin><button class="nav-link nav-child" data-view="system" data-system-nav="firewall" aria-label="Firewall" title="Firewall"><span data-icon="shield"></span><span class="nav-text">Firewall</span></button><button class="nav-link nav-child" data-view="system" data-system-nav="terminal" aria-label="Terminal" title="Terminal"><span data-icon="terminal"></span><span class="nav-text">Terminal</span></button><button class="nav-link nav-child" data-view="system" data-system-nav="files" aria-label="File manager" title="File manager"><span data-icon="folder"></span><span class="nav-text">File manager</span></button><button class="nav-link nav-child" data-view="system" data-system-nav="backups" aria-label="Cloud Backups &amp; S3" title="Cloud Backups &amp; S3"><span data-icon="disk"></span><span class="nav-text">Cloud Backups &amp; S3</span></button><button class="nav-link nav-child" data-view="system" data-system-nav="cron" aria-label="Crontab Tasks" title="Crontab Tasks"><span data-icon="clock"></span><span class="nav-text">Crontab Tasks</span></button><button class="nav-link nav-child" data-view="system" data-system-nav="notifications" aria-label="Notifications" title="Notifications"><span data-icon="overview"></span><span class="nav-text">Notifications</span></button><button class="nav-link nav-child" data-view="system" data-system-nav="tunnel" aria-label="Cloudflare Tunnel" title="Cloudflare Tunnel"><span data-icon="shield"></span><span class="nav-text">Cloudflare Tunnel</span></button><button class="nav-link nav-child" data-view="system" data-system-nav="wireguard" aria-label="WireGuard" title="WireGuard"><span data-icon="network"></span><span class="nav-text">WireGuard</span></button><button class="nav-link nav-child" data-view="system" data-system-nav="readiness" aria-label="Readiness" title="Readiness"><span data-icon="check"></span><span class="nav-text">Readiness</span></button><button class="nav-link nav-child" data-view="system" data-system-nav="ai" aria-label="AI connections" title="AI connections"><span data-icon="key"></span><span class="nav-text">AI connections</span></button><button class="nav-link nav-child" data-view="system" data-system-nav="access" aria-label="Panel address" title="Panel address"><span data-icon="globe"></span><span class="nav-text">Panel address</span></button></div><button class="nav-link" data-view="users" data-admin aria-label="Users" title="Users"><span data-icon="users"></span><span class="nav-text">Users</span></button><button class="nav-link" data-view="tasks" data-admin aria-label="Tasks &amp; Audit" title="Tasks &amp; Audit"><span data-icon="clock"></span><span class="nav-text">Tasks &amp; Audit</span><span id="task-nav-count" class="nav-count" hidden></span></button><button class="nav-link" data-view="appearance" aria-label="Appearance &amp; Themes" title="Appearance &amp; Themes"><span data-icon="palette"></span><span class="nav-text">Appearance</span></button></nav>
+  <nav aria-label="Main navigation">
+    <div class="nav-group-label">Workspace</div>
+    <button data-view="overview" class="nav-link active" aria-label="Overview" title="Host telemetry and quick status">
+      <span data-icon="overview"></span><span class="nav-text">Overview</span>
+    </button>
 
-<div class="aside-footer"><div class="avatar" id="avatar">A</div><div class="identity-copy"><strong id="identity"></strong><small id="identity-role"></small></div><button id="logout" class="icon-button" title="Sign out" aria-label="Sign out"><span data-icon="logout"></span></button></div>
-</aside><button id="nav-backdrop" class="nav-backdrop" aria-label="Close navigation"></button>
+    <div class="nav-group-label" data-admin>Infrastructure</div>
+    <button class="nav-link" data-view="docker" aria-label="Docker" title="Containers, Compose, images and volumes">
+      <span data-icon="docker"></span><span class="nav-text">Docker</span><span class="nav-count" id="container-count"></span>
+    </button>
+    <div class="docker-subnav" aria-label="Docker sections">
+      <button class="nav-link nav-child" data-view="docker" data-docker-nav="containers" aria-label="Containers" title="Manage containers"><span data-icon="docker"></span><span class="nav-text">Containers</span></button>
+      <button class="nav-link nav-child" data-view="docker" data-docker-nav="apps" data-admin aria-label="App Store" title="1-Click App Store"><span data-icon="overview"></span><span class="nav-text">App Store</span></button>
+      <button class="nav-link nav-child" data-view="docker" data-docker-nav="compose" aria-label="Compose projects" title="Compose stacks"><span data-icon="file"></span><span class="nav-text">Compose projects</span></button>
+      <button class="nav-link nav-child" data-view="docker" data-docker-nav="networks" aria-label="Networks" title="Docker networks"><span data-icon="network"></span><span class="nav-text">Networks</span></button>
+      <button class="nav-link nav-child" data-view="docker" data-docker-nav="images" data-admin aria-label="Images" title="Docker images"><span data-icon="docker"></span><span class="nav-text">Images</span></button>
+      <button class="nav-link nav-child" data-view="docker" data-docker-nav="registry" data-admin aria-label="Registry" title="Self-Hosted Registry"><span data-icon="server"></span><span class="nav-text">Local Registry</span></button>
+      <button class="nav-link nav-child" data-view="docker" data-docker-nav="volumes" data-admin aria-label="Volumes" title="Persistent volumes"><span data-icon="disk"></span><span class="nav-text">Volumes</span></button>
+      <button class="nav-link nav-child" data-view="docker" data-docker-nav="cleanup" data-admin aria-label="Storage &amp; cleanup" title="Prune unused resources"><span data-icon="trash"></span><span class="nav-text">Storage &amp; cleanup</span></button>
+    </div>
+
+    <button class="nav-link" data-view="websites" data-admin aria-label="Websites" title="Sites, reverse proxies, SSL and runtimes">
+      <span data-icon="globe"></span><span class="nav-text">Websites</span>
+    </button>
+    <div class="website-subnav" aria-label="Website categories" data-admin>
+      <button class="nav-link nav-child" data-view="websites" data-website-nav="all" data-website-tab-nav="sites" aria-label="All websites" title="All websites"><span data-icon="globe"></span><span class="nav-text">All websites</span></button>
+      <button class="nav-link nav-child" data-view="websites" data-website-nav="proxy" data-website-tab-nav="sites" aria-label="Reverse proxy" title="Reverse proxy sites"><span data-icon="network"></span><span class="nav-text">Reverse proxy</span></button>
+      <button class="nav-link nav-child" data-view="websites" data-website-nav="static" data-website-tab-nav="sites" aria-label="Static websites" title="Static websites"><span data-icon="globe"></span><span class="nav-text">Static sites</span></button>
+      <button class="nav-link nav-child" data-view="websites" data-website-nav="node" data-website-tab-nav="sites" aria-label="Node.js" title="Node.js apps"><span data-icon="file"></span><span class="nav-text">Node.js</span></button>
+      <button class="nav-link nav-child" data-view="websites" data-website-nav="php" data-website-tab-nav="sites" aria-label="PHP" title="PHP sites"><span data-icon="file"></span><span class="nav-text">PHP</span></button>
+      <button class="nav-link nav-child" data-view="websites" data-website-nav="python" data-website-tab-nav="sites" aria-label="Python" title="Python apps"><span data-icon="file"></span><span class="nav-text">Python</span></button>
+      <button class="nav-link nav-child" data-view="websites" data-website-nav="go" data-website-tab-nav="sites" aria-label="Go" title="Go applications"><span data-icon="cpu"></span><span class="nav-text">Go</span></button>
+      <button class="nav-link nav-child" data-view="websites" data-website-nav="rust" data-website-tab-nav="sites" aria-label="Rust" title="Rust applications"><span data-icon="cpu"></span><span class="nav-text">Rust</span></button>
+      <button class="nav-link nav-child" data-view="websites" data-website-nav="all" data-website-tab-nav="runtimes" aria-label="Runtimes" title="Installed runtimes"><span data-icon="cpu"></span><span class="nav-text">Runtimes</span></button>
+      <button class="nav-link nav-child" data-view="websites" data-website-nav="all" data-website-tab-nav="engine" aria-label="Web engine" title="Nginx web engine"><span data-icon="server"></span><span class="nav-text">Web engine</span></button>
+    </div>
+
+    <button class="nav-link" data-view="databases" data-admin aria-label="Databases" title="Native MySQL, PostgreSQL and Redis">
+      <span data-icon="disk"></span><span class="nav-text">Databases</span>
+    </button>
+    <div class="database-subnav" aria-label="Database software categories" data-admin>
+      <button class="nav-link nav-child" data-view="databases" data-database-nav="all" aria-label="All databases" title="All databases"><span class="database-engine-mark" aria-hidden="true">DB</span><span class="nav-text">All databases</span></button>
+      <button class="nav-link nav-child" data-view="databases" data-database-nav="mysql" aria-label="MySQL" title="MySQL / MariaDB"><span class="database-engine-mark" aria-hidden="true">M</span><span class="nav-text">MySQL</span></button>
+      <button class="nav-link nav-child" data-view="databases" data-database-nav="postgresql" aria-label="PostgreSQL" title="PostgreSQL"><span class="database-engine-mark" aria-hidden="true">P</span><span class="nav-text">PostgreSQL</span></button>
+      <button class="nav-link nav-child" data-view="databases" data-database-nav="redis" aria-label="Redis" title="Redis"><span class="database-engine-mark" aria-hidden="true">R</span><span class="nav-text">Redis</span></button>
+    </div>
+
+    <button class="nav-link" data-view="ftp" data-admin aria-label="FTP &amp; Transfer" title="Native FTP / FTPS &amp; Web Portal">
+      <span data-icon="upload"></span><span class="nav-text">FTP &amp; Transfer</span>
+    </button>
+    <div class="ftp-subnav" aria-label="FTP sections" data-admin>
+      <button class="nav-link nav-child" data-view="ftp" data-ftp-nav="accounts" aria-label="Accounts &amp; Mapping" title="FTP accounts and folder mapping"><span data-icon="folder"></span><span class="nav-text">Accounts &amp; Folders</span></button>
+      <button class="nav-link nav-child" data-view="ftp" data-ftp-nav="settings" aria-label="Proxy &amp; Security" title="Reverse proxy, TLS and WebDAV"><span data-icon="shield"></span><span class="nav-text">Proxy &amp; Security</span></button>
+      <button class="nav-link nav-child" data-view="ftp" data-ftp-nav="service" aria-label="Service &amp; Logs" title="Pure-FTPd service and logs"><span data-icon="server"></span><span class="nav-text">Service &amp; Logs</span></button>
+    </div>
+
+    <button class="nav-link" data-view="git" data-admin aria-label="Git Server" title="Local Gitea repositories and mirrors">
+      <span data-icon="git"></span><span class="nav-text">Git Server</span>
+    </button>
+
+    <div class="nav-group-label" data-admin>AI &amp; Observability</div>
+    <button class="nav-link" data-view="ai-engine" data-admin aria-label="AI Engine" title="Local CP-LGB workers, models and Knowledge Base">
+      <span data-icon="gpu"></span><span class="nav-text">AI Engine</span>
+    </button>
+    <div class="ai-engine-subnav" aria-label="AI Engine sections" data-admin>
+      <button class="nav-link nav-child" data-view="ai-engine" data-ai-engine-nav="overview" aria-label="AI Engine Overview" title="Overview"><span data-icon="overview"></span><span class="nav-text">Overview</span></button>
+      <a class="nav-link nav-child nav-external" href="/ai-chat/" target="_blank" rel="noopener noreferrer" title="Open dedicated AI Chat Workbench">
+        <span data-icon="terminal"></span><span class="nav-text">AI Chat Workbench ↗</span>
+      </a>
+      <button class="nav-link nav-child" data-view="ai-engine" data-ai-engine-nav="models" aria-label="Models" title="GGUF models"><span data-icon="layers"></span><span class="nav-text">Models</span></button>
+      <button class="nav-link nav-child" data-view="ai-engine" data-ai-engine-nav="knowledge" aria-label="Knowledge Base" title="Ubuntu &amp; Kali RAG Knowledge Base"><span data-icon="file"></span><span class="nav-text">Knowledge Base</span></button>
+      <button class="nav-link nav-child" data-view="ai-engine" data-ai-engine-nav="hardware" aria-label="Hardware" title="CPU &amp; GPU allocation"><span data-icon="gpu"></span><span class="nav-text">Hardware</span></button>
+      <button class="nav-link nav-child" data-view="ai-engine" data-ai-engine-nav="workers" aria-label="Workers" title="Inference worker lanes"><span data-icon="cpu"></span><span class="nav-text">Workers</span></button>
+      <button class="nav-link nav-child" data-view="ai-engine" data-ai-engine-nav="api" aria-label="API Keys" title="API keys and scopes"><span data-icon="key"></span><span class="nav-text">API Keys</span></button>
+      <button class="nav-link nav-child" data-view="ai-engine" data-ai-engine-nav="mapping" aria-label="Model Aliases" title="OpenAI model alias mapping"><span data-icon="network"></span><span class="nav-text">Model Aliases</span></button>
+      <button class="nav-link nav-child" data-view="ai-engine" data-ai-engine-nav="performance" aria-label="Benchmarks" title="Throughput benchmarks"><span data-icon="play"></span><span class="nav-text">Benchmarks</span></button>
+      <button class="nav-link nav-child" data-view="ai-engine" data-ai-engine-nav="monitoring" aria-label="Telemetry" title="AI engine telemetry"><span data-icon="thermometer"></span><span class="nav-text">Telemetry</span></button>
+      <button class="nav-link nav-child" data-view="ai-engine" data-ai-engine-nav="services" aria-label="Services" title="Systemd service controls"><span data-icon="server"></span><span class="nav-text">Services</span></button>
+      <button class="nav-link nav-child" data-view="ai-engine" data-ai-engine-nav="logs" aria-label="Logs" title="Gateway &amp; worker logs"><span data-icon="terminal"></span><span class="nav-text">Logs</span></button>
+      <button class="nav-link nav-child" data-view="ai-engine" data-ai-engine-nav="settings" aria-label="Settings" title="Engine configuration"><span data-icon="edit"></span><span class="nav-text">Settings</span></button>
+      <button class="nav-link nav-child" data-view="ai-engine" data-ai-engine-nav="updates" aria-label="Updates" title="Updates &amp; release status"><span data-icon="download"></span><span class="nav-text">Updates</span></button>
+    </div>
+
+    <button class="nav-link" data-view="monitoring" data-admin aria-label="Monitoring" title="Grafana, metrics, Graphify and health checks">
+      <span data-icon="cpu"></span><span class="nav-text">Monitoring</span>
+    </button>
+    <div class="monitoring-subnav" aria-label="Monitoring categories" data-admin>
+      <button class="nav-link nav-child" data-view="monitoring" data-monitoring-nav="console" aria-label="Console" title="Live Grafana console"><span data-icon="cpu"></span><span class="nav-text">Console</span></button>
+      <button class="nav-link nav-child" data-view="monitoring" data-monitoring-nav="setup" aria-label="Setup &amp; AI" title="Grafana setup and AI analysis"><span data-icon="key"></span><span class="nav-text">Setup &amp; AI</span></button>
+      <button class="nav-link nav-child" data-view="monitoring" data-monitoring-nav="metrics" aria-label="Metrics &amp; Graphify" title="Prometheus metrics and Graphify"><span data-icon="overview"></span><span class="nav-text">Metrics &amp; Graphify</span></button>
+      <button class="nav-link nav-child" data-view="monitoring" data-monitoring-nav="health" aria-label="Health &amp; Repairs" title="System health and self-repairs"><span data-icon="check"></span><span class="nav-text">Health &amp; Repairs</span></button>
+    </div>
+
+    <div class="nav-group-label">Administration</div>
+    <button class="nav-link" data-view="system" aria-label="System" title="Firewall, terminal, files, backups and network">
+      <span data-icon="server"></span><span class="nav-text">System</span>
+    </button>
+    <div class="system-subnav" aria-label="System tools" data-admin>
+      <button class="nav-link nav-child" data-view="system" data-system-nav="firewall" aria-label="Firewall" title="UFW firewall rules"><span data-icon="shield"></span><span class="nav-text">Firewall</span></button>
+      <button class="nav-link nav-child" data-view="system" data-system-nav="terminal" aria-label="Terminal" title="Interactive root terminal"><span data-icon="terminal"></span><span class="nav-text">Terminal</span></button>
+      <button class="nav-link nav-child" data-view="system" data-system-nav="files" aria-label="File Manager" title="Host file manager"><span data-icon="folder"></span><span class="nav-text">File Manager</span></button>
+      <button class="nav-link nav-child" data-view="system" data-system-nav="backups" aria-label="Cloud Backups" title="Encrypted S3 cloud backups"><span data-icon="disk"></span><span class="nav-text">Cloud Backups</span></button>
+      <button class="nav-link nav-child" data-view="system" data-system-nav="cron" aria-label="Scheduled Tasks" title="Cron jobs and history"><span data-icon="clock"></span><span class="nav-text">Scheduled Tasks</span></button>
+      <button class="nav-link nav-child" data-view="system" data-system-nav="notifications" aria-label="Alerts &amp; Channels" title="SMTP, Slack, Discord and Telegram alerts"><span data-icon="overview"></span><span class="nav-text">Alerts &amp; Channels</span></button>
+      <button class="nav-link nav-child" data-view="system" data-system-nav="tunnel" aria-label="Cloudflare Tunnel" title="Cloudflare Tunnel configuration"><span data-icon="shield"></span><span class="nav-text">Cloudflare Tunnel</span></button>
+      <button class="nav-link nav-child" data-view="system" data-system-nav="wireguard" aria-label="WireGuard VPN" title="WireGuard VPN mesh"><span data-icon="network"></span><span class="nav-text">WireGuard VPN</span></button>
+      <button class="nav-link nav-child" data-view="system" data-system-nav="readiness" aria-label="Readiness" title="Production readiness checks"><span data-icon="check"></span><span class="nav-text">Readiness</span></button>
+      <button class="nav-link nav-child" data-view="system" data-system-nav="ai" aria-label="MCP &amp; AI Access" title="Remote MCP server and scoped AI keys"><span data-icon="key"></span><span class="nav-text">MCP &amp; AI Access</span></button>
+      <button class="nav-link nav-child" data-view="system" data-system-nav="access" aria-label="Panel Address" title="Public HTTPS origin and cookies"><span data-icon="globe"></span><span class="nav-text">Panel Address</span></button>
+    </div>
+
+    <button class="nav-link" data-view="users" data-admin aria-label="Users &amp; Roles" title="Panel users, roles and MFA">
+      <span data-icon="users"></span><span class="nav-text">Users &amp; Roles</span>
+    </button>
+    <button class="nav-link" data-view="tasks" data-admin aria-label="Tasks &amp; Audit" title="Background jobs and audit trail">
+      <span data-icon="clock"></span><span class="nav-text">Tasks &amp; Audit</span><span id="task-nav-count" class="nav-count" hidden></span>
+    </button>
+    <button class="nav-link" data-view="appearance" aria-label="Appearance" title="Themes and display settings">
+      <span data-icon="palette"></span><span class="nav-text">Appearance</span>
+    </button>
+  </nav>
+
+  <div class="aside-footer">
+    <div class="avatar" id="avatar">A</div>
+    <div class="identity-copy">
+      <strong id="identity"></strong>
+      <small id="identity-role"></small>
+    </div>
+    <button id="logout" class="icon-button" type="button" title="Sign out" aria-label="Sign out">
+      <span data-icon="logout"></span>
+    </button>
+  </div>
+</aside>
+
+<button id="nav-backdrop" class="nav-backdrop" type="button" aria-label="Close navigation"></button>
+
 <main>
-<header id="panel-header" hidden><div class="breadcrumbs"><button id="mobile-menu" class="icon-button" aria-label="Toggle navigation"><span data-icon="menu"></span></button><span id="header-crumb" class="header-crumb">Overview</span></div><div class="header-actions"><button id="refresh" class="icon-button" title="Refresh current view" aria-label="Refresh current view"><span data-icon="refresh"></span></button><button id="task-indicator" class="button secondary task-indicator" data-admin aria-label="Background tasks" aria-haspopup="dialog"><span data-icon="clock"></span><span id="task-indicator-label">Tasks</span><span id="task-running-dot" class="status-dot" hidden></span></button><span class="connection"><i class="status-dot"></i>Live session</span><span class="header-divider"></span><button id="theme" class="icon-button" title="Switch appearance" aria-label="Switch appearance"><span data-icon="sun"></span></button><button id="account" class="icon-button" title="My account" aria-label="My account"><span data-icon="user"></span></button></div></header>
-<div class="page-body"><div id="page-heading" hidden><div class="page-heading-copy"><h1 id="title">Overview</h1><p id="page-subtitle" class="page-subtitle">Real-time host telemetry, containers and infrastructure status</p></div><span id="live-update-label" class="live-update-label"><i class="status-dot"></i>Updates automatically</span></div><div id="message" role="status" aria-live="polite"></div><section id="content" tabindex="-1" aria-label="Workspace"><p class="loading-state">Connecting to your panel…</p></section><footer id="panel-footer" hidden><span><i class="status-dot"></i> <strong>CP-Panel</strong> <span class="footer-version">v0.2.0-rc.1</span> · Developed by <strong>CyberPross</strong></span><span>Mission-Control Zero-Trust Infrastructure · Zero external telemetry</span></footer></div>
-<button id="ai-assistant-toggle" class="ai-assistant-toggle" hidden aria-label="Operations Copilot" title="Operations Copilot (Alt+A)"><span class="ai-status-dot"></span><span data-icon="terminal"></span><span class="ai-assistant-text">Copilot</span><kbd class="copilot-shortcut">Alt+A</kbd></button>
-<div id="ai-assistant-drawer" class="ai-assistant-drawer" hidden aria-label="Operations Copilot Drawer">
-  <div class="ai-drawer-header">
-    <div class="ai-drawer-title">
-      <span class="brand-symbol copilot-symbol" aria-hidden="true"><span data-icon="terminal"></span></span>
-      <div>
-        <h3>Operations Copilot</h3>
-        <small class="muted">AI Terminal &amp; Systems Assistant</small>
+  <header id="panel-header" hidden>
+    <div class="breadcrumbs">
+      <button id="mobile-menu" class="icon-button" type="button" aria-label="Toggle navigation" title="Toggle navigation">
+        <span data-icon="menu"></span>
+      </button>
+      <span id="header-crumb" class="header-crumb">Overview</span>
+    </div>
+
+    <div class="header-actions">
+      <span class="connection" title="Live authenticated session">
+        <i class="status-dot"></i>Live session
+      </span>
+      <button id="task-indicator" class="button secondary task-indicator" type="button" data-admin aria-label="Background tasks" aria-haspopup="dialog" title="View background tasks">
+        <span data-icon="clock"></span>
+        <span id="task-indicator-label">Tasks</span>
+        <span id="task-running-dot" class="status-dot" hidden></span>
+      </button>
+      <span class="header-divider" aria-hidden="true"></span>
+      <button id="refresh" class="icon-button" type="button" title="Refresh current view" aria-label="Refresh current view">
+        <span data-icon="refresh"></span>
+      </button>
+      <button id="theme" class="icon-button" type="button" title="Switch light or dark theme" aria-label="Switch appearance">
+        <span data-icon="sun"></span>
+      </button>
+      <button id="account" class="icon-button" type="button" title="Account, password &amp; MFA" aria-label="My account">
+        <span data-icon="user"></span>
+      </button>
+    </div>
+  </header>
+
+  <div class="page-body">
+    <div id="page-heading" hidden>
+      <div class="page-heading-copy">
+        <h1 id="title">Overview</h1>
+        <p id="page-subtitle" class="page-subtitle">Real-time host telemetry, containers and infrastructure status</p>
+      </div>
+      <span id="live-update-label" class="live-update-label"><i class="status-dot"></i>Updates automatically</span>
+    </div>
+
+    <div id="message" role="status" aria-live="polite"></div>
+
+    <section id="content" tabindex="-1" aria-label="Workspace">
+      <p class="loading-state">Connecting to your panel…</p>
+    </section>
+
+    <footer id="panel-footer" hidden>
+      <span><i class="status-dot"></i> <strong>CP-Panel</strong> <span class="footer-version">v0.2.0-rc.1</span> · Developed by <strong>CyberPross</strong></span>
+      <span>Private self-hosted infrastructure · Zero external telemetry</span>
+    </footer>
+  </div>
+
+  <button id="ai-assistant-toggle" class="ai-assistant-toggle" type="button" hidden aria-label="Operations Copilot" title="Open Operations Copilot (Alt+A)">
+    <span class="ai-status-dot" aria-hidden="true"></span>
+    <span data-icon="terminal"></span>
+    <span class="ai-assistant-text">Copilot</span>
+    <kbd class="copilot-shortcut">Alt+A</kbd>
+  </button>
+
+  <div id="ai-assistant-drawer" class="ai-assistant-drawer" hidden aria-label="Operations Copilot Drawer">
+    <div class="ai-drawer-header">
+      <div class="ai-drawer-title">
+        <span class="brand-symbol copilot-symbol" aria-hidden="true"><span data-icon="terminal"></span></span>
+        <div>
+          <h3>Operations Copilot</h3>
+          <small class="muted">Local CP-LGB · 8,020 Ubuntu &amp; Kali docs</small>
+        </div>
+      </div>
+      <div class="ai-drawer-header-actions">
+        <a class="ai-workbench-link" href="/ai-chat/" target="_blank" rel="noopener noreferrer" title="Open full AI Workbench">Full view ↗</a>
+        <button id="ai-drawer-close" class="icon-button" type="button" aria-label="Close Copilot" title="Close Copilot">
+          <span data-icon="close"></span>
+        </button>
       </div>
     </div>
-    <button id="ai-drawer-close" class="icon-button" aria-label="Close Assistant"><span data-icon="close"></span></button>
-  </div>
-  <div class="ai-drawer-chips">
-    <button class="ai-chip" data-ai-prompt="Check server health and load">Health</button>
-    <button class="ai-chip" data-ai-prompt="Check website status and routes">Websites</button>
-    <button class="ai-chip" data-ai-prompt="List running docker containers and status">Containers</button>
-    <button class="ai-chip" data-ai-prompt="Show available 1-click apps in catalog">1-Click Apps</button>
-    <button class="ai-chip" data-ai-prompt="Check Git repositories and backup mirrors">Git Mirrors</button>
-    <button class="ai-chip" data-ai-prompt="Check cloud backup and S3 status">Backups</button>
-  </div>
-  <div id="ai-drawer-messages" class="ai-drawer-messages">
-    <div class="ai-msg bot">
-      <div class="ai-msg-bubble">
-        Hello! I am your <strong>CyberPross Operations Copilot</strong>. You can ask me to monitor system telemetry, inspect Docker workloads, sync Git repositories, verify web services, and trigger cloud backups. How can I assist you?
+
+    <div class="ai-drawer-controls">
+      <label class="sr-only" for="ai-drawer-model">Local AI model</label>
+      <select id="ai-drawer-model" class="ai-drawer-select" aria-label="Local AI Model">
+        <option value="cp-lgb">Coder 3B · Speculative (Default)</option>
+        <option value="cp-lgb-deep">Deep 7B · Complex playbooks</option>
+        <option value="cp-lgb-fast">Fast 1.5B · Hybrid CPU+GPU</option>
+        <option value="cp-lgb-gpu">Instant 0.5B · GT 740 GPU</option>
+        <option value="cp-lgb-parallel">Parallel · Multi-worker</option>
+      </select>
+    </div>
+
+    <div class="ai-drawer-chips" aria-label="Quick prompts">
+      <button class="ai-chip" type="button" data-ai-prompt="Check server health and load">Server health</button>
+      <button class="ai-chip" type="button" data-ai-prompt="Check GPU temperature and VRAM usage">GPU &amp; VRAM</button>
+      <button class="ai-chip" type="button" data-ai-prompt="List running docker containers and status">Containers</button>
+      <button class="ai-chip" type="button" data-ai-prompt="/gpu Give 3 essential nmap scan commands">Nmap commands</button>
+      <button class="ai-chip" type="button" data-ai-prompt="/fast How do I open a port with Ubuntu ufw?">UFW firewall</button>
+    </div>
+
+    <div id="ai-drawer-messages" class="ai-drawer-messages">
+      <div class="ai-msg bot">
+        <div class="ai-msg-bubble">
+          Ready to help with Ubuntu, Kali, Docker, Nginx, and live server diagnostics. Pick a model above, tap a quick prompt, or open the <strong>Full view</strong> workbench for KVM VM &amp; browser tools.
+        </div>
       </div>
     </div>
+
+    <form id="ai-drawer-form" class="ai-drawer-input-area">
+      <label class="sr-only" for="ai-drawer-input">Ask Operations Copilot</label>
+      <input type="text" id="ai-drawer-input" placeholder="Ask a server or Linux question…" autocomplete="off">
+      <button type="submit" class="button primary small" id="ai-drawer-send">Send</button>
+    </form>
   </div>
-  <form id="ai-drawer-form" class="ai-drawer-input-area">
-    <input type="text" id="ai-drawer-input" placeholder="Ask Copilot or type command..." autocomplete="off">
-    <button type="submit" class="button primary small" id="ai-drawer-send">Execute</button>
-  </form>
-</div>
 </main>
-<dialog id="modal" class="modal" aria-labelledby="modal-title"></dialog><script src="/docker-workspace.js"></script><script src="/host-overview.js"></script><script src="/tools-bundle.js"></script><script src="/system-tools.js"></script><script src="/databases.js"></script><script src="/websites.js"></script><script src="/network-system.js"></script><script src="/security-map.js"></script><script src="/security-center.js"></script><script src="/tasks.js"></script><script src="/app.js"></script>
-</body></html>
+
+<dialog id="modal" class="modal" aria-labelledby="modal-title"></dialog>
+<script src="/docker-workspace.js"></script>
+<script src="/host-overview.js"></script>
+<script src="/tools-bundle.js"></script>
+<script src="/system-tools.js"></script>
+<script src="/databases.js"></script>
+<script src="/websites.js"></script>
+<script src="/network-system.js"></script>
+<script src="/security-map.js"></script>
+<script src="/security-center.js"></script>
+<script src="/tasks.js"></script>
+<script src="/ai-engine.js"></script>
+<script src="/ftp.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

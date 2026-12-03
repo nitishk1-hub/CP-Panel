@@ -1,76 +1,56 @@
 import {maskSecrets} from './applications.mjs';
+import {detectStackFromDirectory,inspectBinaryLanguage} from './runtime-tracer.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {bad,confined,readText} from './management.mjs';
 import {createFileManager} from './file-manager.mjs';
+export {detectStackFromDirectory};
 const digest=s=>crypto.createHash('sha256').update(s).digest('hex');
 const valid=id=>typeof id==='string'&&/^[a-f0-9]{16}$/.test(id);
 const engineKey=e=>digest([e.kind,e.binary,e.confDirectory,e.wwwDirectory,e.wwwDestination].join('|'));
 const hidden=text=>text.replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,'[Private key hidden]').replace(/^(.*(?:ssl_certificate_key\s+data:|BEGIN [A-Z ]*PRIVATE KEY).*)$/gim,'# [Sensitive configuration line hidden]').replace(/^(.*(?:authorization|password|secret|api[_-]?key|access[_-]?token|bearer).*)$/gim,'# [Sensitive configuration line hidden]');
 
-export async function detectStackFromDirectory(dir) {
-  if (!dir) return null;
-  try {
-    const entries = await fs.readdir(dir).catch(() => []);
-    if (!entries.length) return null;
-
-    const hasPython = entries.some(f => ['requirements.txt', 'pyproject.toml', 'Pipfile', 'setup.py', 'app.py', 'main.py', 'wsgi.py'].includes(f));
-    const hasNode = entries.includes('package.json');
-    let hasFrontend = false;
-    let frontendInfo = '';
-
-    if (entries.includes('frontend') || entries.includes('client')) {
-      const sub = entries.includes('frontend') ? 'frontend' : 'client';
-      const subEntries = await fs.readdir(path.join(dir, sub)).catch(() => []);
-      if (subEntries.includes('package.json') || subEntries.includes('vite.config.ts') || subEntries.includes('vite.config.js') || subEntries.includes('vite.config.mjs')) {
-        hasFrontend = true;
-        frontendInfo = `React 19 / TypeScript / Vite (${sub}/)`;
-      }
-    }
-
-    if (hasPython && (hasFrontend || hasNode)) {
-      return {
-        type: 'Hybrid (Python + React)',
-        category: 'Hybrid (Python Backend + Frontend)',
-        backend: 'Python (Flask / Gunicorn / eventlet, app.py, .venv)',
-        frontend: frontendInfo || 'Node.js / React Frontend',
-        dist: hasFrontend ? 'frontend/dist' : 'dist',
-        workingDirectory: dir,
-        role: 'Python backend core engine serving built React UI'
-      };
-    }
-    if (hasPython) {
-      return {
-        type: 'Python (WSGI / ASGI)',
-        category: 'Python Web Application',
-        backend: 'Python (app.py / main.py)',
-        workingDirectory: dir,
-        role: 'Python backend engine'
-      };
-    }
-    if (hasNode) {
-      return {
-        type: 'Node.js Application',
-        category: 'Node.js Web Application',
-        backend: 'Node.js runtime',
-        workingDirectory: dir,
-        role: 'Node.js application server'
-      };
-    }
-    if (entries.includes('index.php') || entries.includes('composer.json')) {
-      return {
-        type: 'PHP Application',
-        category: 'PHP Web Application',
-        backend: 'PHP runtime',
-        workingDirectory: dir,
-        role: 'PHP application'
-      };
-    }
-    return null;
-  } catch {
-    return null;
+async function detectStackFromExec(execStart, workingDirectory) {
+  if (workingDirectory) {
+    const dirStack = await detectStackFromDirectory(workingDirectory);
+    if (dirStack) return dirStack;
   }
+  if (!execStart) return null;
+  const tokens = execStart.trim().split(/\s+/);
+  const firstBin = tokens[0]?.replace(/^[-+@!]+/, '') || '';
+  const binaryInfo = await inspectBinaryLanguage(firstBin, firstBin);
+  if (binaryInfo) {
+    return {
+      type: binaryInfo.language === 'go' ? 'Go Application' : 'Rust Application',
+      language: binaryInfo.language,
+      category: binaryInfo.language === 'go' ? 'Go Web Application' : 'Rust Web Application',
+      backend: binaryInfo.framework,
+      framework: binaryInfo.framework,
+      workingDirectory: workingDirectory || null,
+      role: `${binaryInfo.language === 'go' ? 'Go' : 'Rust'} compiled service`
+    };
+  }
+  if (/\bregistry:2\b|\bcyberpross-registry\b|\bgitea\b|\bforgejo\b|\bpocketbase\b|\bcaddy\b|\btraefik\b|\bprometheus\b|\bgrafana\b/i.test(execStart)) {
+    const label = /registry/i.test(execStart) ? 'OCI Distribution (Go)' : /gitea/i.test(execStart) ? 'Gitea (Go)' : 'Go Server';
+    return {type: 'Go Application', language: 'go', category: 'Go Web Application', backend: label, framework: label, workingDirectory: workingDirectory || null, role: 'Go server application'};
+  }
+  if (/\bvaultwarden\b|\bmeilisearch\b|\bqdrant\b|\bsurreal\b|\/target\/(?:release|debug)\//i.test(execStart)) {
+    const label = /vaultwarden/i.test(execStart) ? 'Vaultwarden (Rust)' : /meilisearch/i.test(execStart) ? 'Meilisearch (Rust)' : /qdrant/i.test(execStart) ? 'Qdrant (Rust)' : 'Rust Server';
+    return {type: 'Rust Application', language: 'rust', category: 'Rust Web Application', backend: label, framework: label, workingDirectory: workingDirectory || null, role: 'Rust server application'};
+  }
+  return null;
+}
+
+function inferKnownLanguageFromVhost(domains = [], text = '') {
+  const joined = domains.join(' ').toLowerCase();
+  if (joined.includes('git.') || /gitea/i.test(text) || /proxy_pass\s+http:\/\/127\.0\.0\.1:3000\b/.test(text)) {
+    return {language: 'go', type: 'Go (Gitea)', framework: 'Gitea (Go)'};
+  }
+  if (joined.includes('doc.') || /docker registry|\/v2\//i.test(text) || /proxy_pass\s+http:\/\/127\.0\.0\.1:5001\b/.test(text)) {
+    return {language: 'go', type: 'Go (Docker Registry)', framework: 'OCI Distribution (Go)'};
+  }
+  return null;
 }
 
 export async function detectNativeService(domains = [], text = '', execute = null) {
@@ -84,7 +64,7 @@ export async function detectNativeService(domains = [], text = '', execute = nul
     const systemdDir = '/etc/systemd/system';
     const files = await fs.readdir(systemdDir).catch(() => []);
     for (const f of files) {
-      if (!f.endsWith('.service') || f.startsWith('systemd-') || f.startsWith('display-manager') || f.startsWith('dbus-')) continue;
+      if (!f.endsWith('.service') || /^(?:systemd-|display-manager|dbus-|snap\.|cloudflared|cloudflare-ddns|server-panel-(?:agent|ids|protection))/.test(f) || /-(?:backup|watchdog|routing)\.service$/.test(f)) continue;
       const unitPath = path.join(systemdDir, f);
       const st = await fs.lstat(unitPath).catch(() => null);
       if (!st || st.isSymbolicLink()) continue;
@@ -102,14 +82,23 @@ export async function detectNativeService(domains = [], text = '', execute = nul
       const description = descMatch ? descMatch[1].trim() : f;
       const user = userMatch ? userMatch[1].trim() : 'root';
 
-      const domainMatch = domains.some(d => {
-        const parts = d.split('.');
-        return parts.some(p => p.length >= 3 && f.toLowerCase().includes(p.toLowerCase()));
+      const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const fullDomainMatch = domains.some(d => new RegExp(`(?<![a-z0-9.-])${escRe(d.toLowerCase())}(?![a-z0-9.-])`).test(content.toLowerCase()));
+      const subLabelMatch = portMatches.length > 0 && domains.some(d => {
+        const parts = d.toLowerCase().split('.');
+        return parts.length >= 3 && parts[0].length >= 3 && parts[0] !== 'www' && new RegExp(`(?<![a-z0-9])${escRe(parts[0])}(?![a-z0-9])`).test(f.toLowerCase());
       });
-      const portMatch = portMatches.some(port => content.includes(String(port)));
-      const directAlgoMatch = (domains.some(d => d.includes('algo')) || text.includes(':5000')) && f.includes('openalgo');
+      const hostPortMatch = portMatches.some(port => {
+        const p = String(port);
+        // Match explicit host binding (e.g. -p 127.0.0.1:5001:5000 matches 5001, not container port 5000)
+        const dockerMap = new RegExp(`(?:-p|--publish)\\s+(?:[\\d.]+:)?${p}:\\d+`);
+        const directPort = new RegExp(`(?:PORT=|--port[=\\s]+|:)${p}(?![:\\d])`);
+        if (/(?:-p|--publish)\s+(?:[\d.]+:)?\d+:\d+/.test(content)) return dockerMap.test(content);
+        return directPort.test(content);
+      });
+      const directAlgoMatch = (domains.some(d => d.includes('algo')) || portMatches.includes(5000)) && f === 'openalgo.service';
 
-      if (domainMatch || portMatch || directAlgoMatch) {
+      if (fullDomainMatch || subLabelMatch || hostPortMatch || directAlgoMatch) {
         let active = true;
         let status = 'running';
         if (typeof execute === 'function') {
@@ -122,7 +111,7 @@ export async function detectNativeService(domains = [], text = '', execute = nul
             status = 'stopped';
           }
         }
-        const stack = workingDirectory ? await detectStackFromDirectory(workingDirectory) : null;
+        const stack = await detectStackFromExec(execStart, workingDirectory);
         return {
           unit: f,
           description,
@@ -166,7 +155,7 @@ export function createExistingWebsites({dataDir,discover,describe,reload,execute
  const state=path.join(dataDir,'existing-websites');
  async function regular(file){const s=await fs.lstat(file);if(!s.isFile()||s.isSymbolicLink()||s.nlink!==1)throw bad('Only regular, non-linked website files can be managed');return s;}
  async function includes(text,e){const files=[];for(const m of [...text.matchAll(/^\s*include\s+([A-Za-z0-9_./*-]+)\s*;/gm)].slice(0,40)){if(!m[1].startsWith(e.wwwDestination+'/'))continue;const rel=m[1].slice(e.wwwDestination.length+1);try{const parent=await confined(e.wwwDirectory,path.dirname(rel));const base=path.basename(rel);if(!base.endsWith('.conf'))continue;const names=base==='*.conf'?(await fs.readdir(parent)).filter(n=>n.endsWith('.conf')).slice(0,40):!/[?*]/.test(base)?[base]:[];for(const n of names){const file=await confined(e.wwwDirectory,path.relative(e.wwwDirectory,path.join(parent,n)));await regular(file);if(!files.includes(file))files.push(file);}}catch{}}return files;}
- async function scan(e){if(!e)return [];const names=await fs.readdir(e.confDirectory).catch(()=>[]),sites=[];for(const actual of names.filter(n=>(n.endsWith('.conf')||n.endsWith('.conf.panel-disabled'))&&!n.startsWith('server-panel-')).slice(0,1000)){try{const name=actual.replace(/\.panel-disabled$/,''),id=digest(name).slice(0,16),enabled=actual===name;if(!enabled){const record=JSON.parse(await fs.readFile(path.join(state,id,'disabled.json'),'utf8'));if(record.name!==name||record.engine!==engineKey(e))continue;}const file=await confined(e.confDirectory,actual);await regular(file);const main=await readText(file);const related=await includes(main.text,e);const text=main.text+'\n'+(await Promise.all(related.map(f=>readText(f).then(r=>r.text)))).join('\n');const meta=describe(text);if(meta.domains.length){const service=await detectNativeService(meta.domains,text,execute);const isAlgo=meta.domains.some(d=>d.includes('algo'))||text.includes(':5000')||service?.unit?.includes('openalgo');const appType=service?.stack?.type||(isAlgo?'Hybrid (Python + React)':meta.type);sites.push({...meta,type:appType,displayType:appType,isAlgo,id,managed:false,existing:true,enabled,configuration:file,name,related,combined:text,nativeService:service});}}catch{}}return sites;}
+ async function scan(e){if(!e)return [];const names=await fs.readdir(e.confDirectory).catch(()=>[]),sites=[];for(const actual of names.filter(n=>(n.endsWith('.conf')||n.endsWith('.conf.panel-disabled'))&&!n.startsWith('server-panel-')).slice(0,1000)){try{const name=actual.replace(/\.panel-disabled$/,''),id=digest(name).slice(0,16),enabled=actual===name;if(!enabled){const record=JSON.parse(await fs.readFile(path.join(state,id,'disabled.json'),'utf8'));if(record.name!==name||record.engine!==engineKey(e))continue;}const file=await confined(e.confDirectory,actual);await regular(file);const main=await readText(file);const related=await includes(main.text,e);const text=main.text+'\n'+(await Promise.all(related.map(f=>readText(f).then(r=>r.text)))).join('\n');const meta=describe(text);if(meta.domains.length){const service=await detectNativeService(meta.domains,text,execute);const isAlgo=meta.domains.some(d=>d.includes('algo'))||text.includes(':5000')||service?.unit?.includes('openalgo');const inferred=service?.stack?null:inferKnownLanguageFromVhost(meta.domains,text);const detectedLanguage=service?.stack?.language||inferred?.language||(isAlgo?'python':meta.type==='PHP'?'php':null);const appType=service?.stack?.type||inferred?.type||(isAlgo?'Hybrid (Python + React)':meta.type);sites.push({...meta,type:appType,displayType:appType,detectedLanguage,isAlgo,id,managed:false,existing:true,enabled,configuration:file,name,related,combined:text,nativeService:service});}}catch{}}return sites;}
  async function context(id){if(!valid(id))throw bad('Invalid existing website ID');const {engine:e}=await discover();if(!e)throw bad('The website web engine is unavailable');const s=(await scan(e)).find(s=>s.id===id);if(!s)throw bad('Existing website no longer found; refresh the inventory',404);const files=await Promise.all([s.configuration,...s.related].map(async file=>({file,key:digest(file===s.configuration?'main':file).slice(0,16),...await readText(file)})));const revision=digest(engineKey(e)+files.map(f=>f.file+'\0'+f.revision).join('\n'));return {s,e,files,revision};}
  async function inventory(e){return (await scan(e)).map(({combined,related,name,...s})=>s);}
  async function directRoot(c){const candidate=c.s.nativeService?.workingDirectory||(await detectNativeService(c.s.domains,c.s.combined,execute))?.workingDirectory;if(candidate){try{const st=await fs.stat(candidate);if(st.isDirectory())return candidate;}catch{}}const root=c.s.root,e=c.e;if(!root||!root.startsWith(e.wwwDestination+'/'))throw bad('No editable document root was detected for this site. Use Routing to review its upstream configuration.');const rel=root.slice(e.wwwDestination.length+1);if(!rel||rel==='.')throw bad('A site-specific document root is required');const host=await confined(e.wwwDirectory,rel);if(host===await fs.realpath(e.wwwDirectory)||!(await fs.stat(host)).isDirectory())throw bad('Website document root is unavailable');return host;}
@@ -179,12 +168,12 @@ export function createExistingWebsites({dataDir,discover,describe,reload,execute
   const workingDir = nativeService?.workingDirectory || (isAlgo ? "/home/cyber/Downloads/openalgo" : (c.s.domains?.some(d=>d.includes("cyber.")) ? "/opt/server-panel/app" : null));
   let detectedConfigs = [];
   if (workingDir) {
-    const candidates = [".env", ".sample.env", "app.py", "main.py", "pyproject.toml", "requirements.txt", "frontend/package.json", "frontend/vite.config.ts", "package.json", "compose.yml", "compose.yaml", "Dockerfile"];
+    const candidates = [".env", ".sample.env", "go.mod", "go.sum", "main.go", "Cargo.toml", "Cargo.lock", "src/main.rs", "app.py", "main.py", "pyproject.toml", "requirements.txt", "frontend/package.json", "frontend/vite.config.ts", "package.json", "compose.yml", "compose.yaml", "Dockerfile"];
     for (const rel of candidates) {
       try {
         const full = path.join(workingDir, rel);
         const st = await fs.stat(full);
-        if (st.isFile()) detectedConfigs.push({ name: rel, path: full, size: st.size, type: rel.includes(".env") ? "env" : rel.endsWith(".json") ? "json" : rel.endsWith(".py") ? "python" : "config" });
+        if (st.isFile()) detectedConfigs.push({ name: rel, path: full, size: st.size, type: rel.includes(".env") ? "env" : rel.endsWith(".json") ? "json" : rel.endsWith(".py") ? "python" : (rel.endsWith(".go") || rel.startsWith("go.")) ? "go" : (rel.endsWith(".rs") || rel.startsWith("Cargo.")) ? "rust" : "config" });
       } catch {}
     }
   }

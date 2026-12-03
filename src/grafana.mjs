@@ -25,8 +25,11 @@ function securitySummaryMetrics(s={}){
  };
 }
 
+function promEscapeLabel(v){return String(v??'').replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\n/g,'\\n');}
+
 export function formatPrometheusMetrics({metrics:m,docker:d,health:h,security:s}={}){
  const sec=securitySummaryMetrics(s);
+ const gpuList=Array.isArray(m?.gpus?.gpus)?m.gpus.gpus:[];
  const lines=[
   '# HELP cyberpross_cpu_usage_percent Host CPU utilization percentage',
   '# TYPE cyberpross_cpu_usage_percent gauge',
@@ -61,6 +64,9 @@ export function formatPrometheusMetrics({metrics:m,docker:d,health:h,security:s}
   '# HELP cyberpross_uptime_seconds Host uptime in seconds',
   '# TYPE cyberpross_uptime_seconds counter',
   `cyberpross_uptime_seconds ${Math.floor(Number(m?.uptime||0))}`,
+  '# HELP cyberpross_gpu_count Number of detected host GPUs',
+  '# TYPE cyberpross_gpu_count gauge',
+  `cyberpross_gpu_count ${gpuList.length}`,
   '# HELP cyberpross_containers_total Total Docker containers',
   '# TYPE cyberpross_containers_total gauge',
   `cyberpross_containers_total ${Array.isArray(d?.containers)?d.containers.length:0}`,
@@ -95,6 +101,44 @@ export function formatPrometheusMetrics({metrics:m,docker:d,health:h,security:s}
   '# TYPE cyberpross_security_db_megabytes gauge',
   `cyberpross_security_db_megabytes ${sec.cyberpross_security_db_megabytes}`
  ];
+ if(gpuList.length){
+  const gpuTemps=gpuList.filter(g=>g.temperatureC!==null&&g.temperatureC!==undefined);
+  const gpuUtils=gpuList.filter(g=>g.utilizationPercent!==null&&g.utilizationPercent!==undefined);
+  const gpuMemUsed=gpuList.filter(g=>g.memoryUsedMiB!==null&&g.memoryUsedMiB!==undefined);
+  const gpuMemTotal=gpuList.filter(g=>g.memoryTotalMiB!==null&&g.memoryTotalMiB!==undefined);
+  const gpuMemPct=gpuList.filter(g=>g.memoryPercent!==null&&g.memoryPercent!==undefined);
+  const gpuFans=gpuList.filter(g=>g.fanSpeedPercent!==null&&g.fanSpeedPercent!==undefined);
+  const gpuPower=gpuList.filter(g=>g.powerDrawW!==null&&g.powerDrawW!==undefined);
+  const lbl=g=>`{gpu="${promEscapeLabel(g.index)}",name="${promEscapeLabel(g.name)}",vendor="${promEscapeLabel(g.vendor)}"}`;
+  if(gpuTemps.length){
+   lines.push('# HELP cyberpross_gpu_temperature_celsius GPU temperature in degrees Celsius','# TYPE cyberpross_gpu_temperature_celsius gauge');
+   gpuTemps.forEach(g=>lines.push(`cyberpross_gpu_temperature_celsius${lbl(g)} ${Number(g.temperatureC).toFixed(1)}`));
+  }
+  if(gpuUtils.length){
+   lines.push('# HELP cyberpross_gpu_utilization_percent GPU compute utilization percentage','# TYPE cyberpross_gpu_utilization_percent gauge');
+   gpuUtils.forEach(g=>lines.push(`cyberpross_gpu_utilization_percent${lbl(g)} ${Number(g.utilizationPercent).toFixed(1)}`));
+  }
+  if(gpuMemUsed.length){
+   lines.push('# HELP cyberpross_gpu_memory_used_bytes GPU VRAM used in bytes','# TYPE cyberpross_gpu_memory_used_bytes gauge');
+   gpuMemUsed.forEach(g=>lines.push(`cyberpross_gpu_memory_used_bytes${lbl(g)} ${Math.round(Number(g.memoryUsedMiB)*1048576)}`));
+  }
+  if(gpuMemTotal.length){
+   lines.push('# HELP cyberpross_gpu_memory_total_bytes GPU VRAM total in bytes','# TYPE cyberpross_gpu_memory_total_bytes gauge');
+   gpuMemTotal.forEach(g=>lines.push(`cyberpross_gpu_memory_total_bytes${lbl(g)} ${Math.round(Number(g.memoryTotalMiB)*1048576)}`));
+  }
+  if(gpuMemPct.length){
+   lines.push('# HELP cyberpross_gpu_memory_percent GPU VRAM utilization percentage','# TYPE cyberpross_gpu_memory_percent gauge');
+   gpuMemPct.forEach(g=>lines.push(`cyberpross_gpu_memory_percent${lbl(g)} ${Number(g.memoryPercent).toFixed(1)}`));
+  }
+  if(gpuFans.length){
+   lines.push('# HELP cyberpross_gpu_fan_speed_percent GPU fan speed percentage','# TYPE cyberpross_gpu_fan_speed_percent gauge');
+   gpuFans.forEach(g=>lines.push(`cyberpross_gpu_fan_speed_percent${lbl(g)} ${Number(g.fanSpeedPercent).toFixed(1)}`));
+  }
+  if(gpuPower.length){
+   lines.push('# HELP cyberpross_gpu_power_draw_watts GPU power draw in watts','# TYPE cyberpross_gpu_power_draw_watts gauge');
+   gpuPower.forEach(g=>lines.push(`cyberpross_gpu_power_draw_watts${lbl(g)} ${Number(g.powerDrawW).toFixed(1)}`));
+  }
+ }
  return lines.join('\n')+'\n';
 }
 
@@ -118,7 +162,9 @@ export function grafanaDashboard(){
    {id:5,type:'timeseries',title:'CPU & Memory Activity',datasource:ds,gridPos:{h:8,w:12,x:0,y:5},targets:[{datasource:ds,expr:'cyberpross_cpu_usage_percent',legendFormat:'CPU %',refId:'A'}]},
    {id:6,type:'timeseries',title:'Network Traffic (Bytes/sec)',datasource:ds,gridPos:{h:8,w:12,x:12,y:5},fieldConfig:{defaults:{unit:'Bps'}},targets:[{datasource:ds,expr:'cyberpross_network_receive_bytes_per_second',legendFormat:'Receive',refId:'A'},{datasource:ds,expr:'cyberpross_network_send_bytes_per_second',legendFormat:'Send',refId:'B'}]},
    {id:7,type:'timeseries',title:'Root Disk Available',datasource:ds,gridPos:{h:7,w:12,x:0,y:13},fieldConfig:{defaults:{unit:'bytes'}},targets:[{datasource:ds,expr:'cyberpross_disk_available_bytes',legendFormat:'Free Disk Space',refId:'A'}]},
-   {id:10,type:'timeseries',title:'Security Detections & WAF Blocks (24h)',datasource:ds,gridPos:{h:7,w:12,x:12,y:13},targets:[{datasource:ds,expr:'cyberpross_security_events_24h',legendFormat:'Events (24h)',refId:'A'},{datasource:ds,expr:'cyberpross_security_waf_blocks_24h',legendFormat:'WAF Blocks (24h)',refId:'B'},{datasource:ds,expr:'cyberpross_security_ids_alerts_24h',legendFormat:'IDS Alerts (24h)',refId:'C'}]}
+   {id:10,type:'timeseries',title:'Security Detections & WAF Blocks (24h)',datasource:ds,gridPos:{h:7,w:12,x:12,y:13},targets:[{datasource:ds,expr:'cyberpross_security_events_24h',legendFormat:'Events (24h)',refId:'A'},{datasource:ds,expr:'cyberpross_security_waf_blocks_24h',legendFormat:'WAF Blocks (24h)',refId:'B'},{datasource:ds,expr:'cyberpross_security_ids_alerts_24h',legendFormat:'IDS Alerts (24h)',refId:'C'}]},
+   {id:11,type:'timeseries',title:'GPU Temperature (°C)',datasource:ds,gridPos:{h:7,w:12,x:0,y:20},fieldConfig:{defaults:{unit:'celsius'}},targets:[{datasource:ds,expr:'cyberpross_gpu_max_temperature_celsius',legendFormat:'Max GPU Temp (°C)',refId:'A'}]},
+   {id:12,type:'timeseries',title:'GPU VRAM & Compute Utilization (%)',datasource:ds,gridPos:{h:7,w:12,x:12,y:20},fieldConfig:{defaults:{unit:'percent',min:0,max:100}},targets:[{datasource:ds,expr:'cyberpross_gpu_memory_percent',legendFormat:'VRAM %',refId:'A'},{datasource:ds,expr:'cyberpross_gpu_utilization_percent',legendFormat:'GPU Compute %',refId:'B'}]}
   ]
  };
 }
@@ -146,7 +192,7 @@ export function grafanaSecurityDashboard(){
  };
 }
 
-export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerStream,request=fetch,isAdministrator=()=>process.getuid?.()===0,healthRetries=25,healthRetryDelayMs=800}={}){
+export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerStream,request=fetch,isAdministrator=()=>process.getuid?.()===0,healthRetries=25,healthRetryDelayMs=800,localAi=null,knowledgeSearch=null}={}){
  const dir=path.join(dataDir,'grafana'),settingsFile=path.join(dir,'settings.json'),envFile=path.join(dir,'grafana.env'),promTokenFile=path.join(dir,'prom.token'),aiFile=path.join(dir,'ai.json');
  const dashboardFile=path.join(dir,'dashboards','cyberpross-overview.json');
  const securityDashboardFile=path.join(dir,'dashboards','cyberpross-security.json');
@@ -157,7 +203,7 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
   try{
    const raw=JSON.parse(await fs.readFile(aiFile,'utf8'));
    return {
-    provider:['auto','openrouter','openai','gemini','anthropic','local'].includes(raw.provider)?raw.provider:'auto',
+    provider:['auto','cp-lgb','openrouter','openai','gemini','anthropic','local'].includes(raw.provider)?raw.provider:'auto',
     model:typeof raw.model==='string'&&raw.model.trim()?raw.model.trim().slice(0,80):'anthropic/claude-3.5-sonnet',
     apiKey:typeof raw.apiKey==='string'?raw.apiKey.trim():'',
     baseUrl:typeof raw.baseUrl==='string'&&raw.baseUrl.startsWith('https://')?raw.baseUrl.trim():''
@@ -169,7 +215,7 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
 
  async function saveAiSettings(b={}){
   const current=await readAiConfig();
-  const provider=b.provider&&['auto','openrouter','openai','gemini','anthropic','local'].includes(b.provider)?b.provider:current.provider;
+  const provider=b.provider&&['auto','cp-lgb','local','openrouter','openai','gemini','anthropic'].includes(b.provider)?b.provider:current.provider;
   const model=typeof b.model==='string'&&b.model.trim()?b.model.trim().slice(0,80):current.model;
   const apiKey=b.clearKey===true?'':(typeof b.apiKey==='string'&&b.apiKey.trim()?b.apiKey.trim():current.apiKey);
   if(apiKey&&(apiKey.length<10||apiKey.length>300||/[\r\n\0]/.test(apiKey)))throw bad('Provide a valid AI API key');
@@ -198,6 +244,10 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
    cyberpross_network_receive_bytes_per_second:Number(m?.network?.receiveRate||0),
    cyberpross_network_send_bytes_per_second:Number(m?.network?.sendRate||0),
    cyberpross_uptime_seconds:Math.floor(Number(m?.uptime||0)),
+   cyberpross_gpu_count:Number(m?.gpus?.count||0),
+   cyberpross_gpu_max_temperature_celsius:Number(m?.gpus?.summary?.maxTemperatureC||0),
+   cyberpross_gpu_memory_percent:Number(m?.gpus?.summary?.memoryPercent||0),
+   cyberpross_gpu_utilization_percent:Number(m?.gpus?.summary?.avgUtilizationPercent||0),
    cyberpross_containers_total:Array.isArray(d?.containers)?d.containers.length:0,
    cyberpross_containers_running:Array.isArray(d?.containers)?d.containers.filter(c=>c.State==='running').length:0,
    cyberpross_health_ok:h?.ok===false?0:1,
@@ -617,7 +667,7 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
    actions.push({id:'grafana-provision',label:'Re-provision Grafana Dashboards',kind:'provision'});
   }
   const compactContext={
-   host:ctx.metrics?{hostname:ctx.metrics.hostname,cpuPercent:Number((ctx.metrics.cpu||0).toFixed(1)),ramUsedGiB:Number(((ctx.metrics.memory?.used||0)/1024**3).toFixed(2)),ramTotalGiB:Number(((ctx.metrics.memory?.total||0)/1024**3).toFixed(2)),diskFreeGiB:Number(((ctx.metrics.disk?.available||0)/1024**3).toFixed(2))}:null,
+   host:ctx.metrics?{hostname:ctx.metrics.hostname,cpuPercent:Number((ctx.metrics.cpu||0).toFixed(1)),ramUsedGiB:Number(((ctx.metrics.memory?.used||0)/1024**3).toFixed(2)),ramTotalGiB:Number(((ctx.metrics.memory?.total||0)/1024**3).toFixed(2)),diskFreeGiB:Number(((ctx.metrics.disk?.available||0)/1024**3).toFixed(2)),gpus:ctx.metrics.gpus?.count?ctx.metrics.gpus.gpus.map(g=>({name:g.name,vendor:g.vendor,tempC:g.temperatureC,thermalState:g.thermalState,utilPct:g.utilizationPercent,vramUsedMiB:g.memoryUsedMiB,vramTotalMiB:g.memoryTotalMiB,vramPct:g.memoryPercent,fanPct:g.fanSpeedPercent,powerW:g.powerDrawW,pstate:g.pstate})):[]}:null,
    containers:Array.isArray(ctx.docker?.containers)?ctx.docker.containers.map(c=>({name:c.Names,state:c.State})):[],
    security:{
     mode:ctx.security?.engines?.protection?.mode||'unknown',
@@ -629,10 +679,57 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
    },
    grafana:{active:st.active,healthy:st.healthy,pollMode:st.pollMode,intervalMs:st.effectiveIntervalMs}
   };
-  const systemInstruction='You are the CyberPross Server Panel & Grafana AI Copilot. Use the provided compact Graphify & Prometheus telemetry digest (~350 tokens) to answer concisely in plain text (3-6 sentences) with actionable server and Grafana guidance.';
-  let answer=null,providerUsed='graphify-local',modelUsed='graphify-heuristic-v1';
-  const useProvider=aiCfg.apiKey&&(aiCfg.provider==='auto'?(aiCfg.apiKey.startsWith('sk-or-v1-')||aiCfg.apiKey.startsWith('sk-or-')?'openrouter':/^AIza/.test(aiCfg.apiKey)?'gemini':/^sk-ant/.test(aiCfg.apiKey)?'anthropic':'openai'):aiCfg.provider);
-  if(useProvider&&useProvider!=='local'&&aiCfg.apiKey){
+  // Parse optional in-chat model switcher (/fast, /gpu, /coder, /parallel) or explicit b.model
+  let cleanPrompt=prompt;
+  let localAlias=typeof b.model==='string'&&b.model.trim()?b.model.trim():'cp-lgb';
+  const slashMatch=prompt.match(/^\/(fast|1\.5b|hybrid|gpu|0\.5b|coder|3b|parallel|auto)(?:\s+([\s\S]*))?$/i);
+  if(slashMatch){
+   const cmd=slashMatch[1].toLowerCase();
+   cleanPrompt=(slashMatch[2]||'').trim()||'Confirm active local model and server status.';
+   if(['fast','1.5b','hybrid'].includes(cmd))localAlias='cp-lgb-fast';
+   else if(['gpu','0.5b'].includes(cmd))localAlias='cp-lgb-gpu';
+   else if(['coder','3b'].includes(cmd))localAlias='cp-lgb-coder';
+   else if(cmd==='parallel')localAlias='cp-lgb-parallel';
+   else localAlias='cp-lgb';
+  }
+
+  let ragResult={hits:[],context:'',elapsedMs:0};
+  if(typeof knowledgeSearch==='function'){
+   try{ragResult=knowledgeSearch(cleanPrompt,{limit:3,maxChars:1600})||{hits:[],context:'',elapsedMs:0};}catch{}
+  }
+
+  const systemInstruction='You are the CyberPross Internal Operations Copilot running privately on local CP-LGB hardware ($0 external cost).\nSTRICT RULES:\n- Output exact, verified, copy-pasteable Ubuntu/Linux/Kali commands in fenced bash blocks.\n- Keep text minimal: 1 short header or inline comment per step. No filler intros, no "Replace <x> with..." boilerplate, no long essays.\n- Follow the Verified Local Knowledge Excerpts below whenever present and never invent flags, commands, or Metasploit modules.'+(ragResult.context?'\n\nVerified Local Knowledge Excerpts:\n'+ragResult.context:'');
+  let answer=null,providerUsed='graphify-local',modelUsed='graphify-heuristic-v1',backendUsed=null,tokensPerSec=null,latencyMs=null;
+
+  // Prefer zero-cost local CP-LGB whenever provider is auto, local, or cp-lgb (or explicit /slash or cp-lgb* model)
+  const explicitCloud=['openrouter','openai','gemini','anthropic'].includes(aiCfg.provider)&&Boolean(aiCfg.apiKey)&&!slashMatch&&!localAlias.startsWith('cp-lgb-');
+  if(!explicitCloud&&typeof localAi==='function'){
+   const t0=Date.now();
+   try{
+    const localResp=await localAi({
+     model:localAlias,
+     stream:false,
+     temperature:0.1,
+     max_tokens:700,
+     messages:[
+      {role:'system',content:systemInstruction},
+      {role:'user',content:`Live Host Telemetry:\n${JSON.stringify(compactContext)}\n\nAdmin request: ${cleanPrompt}`}
+     ]
+    });
+    const text=localResp?.choices?.[0]?.message?.content;
+    if(text&&text.trim()){
+     answer=text.trim();
+     providerUsed='cp-lgb';
+     modelUsed=localAlias;
+     backendUsed=localAlias==='cp-lgb-gpu'?'gpu':localAlias==='cp-lgb-fast'?'hybrid':'cpu';
+     latencyMs=Date.now()-t0;
+     if(localResp?.timings?.predicted_per_second)tokensPerSec=Number(localResp.timings.predicted_per_second.toFixed(1));
+    }
+   }catch{}
+  }
+
+  const useProvider=!answer&&aiCfg.apiKey&&(aiCfg.provider==='auto'?(aiCfg.apiKey.startsWith('sk-or-v1-')||aiCfg.apiKey.startsWith('sk-or-')?'openrouter':/^AIza/.test(aiCfg.apiKey)?'gemini':/^sk-ant/.test(aiCfg.apiKey)?'anthropic':'openai'):aiCfg.provider);
+  if(useProvider&&useProvider!=='local'&&useProvider!=='cp-lgb'&&aiCfg.apiKey){
    try{
     if(useProvider==='openrouter'){
      const model=aiCfg.model&&aiCfg.model.includes('/')?aiCfg.model:'anthropic/claude-3.5-sonnet';
@@ -699,8 +796,12 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
   if(!answer){
    const h=compactContext.host,s=compactContext.security;
    const runningCount=compactContext.containers.filter(c=>c.state==='running').length;
+   const gpuSummary=Array.isArray(h?.gpus)&&h.gpus.length
+    ?'GPUs: '+h.gpus.map(g=>`${g.name} (${g.tempC!==null&&g.tempC!==undefined?g.tempC+'°C':'temp N/A'}${g.vramUsedMiB!==null&&g.vramTotalMiB?`, VRAM ${g.vramUsedMiB}/${g.vramTotalMiB} MiB (${g.vramPct}%)`:''}${g.utilPct!==null&&g.utilPct!==undefined?`, Load ${g.utilPct}%`:''}${g.fanPct!==null&&g.fanPct!==undefined?`, Fan ${g.fanPct}%`:''})`).join('; ')+'.'
+    :'No host GPUs detected.';
    answer=[
     `[Graphify + Prometheus Telemetry Summary] Host ${h?.hostname||'server'} is at ${h?.cpuPercent??0}% CPU, ${h?.ramUsedGiB??0}/${h?.ramTotalGiB??0} GiB RAM, and ${h?.diskFreeGiB??0} GiB free disk with ${runningCount}/${compactContext.containers.length} containers running.`,
+    gpuSummary,
     `Grafana is ${st.active?'running embedded':'stopped'} with panel load set to "${st.pollMode}" (${Math.round(st.effectiveIntervalMs/1000)}s interval).`,
     actions.length?'Click any suggested action button below to execute the change immediately.':'Use the quick action buttons or add an OpenAI / Gemini / Anthropic API key in Credentials & Setup for deep conversational analysis.'
    ].join(' ');
@@ -710,7 +811,21 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
     {id:'open-overview-dash',label:'View Server Overview in Grafana',kind:'dashboard',target:st.dashboardURL}
    );
   }
-  return {answer,actions,providerUsed,modelUsed,context:compactContext,tokenReduction:'35.4x–77.8x via Graphify digest'};
+  return {
+   answer,
+   actions,
+   provider:providerUsed,
+   providerUsed,
+   model:modelUsed,
+   modelUsed,
+   backend:backendUsed,
+   latencyMs,
+   tokensPerSec,
+   localZeroCost:providerUsed==='cp-lgb',
+   ragHits:(ragResult.hits||[]).map(h=>`${h.category}/${h.title}`),
+   context:compactContext,
+   tokenReduction:'35.4x–77.8x via Graphify digest'
+  };
  }
 
  async function proxyHttp(req,res){
@@ -735,7 +850,7 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
   upstream.on('error',()=>{
    if(!res.headersSent){
     res.writeHead(502,{'Content-Type':'text/html; charset=utf-8'});
-    res.end('<!doctype html><meta charset="utf-8"><body style="font:14px system-ui;padding:24px;color:#52647a">Grafana is starting or not running on 127.0.0.1:'+settings.grafanaPort+'. Use Monitoring → Setup & Credentials to start or provision it.</body>');
+    res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Grafana Monitoring — Starting</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#0d0f12;color:#eceff4;font:15px/1.6 Inter,system-ui,-apple-system,sans-serif}.card{max-width:440px;width:100%;padding:28px;border-radius:14px;background:#13161b;border:1px solid #242933}h1{margin:0 0 8px;font-size:19px;font-weight:600}p{margin:0 0 18px;color:#96a0b0;font-size:14px}code{padding:2px 6px;border-radius:5px;background:#1a1e25;color:#a9c7ff;font-size:12.5px}a{display:inline-flex;align-items:center;height:38px;padding:0 16px;border-radius:9px;background:#4f8cff;color:#fff;text-decoration:none;font-weight:500;font-size:13.5px}a:hover{background:#3c7cf4}</style></head><body><div class="card"><h1>Grafana is starting or offline</h1><p>No active Grafana listener was reached on <code>127.0.0.1:${settings.grafanaPort}</code>. Open <strong>Monitoring &rarr; Setup &amp; AI</strong> in CP-Panel to start or provision it.</p><a href="">Retry connection</a></div></body></html>`);
    }else res.destroy();
   });
   req.pipe(upstream);
