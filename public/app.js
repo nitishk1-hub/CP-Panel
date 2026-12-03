@@ -498,89 +498,270 @@ function openDeployAppModal(app){
   });
 }
 
+let gitFilterMode = 'all';
+let gitSearchQuery = '';
+
 async function gitPage(){
   const target = view==='git' ? content : ($('#system-content')||content);
-  target.innerHTML="<div class=\"loading-state\">Reading local Git server and mirror repositories…</div>";
+  target.innerHTML='<div class="loading-state">Loading local Git server and repositories…</div>';
   try{
-    const git = await api("/api/git/status").catch(e=>({active:false,repos:[],error:e.message}));
-    const repos = git.repos || [];
+    const git = await api('/api/git/status').catch(e=>({active:false,repos:[],error:e.message}));
+    const repos = Array.isArray(git.repos) ? git.repos : [];
     const mirrors = repos.filter(r => r.mirror);
-    const primaries = repos.filter(r => !r.mirror);
+    const hosted = repos.filter(r => !r.mirror);
+    const totalKb = repos.reduce((sum, r) => sum + (Number(r.size) || 0), 0);
+    const domain = git.domain || 'git.cyberpross.cc';
+    const giteaUrl = git.giteaUrl || `https://${domain}`;
 
     function fmtSize(kb){
-      if(!kb) return "0 KB";
-      const n = typeof kb === "number" ? kb : parseInt(kb, 10);
-      if(isNaN(n)) return "—";
-      if(n < 1024) return n + " KB";
-      if(n < 1024 * 1024) return (n / 1024).toFixed(1) + " MB";
-      return (n / (1024 * 1024)).toFixed(2) + " GB";
+      const n = typeof kb === 'number' ? kb : parseInt(kb, 10);
+      if(!n || isNaN(n)) return '0 KB';
+      if(n < 1024) return n + ' KB';
+      if(n < 1024 * 1024) return (n / 1024).toFixed(1) + ' MB';
+      return (n / (1024 * 1024)).toFixed(2) + ' GB';
     }
 
     function fmtInterval(iv){
-      if(!iv) return "Disabled";
-      if(iv==="24h0m0s"||iv==="24h") return "Daily (24h)";
-      if(iv==="12h0m0s"||iv==="12h") return "Every 12h";
-      if(iv==="8h0m0s"||iv==="8h") return "Every 8h";
-      if(iv==="4h0m0s"||iv==="4h") return "Every 4h";
-      if(iv==="1h0m0s"||iv==="1h") return "Hourly";
+      if(!iv) return 'Disabled';
+      if(iv==='24h0m0s'||iv==='24h') return 'Daily (24h)';
+      if(iv==='12h0m0s'||iv==='12h') return 'Every 12h';
+      if(iv==='8h0m0s'||iv==='8h') return 'Every 8h';
+      if(iv==='4h0m0s'||iv==='4h') return 'Every 4h';
+      if(iv==='1h0m0s'||iv==='1h') return 'Hourly';
       return iv;
     }
 
-    target.innerHTML=`
-      <div class="toolbar" style="margin-bottom:16px">
-        <div class="section-table-heading">
-          <h2>Git Repositories &amp; GitHub Backups</h2>
-          <span class="count-inline">${repos.length} active (${mirrors.length} GitHub mirror${mirrors.length===1?"":"s"}) &middot; ${pill(git.active?"Local Server Online":"Offline", git.active?"green":"amber")}</span>
-        </div>
-        <div class="table-toolbar-actions">
-          ${button("git-refresh-btn","Refresh","refresh","secondary small")}
-          <a href="${esc(git.giteaUrl||"http://git.cyberpross.cc")}" target="_blank" rel="noopener noreferrer" class="button secondary small" style="text-decoration:none;display:inline-flex;align-items:center;gap:6px">
-            ${icon("globe")} Open Gitea Web UI
-          </a>
-        </div>
-      </div>
+    function fmtUpdated(r){
+      const raw = r.mirrorLastSync && !String(r.mirrorLastSync).startsWith('1970-') ? r.mirrorLastSync : r.updatedAt;
+      if(!raw) return '—';
+      const d = new Date(raw);
+      if(isNaN(d.getTime())) return '—';
+      return d.toLocaleDateString([],{month:'short',day:'numeric'}) + ' · ' + d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+    }
 
-      <div class="card" style="margin-bottom:20px">
-        <div class="card-header">
-          <div>
-            <h2 style="font-size:1rem;margin:0 0 4px">Git Server Custom Domain Settings</h2>
-            <p class="muted" style="margin:0;font-size:0.85rem">Choose the domain hostname used for generating local Git clone URLs, SSH URLs and dual-push instructions.</p>
-          </div>
-          <span class="badge badge-running" style="align-self:center">Active: ${esc(git.domain||"git.cyberpross.cc")}</span>
-        </div>
-        <form id="git-domain-form" style="padding:16px 20px">
-          <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
-            <div style="flex:2;min-width:280px">
-              <label style="display:block;margin-bottom:6px;font-weight:500;font-size:0.85rem">Git Domain Hostname</label>
-              <input id="git-domain-input" value="${esc(git.domain||"git.cyberpross.cc")}" placeholder="e.g. git.cyberpross.cc, git.example.com, or 192.168.1.106" required autocomplete="off" style="width:100%;margin:0">
-            </div>
-            <div style="margin-bottom:2px">
-              <button type="submit" id="git-domain-submit" class="button secondary" style="white-space:nowrap">
-                ${icon("check")} Save Domain
-              </button>
-            </div>
-          </div>
-          <p class="form-error" role="alert" style="margin:8px 0 0"></p>
-        </form>
-      </div>
+    function filteredRepos(){
+      const q = gitSearchQuery.trim().toLowerCase();
+      return repos.filter(r => {
+        if(gitFilterMode === 'mirrors' && !r.mirror) return false;
+        if(gitFilterMode === 'hosted' && r.mirror) return false;
+        if(q){
+          const hay = `${r.name||''} ${r.fullName||''} ${r.description||''} ${r.originalUrl||''}`.toLowerCase();
+          if(!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
 
-      <div class="card" style="margin-bottom:20px">
-        <div class="card-header">
-          <div>
-            <h2 style="font-size:1rem;margin:0 0 4px">Mirror &amp; Backup a GitHub Repository</h2>
-            <p class="muted" style="margin:0;font-size:0.85rem">Automatically pull, sync and preserve any GitHub repository on local NVMe disk.</p>
-          </div>
-          <span class="badge badge-running" style="align-self:center">Auto-Sync Enabled</span>
-        </div>
-        <form id="git-mirror-form" style="padding:16px 20px">
-          <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
-            <div style="flex:2;min-width:280px">
-              <label style="display:block;margin-bottom:6px;font-weight:500;font-size:0.85rem">GitHub Repository URL or owner/name</label>
-              <input id="git-mirror-url" placeholder="e.g. BaaRai/ARTEX or https://github.com/BaaRai/ARTEX" required autocomplete="off" style="width:100%;margin:0">
+    function renderRepoRows(){
+      const tbody = $('#git-repo-tbody');
+      const countEl = $('#git-visible-count');
+      if(!tbody) return;
+      const list = filteredRepos();
+      if(countEl) countEl.textContent = `${list.length} of ${repos.length}`;
+      if(!list.length){
+        tbody.innerHTML = `<tr><td colspan="6" class="git-empty-row">${repos.length ? 'No repositories match the current filter.' : 'No repositories found yet. Click “Mirror repo” above to add one.'}</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = list.map(r => `
+        <tr>
+          <td>
+            <div class="git-repo-cell">
+              <span class="table-icon">${icon('git')}</span>
+              <div class="git-repo-info">
+                <a class="git-repo-link" href="${esc(r.htmlUrl)}" target="_blank" rel="noopener noreferrer">${esc(r.fullName||r.name)}</a>
+                ${r.originalUrl ? `<span class="git-repo-sub mono">${esc(r.originalUrl.replace(/^https?:\/\/github\.com\//,'github.com/'))}</span>` : ''}
+                ${r.description ? `<span class="git-repo-sub">${esc(r.description)}</span>` : ''}
+              </div>
             </div>
-            <div style="flex:1;min-width:180px">
-              <label style="display:block;margin-bottom:6px;font-weight:500;font-size:0.85rem">Sync Frequency</label>
-              <select id="git-mirror-interval" class="filters-select" style="width:100%;margin:0">
+          </td>
+          <td>
+            <div class="git-type-pills">
+              ${r.mirror ? pill('Mirror','blue') : pill('Hosted','green')}
+              ${r.private ? pill('Private','') : pill('Public','amber')}
+            </div>
+          </td>
+          <td class="mono">${fmtSize(r.size)}</td>
+          <td>
+            ${r.mirror ? `
+              <select class="filters-select git-interval-select" data-repo="${esc(r.name)}" aria-label="Sync schedule for ${esc(r.name)}">
+                <option value="24h0m0s" ${r.mirrorInterval==='24h0m0s'||r.mirrorInterval==='24h'?'selected':''}>Daily (24h)</option>
+                <option value="12h0m0s" ${r.mirrorInterval==='12h0m0s'||r.mirrorInterval==='12h'?'selected':''}>Every 12h</option>
+                <option value="8h0m0s" ${r.mirrorInterval==='8h0m0s'||r.mirrorInterval==='8h'?'selected':''}>Every 8h</option>
+                <option value="4h0m0s" ${r.mirrorInterval==='4h0m0s'||r.mirrorInterval==='4h'?'selected':''}>Every 4h</option>
+                <option value="1h0m0s" ${r.mirrorInterval==='1h0m0s'||r.mirrorInterval==='1h'?'selected':''}>Hourly</option>
+              </select>
+            ` : '<span class="muted">Primary repo</span>'}
+          </td>
+          <td class="muted">${esc(fmtUpdated(r))}</td>
+          <td class="actions-column">
+            <div class="git-row-actions">
+              ${r.mirror ? `<button type="button" class="button small secondary git-sync-btn" data-sync-repo="${esc(r.name)}" title="Sync latest commits from upstream">${icon('refresh')} Sync</button>` : ''}
+              <button type="button" class="button small secondary git-copy-url" data-clone-url="${esc(r.cloneUrl)}" title="Copy HTTPS clone URL">${icon('copy')} Clone URL</button>
+              <a href="${esc(r.htmlUrl)}" target="_blank" rel="noopener noreferrer" class="button small secondary" title="Open repository in Gitea">${icon('globe')} Open</a>
+              <button type="button" class="button small danger git-del-btn" data-del-repo="${esc(r.name)}" title="Delete repository from local Gitea" aria-label="Delete ${esc(r.name)}">${icon('trash')}</button>
+            </div>
+          </td>
+        </tr>
+      `).join('');
+
+      $$('.git-interval-select').forEach(sel => {
+        sel.onchange = action(async () => {
+          const repo = sel.dataset.repo;
+          const interval = sel.value;
+          await post('/api/git/interval', { repo, interval });
+          notify(`Updated sync schedule for ${repo} to ${fmtInterval(interval)}.`);
+          await gitPage();
+        });
+      });
+
+      $$('.git-sync-btn').forEach(btn => {
+        btn.onclick = action(async () => {
+          const repo = btn.dataset.syncRepo;
+          btn.disabled = true;
+          btn.innerHTML = icon('refresh') + ' Syncing…';
+          try {
+            await post('/api/git/sync', { repo });
+            notify(`Sync started for ${repo}.`);
+            setTimeout(gitPage, 2000);
+          } catch (err) {
+            notify(err.message || 'Sync failed');
+            btn.disabled = false;
+            btn.innerHTML = icon('refresh') + ' Sync';
+          }
+        });
+      });
+
+      $$('.git-copy-url').forEach(btn => {
+        btn.onclick = () => {
+          const url = btn.dataset.cloneUrl;
+          if (navigator.clipboard) {
+            navigator.clipboard.writeText(url).then(() => notify('Copied clone URL: ' + url)).catch(() => prompt('Copy Clone URL:', url));
+          } else {
+            prompt('Copy Clone URL:', url);
+          }
+        };
+      });
+
+      $$('.git-del-btn').forEach(btn => {
+        btn.onclick = action(async () => {
+          const repo = btn.dataset.delRepo;
+          if (!await confirmOperation(`Delete "${repo}" from local Gitea?`, 'This permanently deletes the local Git repository and its mirror configuration on this server. Upstream GitHub repositories are not affected.', 'Delete repository')) return;
+          await post('/api/git/delete', { repo, confirm: true });
+          notify(`Deleted ${repo} from local Gitea.`);
+          await gitPage();
+        });
+      });
+    }
+
+    target.innerHTML = `
+      <div class="git-page">
+        <div class="git-header-bar">
+          <div class="git-header-meta">
+            ${pill(git.active ? 'Gitea Online' : 'Gitea Offline', git.active ? 'green' : 'amber')}
+            <span class="git-header-domain mono">${esc(git.username || 'cyber')}@${esc(domain)}</span>
+          </div>
+          <div class="git-header-actions">
+            <button type="button" id="git-open-mirror-modal" class="button primary small">${icon('plus')} Mirror repo</button>
+            <button type="button" id="git-open-domain-modal" class="button secondary small">${icon('edit')} Domain settings</button>
+            <a href="${esc(giteaUrl)}" target="_blank" rel="noopener noreferrer" class="button secondary small">${icon('globe')} Open Gitea ↗</a>
+            ${button('git-refresh-btn','Refresh','refresh','secondary small')}
+          </div>
+        </div>
+
+        <div class="git-stats-grid">
+          <div class="git-stat-card">
+            <span class="git-stat-label">Repositories</span>
+            <span class="git-stat-value">${repos.length}</span>
+            <span class="git-stat-sub">${hosted.length} hosted · ${mirrors.length} GitHub mirror${mirrors.length===1?'':'s'}</span>
+          </div>
+          <div class="git-stat-card">
+            <span class="git-stat-label">Active Domain</span>
+            <span class="git-stat-value">${esc(domain)}</span>
+            <span class="git-stat-sub mono">${esc(git.sshUrl || `ssh://git@${domain}:2222`)}</span>
+          </div>
+          <div class="git-stat-card">
+            <span class="git-stat-label">Repository Storage</span>
+            <span class="git-stat-value">${fmtSize(totalKb)}</span>
+            <span class="git-stat-sub mono">${esc(git.storageDir || '/opt/gitea/data')}</span>
+          </div>
+        </div>
+
+        <div class="card management-card">
+          <div class="git-filter-bar">
+            <div class="git-filter-pills" role="tablist" aria-label="Filter repositories">
+              <button type="button" role="tab" aria-selected="${gitFilterMode==='all'?'true':'false'}" class="git-filter-btn ${gitFilterMode==='all'?'active':''}" data-git-filter="all">All (${repos.length})</button>
+              <button type="button" role="tab" aria-selected="${gitFilterMode==='hosted'?'true':'false'}" class="git-filter-btn ${gitFilterMode==='hosted'?'active':''}" data-git-filter="hosted">Hosted (${hosted.length})</button>
+              <button type="button" role="tab" aria-selected="${gitFilterMode==='mirrors'?'true':'false'}" class="git-filter-btn ${gitFilterMode==='mirrors'?'active':''}" data-git-filter="mirrors">Mirrors (${mirrors.length})</button>
+              <span id="git-visible-count" class="git-filter-count" role="status"></span>
+            </div>
+            <input id="git-search-input" class="git-search-input" type="search" value="${esc(gitSearchQuery)}" placeholder="Search repositories…" aria-label="Search repositories" autocomplete="off">
+          </div>
+          <div class="table-wrap">
+            <table class="management-table">
+              <thead>
+                <tr>
+                  <th>REPOSITORY</th>
+                  <th>TYPE</th>
+                  <th>SIZE</th>
+                  <th>SYNC SCHEDULE</th>
+                  <th>UPDATED</th>
+                  <th class="actions-column">ACTIONS</th>
+                </tr>
+              </thead>
+              <tbody id="git-repo-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <details class="git-guide-box">
+          <summary class="git-guide-summary">
+            <span class="git-guide-title">${icon('shield')} Dual-push &amp; offline backup guide</span>
+            <span class="muted">Expand</span>
+          </summary>
+          <div class="git-guide-body">
+            <p>All repositories are stored locally as bare Git objects under <code class="mono">/opt/gitea/data/git/repositories</code>. Push to both GitHub and your local Gitea in one command:</p>
+            <pre class="git-code-pre">git remote set-url --add --push origin https://${esc(domain)}/cyber/&lt;repo-name&gt;.git
+git remote set-url --add --push origin git@github.com:&lt;username&gt;/&lt;repo-name&gt;.git
+git push origin main</pre>
+          </div>
+        </details>
+      </div>
+    `;
+
+    renderRepoRows();
+
+    bind('git-refresh-btn', gitPage);
+
+    $$('[data-git-filter]').forEach(btn => {
+      btn.onclick = () => {
+        gitFilterMode = btn.dataset.gitFilter || 'all';
+        $$('[data-git-filter]').forEach(b => {
+          b.classList.toggle('active', b === btn);
+          b.setAttribute('aria-selected', b === btn ? 'true' : 'false');
+        });
+        renderRepoRows();
+      };
+    });
+
+    const searchEl = $('#git-search-input');
+    if (searchEl) {
+      searchEl.oninput = () => {
+        gitSearchQuery = searchEl.value;
+        renderRepoRows();
+      };
+    }
+
+    bind('git-open-mirror-modal', () => {
+      openModal('Mirror a GitHub repository', `
+        <form id="git-mirror-form" class="modal-form">
+          <div class="modal-body git-modal-form">
+            <div class="git-field">
+              <label for="git-mirror-url">GitHub repository URL or owner/name</label>
+              <input id="git-mirror-url" placeholder="e.g. openvinotoolkit/openvino or https://github.com/owner/repo" required autocomplete="off">
+            </div>
+            <div class="git-field">
+              <label for="git-mirror-interval">Automatic sync schedule</label>
+              <select id="git-mirror-interval" class="filters-select">
                 <option value="24h0m0s" selected>Daily (every 24 hours)</option>
                 <option value="12h0m0s">Every 12 hours</option>
                 <option value="8h0m0s">Every 8 hours</option>
@@ -588,176 +769,61 @@ async function gitPage(){
                 <option value="1h0m0s">Hourly</option>
               </select>
             </div>
-            <div style="margin-bottom:2px">
-              <button type="submit" id="git-mirror-submit" class="button primary" style="white-space:nowrap">
-                ${icon("plus")} Add Mirror &amp; Backup
-              </button>
+            <div class="git-checkbox-row">
+              <label class="git-checkbox-label"><input type="checkbox" id="git-mirror-sync" checked><span>Automatic continuous sync</span></label>
+              <label class="git-checkbox-label"><input type="checkbox" id="git-mirror-private" checked><span>Keep private locally</span></label>
             </div>
+            <p class="form-error" role="alert"></p>
           </div>
-          <div style="display:flex;gap:16px;margin-top:12px;font-size:0.85rem">
-            <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;margin:0">
-              <input type="checkbox" id="git-mirror-sync" checked style="margin:0;width:auto">
-              <span>Automatic continuous sync</span>
-            </label>
-            <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;margin:0">
-              <input type="checkbox" id="git-mirror-private" checked style="margin:0;width:auto">
-              <span>Keep private locally</span>
-            </label>
+          <div class="form-actions">
+            <button type="button" class="button secondary" data-modal-close>Cancel</button>
+            <button type="submit" id="git-mirror-submit" class="button primary">${icon('plus')} Add mirror</button>
           </div>
-          <p class="form-error" role="alert" style="margin:8px 0 0"></p>
         </form>
-      </div>
-
-      <div class="card management-card">
-        <div class="toolbar">
-          <div class="section-table-heading">
-            <h2>Active Repositories</h2>
-            <span class="count-inline">${repos.length} repository${repos.length===1?"":"ies"}</span>
-          </div>
-        </div>
-        <div class="table-wrap">
-          <table class="management-table">
-            <thead>
-              <tr>
-                <th>REPOSITORY</th>
-                <th>TYPE</th>
-                <th>STORAGE</th>
-                <th>SYNC SCHEDULE</th>
-                <th>LAST UPDATE</th>
-                <th class="actions-column">ACTIONS</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${repos.length ? repos.map(r => `
-                <tr>
-                  <td>
-                    <div class="table-name">
-                      <span class="table-icon">${icon("git")}</span>
-                      <div>
-                        <strong><a href="${esc(r.htmlUrl)}" target="_blank" rel="noopener noreferrer">${esc(r.fullName||r.name)}</a></strong>
-                        ${r.originalUrl ? `<small class="mono muted" style="display:block;font-size:11px">Upstream: ${esc(r.originalUrl.replace(/^https?:\/\/github\.com\//,"github.com/"))}</small>` : ""}
-                        ${r.description ? `<small class="muted" style="display:block;font-size:11px">${esc(r.description)}</small>` : ""}
-                      </div>
-                    </div>
-                  </td>
-                  <td>
-                    ${r.mirror ? pill("Mirror","blue") : pill("Hosted","green")}
-                    ${r.private ? pill("Private","") : pill("Public","gold")}
-                  </td>
-                  <td><span class="mono">${fmtSize(r.size)}</span></td>
-                  <td>
-                    ${r.mirror ? `
-                      <select class="filters-select git-interval-select" data-repo="${esc(r.name)}" style="padding:3px 8px;font-size:12px;width:auto">
-                        <option value="24h0m0s" ${r.mirrorInterval==="24h0m0s"||r.mirrorInterval==="24h"?"selected":""}>Daily (24h)</option>
-                        <option value="12h0m0s" ${r.mirrorInterval==="12h0m0s"||r.mirrorInterval==="12h"?"selected":""}>Every 12h</option>
-                        <option value="8h0m0s" ${r.mirrorInterval==="8h0m0s"||r.mirrorInterval==="8h"?"selected":""}>Every 8h</option>
-                        <option value="4h0m0s" ${r.mirrorInterval==="4h0m0s"||r.mirrorInterval==="4h"?"selected":""}>Every 4h</option>
-                        <option value="1h0m0s" ${r.mirrorInterval==="1h0m0s"||r.mirrorInterval==="1h"?"selected":""}>Hourly</option>
-                      </select>
-                    ` : '<span class="muted mono">Primary</span>'}
-                  </td>
-                  <td>
-                    <small>${r.mirrorLastSync ? new Date(r.mirrorLastSync).toLocaleDateString([],{month:"short",day:"numeric"})+" "+new Date(r.mirrorLastSync).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}) : (r.updatedAt ? new Date(r.updatedAt).toLocaleDateString([],{month:"short",day:"numeric"}) : "—")}</small>
-                  </td>
-                  <td class="actions-column">
-                    <div style="display:inline-flex;gap:6px;align-items:center">
-                      ${r.mirror ? `<button type="button" class="button small secondary git-sync-btn" data-sync-repo="${esc(r.name)}" title="Sync latest commits from GitHub now">${icon("refresh")} Sync</button>` : ""}
-                      <button type="button" class="button small secondary git-copy-url" data-clone-url="${esc(r.cloneUrl)}" title="Copy Git clone URL">${icon("copy")} Copy URL</button>
-                      <a href="${esc(r.htmlUrl)}" target="_blank" rel="noopener noreferrer" class="button small secondary" title="Open repository in Gitea Web UI">${icon("globe")} Browse</a>
-                    </div>
-                  </td>
-                </tr>
-              `).join("") : `
-                <tr><td colspan="6" style="text-align:center;padding:24px" class="muted">No local repositories found yet. Mirror your first repository above!</td></tr>
-              `}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <details class="card" style="margin-top:20px;border:1px solid var(--border)">
-        <summary style="padding:14px 20px;cursor:pointer;font-weight:600;display:flex;align-items:center;justify-content:space-between;user-select:none">
-          <span style="display:inline-flex;align-items:center;gap:8px">${icon("shield")} Disaster Recovery &amp; Dual-Push Guide</span>
-          <span class="muted tiny">Click to toggle instructions</span>
-        </summary>
-        <div style="padding:0 20px 20px;font-size:0.875rem;line-height:1.6;border-top:1px solid var(--border);padding-top:16px">
-          <p><strong>Offline Immunity:</strong> All repositories reside physically as bare Git objects in <code class="mono">/opt/gitea/data/git/repositories</code>. Even if GitHub removes any repo or account, your code and full commit history remain permanently intact and accessible on this server.</p>
-          <p style="margin-top:10px"><strong>Dual-Push Setup:</strong> Push to both GitHub and your local backup in one single command:</p>
-          <pre style="background:var(--bg-subtle,#111827);padding:10px 14px;border-radius:6px;overflow-x:auto;font-size:0.8rem;margin:8px 0">git remote set-url --add --push origin http://${esc(git.domain||"git.cyberpross.cc")}/cyber/&lt;repo-name&gt;.git
-git remote set-url --add --push origin https://github.com/&lt;username&gt;/&lt;repo-name&gt;.git
-git push origin main</pre>
-        </div>
-      </details>
-    `;
-
-    bind("git-refresh-btn", gitPage);
-
-    form("git-domain-form", async () => {
-      const input = $("#git-domain-input");
-      const domain = input ? input.value.trim() : "";
-      if (!domain) return;
-      const res = await post("/api/git/domain", { domain });
-      notify("Git domain updated to: " + (res.domain || domain));
-      await gitPage();
-    });
-
-    form("git-mirror-form", async () => {
-      const urlInput = $("#git-mirror-url");
-      const url = urlInput ? urlInput.value.trim() : "";
-      const interval = $("#git-mirror-interval") ? $("#git-mirror-interval").value : "24h0m0s";
-      const mirror = $("#git-mirror-sync") ? $("#git-mirror-sync").checked : true;
-      const isPrivate = $("#git-mirror-private") ? $("#git-mirror-private").checked : true;
-      if (!url) return;
-      const res = await post("/api/git/mirror", { url, interval, mirror, private: isPrivate });
-      notify(res.message || "Repository mirrored and scheduled for automated backup!");
-      await gitPage();
-    });
-
-    $$(".git-interval-select").forEach(sel => {
-      sel.onchange = action(async () => {
-        const repo = sel.dataset.repo;
-        const interval = sel.value;
-        await post("/api/git/interval", { repo, interval });
-        notify(`Updated sync schedule for ${repo} to ${fmtInterval(interval)}.`);
+      `);
+      form('git-mirror-form', async () => {
+        const url = ($('#git-mirror-url')?.value || '').trim();
+        const interval = $('#git-mirror-interval')?.value || '24h0m0s';
+        const mirror = $('#git-mirror-sync') ? $('#git-mirror-sync').checked : true;
+        const isPrivate = $('#git-mirror-private') ? $('#git-mirror-private').checked : true;
+        if (!url) return;
+        const res = await post('/api/git/mirror', { url, interval, mirror, private: isPrivate });
+        modal.close();
+        notify(res.message || 'Repository mirrored and scheduled for automatic sync.');
         await gitPage();
       });
     });
 
-    $$(".git-sync-btn").forEach(btn => {
-      btn.onclick = action(async () => {
-        const repo = btn.dataset.syncRepo;
-        btn.disabled = true;
-        btn.innerHTML = icon("refresh") + " Syncing…";
-        try {
-          await post("/api/git/sync", { repo });
-          notify(`Sync triggered for ${repo}. Fetching updates from GitHub…`);
-          setTimeout(gitPage, 2000);
-        } catch (err) {
-          notify(err.message || "Sync failed");
-          btn.disabled = false;
-          btn.innerHTML = icon("refresh") + " Sync";
-        }
+    bind('git-open-domain-modal', () => {
+      openModal('Git server domain settings', `
+        <form id="git-domain-form" class="modal-form">
+          <div class="modal-body git-modal-form">
+            <p class="field-help">Used when generating local HTTPS clone URLs, SSH addresses, and dual-push commands.</p>
+            <div class="git-field">
+              <label for="git-domain-input">Custom Git domain hostname</label>
+              <input id="git-domain-input" value="${esc(domain)}" placeholder="git.cyberpross.cc" required autocomplete="off">
+            </div>
+            <p class="form-error" role="alert"></p>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="button secondary" data-modal-close>Cancel</button>
+            <button type="submit" id="git-domain-submit" class="button primary">${icon('check')} Save domain</button>
+          </div>
+        </form>
+      `);
+      form('git-domain-form', async () => {
+        const nextDomain = ($('#git-domain-input')?.value || '').trim();
+        if (!nextDomain) return;
+        const res = await post('/api/git/domain', { domain: nextDomain });
+        modal.close();
+        notify('Git domain updated to ' + (res.domain || nextDomain));
+        await gitPage();
       });
-    });
-
-    $$(".git-copy-url").forEach(btn => {
-      btn.onclick = () => {
-        const url = btn.dataset.cloneUrl;
-        if (navigator.clipboard) {
-          navigator.clipboard.writeText(url).then(() => {
-            notify("Clone URL copied: " + url);
-          }).catch(() => {
-            prompt("Copy Clone URL:", url);
-          });
-        } else {
-          prompt("Copy Clone URL:", url);
-        }
-      };
     });
 
   }catch(e){
     const target = view==='git' ? content : ($('#system-content')||content);
-    target.innerHTML=empty("Git server is unavailable",e.message,"file");
+    target.innerHTML=empty('Git server is unavailable',e.message,'file');
   }
 }
 async function registryPanel(){
