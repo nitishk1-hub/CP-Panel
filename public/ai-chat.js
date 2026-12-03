@@ -99,6 +99,7 @@
     dropOverlay: document.getElementById('drop-overlay'),
     messagesScroll: document.getElementById('messages-scroll'),
     messages: document.getElementById('messages'),
+    scrollBottomBtn: document.getElementById('scroll-bottom-btn'),
     streamBar: document.getElementById('stream-bar'),
     streamBarText: document.getElementById('stream-bar-text'),
     streamStopInline: document.getElementById('stream-stop-inline'),
@@ -136,6 +137,27 @@
   let searchFilter = '';
   let toastTimer = null;
   let dragDepth = 0;
+  let userNearBottom = true;
+
+  function updateScrollCue() {
+    if (!el.messagesScroll) return;
+    const gap = el.messagesScroll.scrollHeight - el.messagesScroll.scrollTop - el.messagesScroll.clientHeight;
+    userNearBottom = gap < 120;
+    if (el.scrollBottomBtn) {
+      el.scrollBottomBtn.classList.toggle('hidden', userNearBottom || el.messagesScroll.scrollHeight <= el.messagesScroll.clientHeight + 80);
+    }
+  }
+
+  function scrollToBottom(smooth = false) {
+    if (!el.messagesScroll) return;
+    userNearBottom = true;
+    if (smooth && typeof el.messagesScroll.scrollTo === 'function') {
+      el.messagesScroll.scrollTo({top: el.messagesScroll.scrollHeight, behavior: 'smooth'});
+    } else {
+      el.messagesScroll.scrollTop = el.messagesScroll.scrollHeight;
+    }
+    if (el.scrollBottomBtn) el.scrollBottomBtn.classList.add('hidden');
+  }
 
   function loginPath() {
     return window.location.pathname.startsWith('/ai-chat') ? '/ai-login' : '/login';
@@ -575,7 +597,7 @@
     return det;
   }
 
-  function renderMessages() {
+  function renderMessages(forceScroll = false) {
     el.threadTitle.textContent = activeThread?.title || 'New chat';
     el.messages.innerHTML = '';
 
@@ -737,7 +759,10 @@
 
       el.messages.appendChild(row);
     }
-    el.messagesScroll.scrollTop = el.messagesScroll.scrollHeight;
+    if (forceScroll || userNearBottom) {
+      el.messagesScroll.scrollTop = el.messagesScroll.scrollHeight;
+    }
+    updateScrollCue();
   }
 
   // Attachments
@@ -837,7 +862,7 @@
 
     el.promptInput.value = '';
     autoResize();
-    renderMessages();
+    renderMessages(true);
 
     const useAgent = prefs.agentMode || /^\/agent\b/i.test(text);
     const endpoint = useAgent ? '/api/ai-engine/agent' : '/api/ai-engine/chat';
@@ -1214,6 +1239,13 @@
 
   el.stopBtn.addEventListener('click', stopGeneration);
   el.streamStopInline.addEventListener('click', stopGeneration);
+
+  if (el.messagesScroll) {
+    el.messagesScroll.addEventListener('scroll', updateScrollCue, {passive: true});
+  }
+  if (el.scrollBottomBtn) {
+    el.scrollBottomBtn.addEventListener('click', () => scrollToBottom(true));
+  }
 
   el.attachBtn.addEventListener('click', () => el.fileInput.click());
   el.fileInput.addEventListener('change', async () => {

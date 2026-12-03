@@ -287,6 +287,7 @@
 
       <!-- Floating Composer -->
       <footer class="composer-shell">
+        <button id="scroll-bottom-btn" class="scroll-bottom-btn hidden" type="button" title="Jump to latest message" aria-label="Jump to latest message">↓ Latest</button>
         <div id="stream-bar" class="stream-bar hidden">
           <div class="stream-info">
             <span class="stream-pulse" aria-hidden="true"></span>
@@ -303,7 +304,7 @@
             id="prompt-input"
             class="prompt-input"
             rows="1"
-            placeholder="Message CyberPross AI, or use /vm, /browse, /deep…"
+            placeholder="Message CyberPross AI, or use /vm, /browse, /uncensored-fast…"
             aria-label="Message CyberPross AI"
           ></textarea>
           <div class="composer-footer">
@@ -332,6 +333,12 @@
                   </button>
                   <button class="menu-item cmd-option" type="button" role="menuitem" data-cmd="/deep">
                     <span class="option-text"><span class="option-title"><code>/deep</code> Deep 7B lane</span><span class="option-desc">Route this prompt to Qwen2.5-Coder-7B</span></span>
+                  </button>
+                  <button class="menu-item cmd-option" type="button" role="menuitem" data-cmd="/uncensored">
+                    <span class="option-text"><span class="option-title"><code>/uncensored</code> Dolphin 3B lane</span><span class="option-desc">Fast speculative uncensored Dolphin 3.0 3B</span></span>
+                  </button>
+                  <button class="menu-item cmd-option" type="button" role="menuitem" data-cmd="/uncensored-fast">
+                    <span class="option-text"><span class="option-title"><code>/uncensored-fast</code> Dolphin 1B instant</span><span class="option-desc">Ultra-fast ~15 tok/s instant uncensored lane</span></span>
                   </button>
                   <button class="menu-item cmd-option" type="button" role="menuitem" data-cmd="/gpu">
                     <span class="option-text"><span class="option-title"><code>/gpu</code> Instant 0.5B lane</span><span class="option-desc">Sub-second reply on GT 740 GPU</span></span>
