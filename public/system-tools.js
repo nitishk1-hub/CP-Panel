@@ -32,39 +32,39 @@ async function terminalPage(){
    <div class="term-tabs-wrap">
     <div class="term-tabs" id="term-tabs" role="tablist" aria-label="Terminal sessions"></div>
     <div class="term-add-group">
-     <button id="term-new-tab" class="term-bar-btn" type="button" title="New Host Shell (Alt+N)" aria-label="New Host Shell">${icon('plus')}</button>
-     <button id="term-target-btn" class="term-bar-btn term-caret-btn" type="button" title="Open Container Shell or Split Preset" aria-label="Shell targets">▾</button>
-     <div id="term-target-menu" class="term-popover term-target-menu" hidden></div>
+     <button id="term-new-tab" class="term-bar-btn" type="button" title="New Host Shell (Alt+N)">${icon('plus')} New Shell</button>
+     <button id="term-target-btn" class="term-bar-btn term-caret-btn" type="button" title="Open Container Shell or Split Preset" aria-label="Shell targets" aria-haspopup="menu" aria-expanded="false">▾</button>
+     <div id="term-target-menu" class="term-popover term-target-menu" role="menu" hidden></div>
     </div>
    </div>
    <div class="term-ide-actions">
-    <button id="term-palette-btn" class="term-pill-btn" type="button" title="Command Palette, Snippets &amp; AI Shell Assistant (Ctrl+K)"><span>⌘K</span><span>Command Palette &amp; AI</span></button>
+    <button id="term-palette-btn" class="term-pill-btn" type="button" title="Command Palette, Snippets &amp; AI Shell Assistant (Ctrl+K)"><span>⌘K</span><span>Commands &amp; AI</span></button>
     <button id="term-split-btn" class="term-bar-btn" type="button" title="Toggle Side-by-Side Split View (Alt+S)">${icon('layers')} Split</button>
     <button id="term-broadcast-btn" class="term-bar-btn" type="button" title="Broadcast keystrokes to all open sessions">${icon('network')} Broadcast</button>
-    <button id="term-search-btn" class="term-bar-btn" type="button" title="Find in terminal (Ctrl+F)" aria-label="Search terminal">${icon('search')}</button>
+    <button id="term-search-btn" class="term-bar-btn" type="button" title="Find in terminal (Ctrl+F)">${icon('search')} Find</button>
     <div class="term-settings-wrap">
-     <button id="term-settings-btn" class="term-bar-btn" type="button" title="Terminal Preferences &amp; Session Export" aria-label="Terminal preferences">${icon('server')}</button>
+     <button id="term-settings-btn" class="term-bar-btn" type="button" title="Terminal Preferences &amp; Session Export" aria-haspopup="dialog" aria-expanded="false">${icon('palette')} Preferences</button>
      <div id="term-settings-popover" class="term-popover term-settings-popover" hidden>
       <div class="term-pop-head"><strong>Terminal Preferences</strong></div>
-      <label>Color Theme<select id="terminal-theme"><option value="cyberdark" ${savedTheme==='cyberdark'?'selected':''}>CyberDark</option><option value="midnight" ${savedTheme==='midnight'?'selected':''}>Midnight Blue</option><option value="solarized" ${savedTheme==='solarized'?'selected':''}>Solarized Dark</option><option value="matrix" ${savedTheme==='matrix'?'selected':''}>Matrix Green</option><option value="light" ${savedTheme==='light'?'selected':''}>Paper Light</option></select></label>
-      <label>Cursor Style<select id="terminal-cursor"><option value="block" ${savedCursor==='block'?'selected':''}>Block █</option><option value="bar" ${savedCursor==='bar'?'selected':''}>Vertical Bar |</option><option value="underline" ${savedCursor==='underline'?'selected':''}>Underline _</option></select></label>
-      <div class="term-pop-row"><span>Font Size (<strong id="term-font-label">${savedFont}px</strong>)</span><div class="row-actions"><button id="terminal-font-dec" class="button secondary small" type="button">A−</button><button id="terminal-font-inc" class="button secondary small" type="button">A+</button></div></div>
+      <label class="term-settings-field"><span>Color Theme</span><select id="terminal-theme"><option value="cyberdark" ${savedTheme==='cyberdark'?'selected':''}>CyberDark</option><option value="midnight" ${savedTheme==='midnight'?'selected':''}>Midnight Blue</option><option value="solarized" ${savedTheme==='solarized'?'selected':''}>Solarized Dark</option><option value="matrix" ${savedTheme==='matrix'?'selected':''}>Matrix Green</option><option value="light" ${savedTheme==='light'?'selected':''}>Paper Light</option></select></label>
+      <label class="term-settings-field"><span>Cursor Style</span><select id="terminal-cursor"><option value="block" ${savedCursor==='block'?'selected':''}>Block █</option><option value="bar" ${savedCursor==='bar'?'selected':''}>Vertical Bar |</option><option value="underline" ${savedCursor==='underline'?'selected':''}>Underline _</option></select></label>
+      <div class="term-pop-row"><span>Font Size (<strong id="term-font-label">${savedFont}px</strong>)</span><div class="row-actions"><button id="terminal-font-dec" class="term-pop-btn" type="button" aria-label="Decrease font size">A−</button><button id="terminal-font-inc" class="term-pop-btn" type="button" aria-label="Increase font size">A+</button></div></div>
       <div class="term-pop-actions">
-       <button id="terminal-clear" class="button secondary small" type="button">Clear Pane</button>
-       <button id="terminal-reconnect" class="button secondary small" type="button">Reconnect</button>
-       <button id="terminal-download" class="button primary small" type="button">${icon('download')}Export .log</button>
+       <button id="terminal-clear" class="term-pop-btn" type="button">Clear Pane</button>
+       <button id="terminal-reconnect" class="term-pop-btn" type="button">Reconnect</button>
+       <button id="terminal-download" class="term-pop-btn primary" type="button">${icon('download')} Export .log</button>
       </div>
      </div>
     </div>
-    <button id="terminal-fullscreen" class="term-bar-btn" type="button" title="Toggle Fullscreen">⛶</button>
+    <button id="terminal-fullscreen" class="term-bar-btn" type="button" title="Toggle Fullscreen">${icon('external')} Fullscreen</button>
    </div>
   </div>
   <div class="term-viewport-area" id="term-viewport-area">
    <div id="term-search-overlay" class="term-search-overlay" hidden>
-    <input id="terminal-search" type="search" placeholder="Find in active pane…" autocomplete="off">
-    <button id="terminal-find-prev" class="term-bar-btn" type="button" title="Previous match">↑</button>
-    <button id="terminal-find" class="term-bar-btn" type="button" title="Next match">↓</button>
-    <button id="term-search-close" class="term-bar-btn" type="button" title="Close search">✕</button>
+    <input id="terminal-search" type="search" placeholder="Find in active pane…" aria-label="Find in active terminal pane" autocomplete="off">
+    <button id="terminal-find-prev" class="term-bar-btn" type="button" title="Previous match" aria-label="Previous match">↑</button>
+    <button id="terminal-find" class="term-bar-btn" type="button" title="Next match" aria-label="Next match">↓</button>
+    <button id="term-search-close" class="term-bar-btn" type="button" title="Close search" aria-label="Close search">✕</button>
    </div>
    <div id="term-palette-overlay" class="term-palette-overlay" hidden>
     <div class="term-palette-box">
@@ -73,9 +73,9 @@ async function terminalPage(){
       <button id="term-palette-close" class="icon-button" type="button" aria-label="Close palette">${icon('close')}</button>
      </div>
      <form id="term-ai-form" class="term-palette-input-row">
-      <input id="term-palette-input" placeholder="Search runbooks, or describe a command for AI to generate (e.g. 'find files over 100MB in /var')…" autocomplete="off">
-      <button type="submit" class="button primary small">${icon('terminal')} Generate Command</button>
-      <button id="term-save-snippet" type="button" class="button secondary small" title="Save input as reusable snippet">+ Save Snippet</button>
+      <input id="term-palette-input" placeholder="Search runbooks, or describe a command for AI to generate (e.g. 'find files over 100MB in /var')…" aria-label="Search runbooks or describe a command" autocomplete="off">
+      <button type="submit" class="term-pop-btn primary">${icon('terminal')} Generate Command</button>
+      <button id="term-save-snippet" type="button" class="term-pop-btn" title="Save input as reusable snippet">+ Save Snippet</button>
      </form>
      <div id="term-ai-suggestion" class="term-ai-suggestion" hidden></div>
      <div id="term-palette-list" class="term-palette-list"></div>
@@ -84,15 +84,21 @@ async function terminalPage(){
    <div class="term-panes" id="term-panes"></div>
   </div>
   <div class="term-ide-footer">
-   <span id="terminal-status-host"><i class="status-dot"></i> Initializing session…</span>
-   <span id="term-status-mode">Single Pane · Broadcast Off</span>
+   <span id="terminal-status-host" class="term-status-host"><i class="status-dot"></i> Initializing session…</span>
+   <span id="term-status-mode">Single Pane · Broadcast: OFF</span>
    <span id="terminal-status-dims">Geometry: —</span>
-   <span class="term-shortcuts-hint"><code>Ctrl+K</code> Command Palette &amp; AI · <code>Ctrl+F</code> Find · <code>Alt+N</code> New Tab · <code>Alt+S</code> Split</span>
+   <span class="term-shortcuts-hint"><code>Ctrl+K</code> Commands &amp; AI · <code>Ctrl+F</code> Find · <code>Alt+N</code> New Shell · <code>Alt+S</code> Split</span>
   </div>
  </div>`;
 
  let sessions=[],activeId=null,splitMode=false,broadcastMode=false,disposed=false,seq=1;
  const panesEl=$('#term-panes'),tabsEl=$('#term-tabs');
+
+ function closePopovers(){
+  const tm=$('#term-target-menu'),sp=$('#term-settings-popover');
+  if(tm){tm.hidden=true;$('#term-target-btn')?.setAttribute('aria-expanded','false');}
+  if(sp){sp.hidden=true;$('#term-settings-btn')?.setAttribute('aria-expanded','false');}
+ }
 
  function activeSession(){return sessions.find(s=>s.id===activeId)||sessions[0]||null;}
  function visibleSessions(){
@@ -107,7 +113,7 @@ async function terminalPage(){
   if(disposed)return;
   const s=activeSession();
   if($('#terminal-status-host')){
-   const dot=s?.connected?'<i class="status-dot"></i>':'<i class="status-dot" style="background:var(--amber)"></i>';
+   const dot=s?.connected?'<i class="status-dot"></i>':'<i class="status-dot term-status-dot-amber"></i>';
    $('#terminal-status-host').innerHTML=`${dot} ${esc(s?.hostLabel||s?.title||'Disconnected')} (${sessions.length} session${sessions.length===1?'':'s'})`;
   }
   if($('#term-status-mode')){
@@ -233,12 +239,15 @@ async function terminalPage(){
  // Target dropdown menu (Host shell, Split presets, or Container shells)
  async function openTargetMenu(){
   const menu=$('#term-target-menu');
-  if(!menu.hidden){menu.hidden=true;return;}
+  const wasHidden=menu.hidden;
+  closePopovers();
+  if(!wasHidden)return;
   menu.hidden=false;
-  menu.innerHTML=`<div class="term-pop-head"><strong>Launch Shell Target</strong></div><button type="button" class="term-menu-item" data-target-cmd=""><span>${icon('terminal')} New Host Root Shell (bash)</span></button><button type="button" class="term-menu-item" data-target-split="htop || top"><span>${icon('layers')} Split Pane: Live Resource Monitor (htop)</span></button><button type="button" class="term-menu-item" data-target-split="journalctl -f -n 25"><span>${icon('cpu')} Split Pane: Live System Journal</span></button><div class="term-pop-head"><strong>Attach to Running Container</strong></div><div id="term-container-targets" class="muted tiny" style="padding:6px 10px">Loading containers…</div>`;
+  $('#term-target-btn')?.setAttribute('aria-expanded','true');
+  menu.innerHTML=`<div class="term-pop-head"><strong>Launch Shell Target</strong></div><button type="button" class="term-menu-item" data-target-cmd=""><span>${icon('terminal')} New Host Root Shell (bash)</span></button><button type="button" class="term-menu-item" data-target-split="htop || top"><span>${icon('layers')} Split Pane: Live Resource Monitor (htop)</span></button><button type="button" class="term-menu-item" data-target-split="journalctl -f -n 25"><span>${icon('cpu')} Split Pane: Live System Journal</span></button><div class="term-pop-head"><strong>Attach to Running Container</strong></div><div id="term-container-targets" class="term-menu-note">Loading containers…</div>`;
   const bindItems=()=>{
-   menu.querySelectorAll('[data-target-cmd]').forEach(b=>b.onclick=()=>{menu.hidden=true;createSession({title:b.dataset.targetTitle||null,initialCommand:b.dataset.targetCmd||null});});
-   menu.querySelectorAll('[data-target-split]').forEach(b=>b.onclick=()=>{menu.hidden=true;createSession({title:'Monitor',initialCommand:b.dataset.targetSplit,split:true});});
+   menu.querySelectorAll('[data-target-cmd]').forEach(b=>b.onclick=()=>{closePopovers();createSession({title:b.dataset.targetTitle||null,initialCommand:b.dataset.targetCmd||null});});
+   menu.querySelectorAll('[data-target-split]').forEach(b=>b.onclick=()=>{closePopovers();createSession({title:'Monitor',initialCommand:b.dataset.targetSplit,split:true});});
   };
   bindItems();
   try{
@@ -246,7 +255,7 @@ async function terminalPage(){
    const running=(d.containers||[]).filter(c=>c.State==='running');
    const slot=$('#term-container-targets');
    if(slot){
-    slot.outerHTML=running.length?running.map(c=>`<button type="button" class="term-menu-item" data-target-title="${esc(c.Names)}" data-target-cmd="docker exec -it ${esc(c.Names)} /bin/sh -c 'if command -v bash >/dev/null; then exec bash; else exec sh; fi'"><span>${icon('docker')} ${esc(c.Names)}</span><small class="muted">${esc(c.Image.split(':')[0])}</small></button>`).join(''):'<div class="muted tiny" style="padding:6px 10px">No running containers</div>';
+    slot.outerHTML=running.length?running.map(c=>`<button type="button" class="term-menu-item" data-target-title="${esc(c.Names)}" data-target-cmd="docker exec -it ${esc(c.Names)} /bin/sh -c 'if command -v bash >/dev/null; then exec bash; else exec sh; fi'"><span>${icon('docker')} ${esc(c.Names)}</span><small>${esc(c.Image.split(':')[0])}</small></button>`).join(''):'<div class="term-menu-note">No running containers</div>';
     bindItems();
    }
   }catch{}
@@ -259,7 +268,7 @@ async function terminalPage(){
    ...customSnippets.map((c,i)=>({cat:'Saved Snippet',title:c.title||c.cmd,cmd:c.cmd,customIndex:i})),
    ...defaultRunbooks
   ].filter(r=>!q||(r.title+' '+r.cmd+' '+r.cat).toLowerCase().includes(q));
-  $('#term-palette-list').innerHTML=all.map((r,i)=>`<div class="term-palette-row"><button type="button" class="term-palette-run" data-run-idx="${i}"><div><strong>${esc(r.title)}</strong> <span class="badge">${esc(r.cat)}</span></div><code>${esc(r.cmd)}</code></button>${r.customIndex!==undefined?`<button type="button" class="icon-button danger term-del-snip" data-del-snip="${r.customIndex}" title="Delete snippet">${icon('trash')}</button>`:''}</div>`).join('')||'<p class="muted card-pad">No matching runbooks. Press "Generate Command" above to synthesize a command from your description.</p>';
+  $('#term-palette-list').innerHTML=all.map((r,i)=>`<div class="term-palette-row"><button type="button" class="term-palette-run" data-run-idx="${i}"><div class="term-palette-title"><strong>${esc(r.title)}</strong><span class="term-palette-badge">${esc(r.cat)}</span></div><code>${esc(r.cmd)}</code></button>${r.customIndex!==undefined?`<button type="button" class="icon-button danger term-del-snip" data-del-snip="${r.customIndex}" title="Delete snippet" aria-label="Delete snippet">${icon('trash')}</button>`:''}</div>`).join('')||'<p class="term-palette-empty">No matching runbooks. Press “Generate Command” above to synthesize a command from your description.</p>';
   $$('[data-run-idx]').forEach(b=>b.onclick=()=>{
    const item=all[Number(b.dataset.runIdx)];
    $('#term-palette-overlay').hidden=true;
@@ -335,7 +344,12 @@ async function terminalPage(){
  bind('terminal-find-prev',()=>activeSession()?.widget.search.findPrevious($('#terminal-search').value));
  $('#terminal-search').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();activeSession()?.widget.search.findNext($('#terminal-search').value);}};
 
- bind('term-settings-btn',()=>{$('#term-settings-popover').hidden=!$('#term-settings-popover').hidden;});
+ bind('term-settings-btn',()=>{
+  const pop=$('#term-settings-popover');
+  const wasHidden=pop.hidden;
+  closePopovers();
+  if(wasHidden){pop.hidden=false;$('#term-settings-btn')?.setAttribute('aria-expanded','true');}
+ });
  $('#terminal-theme').onchange=()=>{
   savedTheme=$('#terminal-theme').value;
   sessions.forEach(s=>s.widget.setTheme(savedTheme));
@@ -354,24 +368,38 @@ async function terminalPage(){
  };
  bind('terminal-font-dec',()=>changeFont(-1));
  bind('terminal-font-inc',()=>changeFont(1));
- bind('terminal-clear',()=>{const s=activeSession();if(s){s.widget.term.clear();sendToActive('\x0c',false);}$('#term-settings-popover').hidden=true;});
- bind('terminal-reconnect',()=>{const s=activeSession();if(s){try{s.socket?.close();}catch{}s.socket=null;connectSession(s);}$('#term-settings-popover').hidden=true;});
+ bind('terminal-clear',()=>{const s=activeSession();if(s){s.widget.term.clear();sendToActive('\x0c',false);}closePopovers();});
+ bind('terminal-reconnect',()=>{const s=activeSession();if(s){try{s.socket?.close();}catch{}s.socket=null;connectSession(s);}closePopovers();});
  bind('terminal-download',()=>{
   const s=activeSession();
   const blob=new Blob([s?.log||'No terminal output recorded in this pane yet.\n'],{type:'text/plain;charset=utf-8'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${(s?.title||'terminal').replace(/\s+/g,'-')}-${new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')}.log`;a.click();URL.revokeObjectURL(a.href);
-  $('#term-settings-popover').hidden=true;
+  closePopovers();
  });
  bind('terminal-fullscreen',()=>{
   const ide=$('#term-ide');
-  ide.classList.toggle('terminal-expanded');
+  const expanded=ide.classList.toggle('terminal-expanded');
+  const fsBtn=$('#terminal-fullscreen');
+  if(fsBtn)fsBtn.innerHTML=`${icon('external')} ${expanded?'Exit Fullscreen':'Fullscreen'}`;
   sessions.forEach(s=>{try{s.widget.fit.fit();}catch{}});
   updateFooter();
  });
 
+ const outsideClickHandler=e=>{
+  if(!e.target.closest('.term-add-group')&&!e.target.closest('.term-settings-wrap'))closePopovers();
+ };
+ document.addEventListener('click',outsideClickHandler);
+
  const keyHandler=e=>{
-  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();togglePalette();}
-  else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'&&document.activeElement?.closest('#term-ide')){e.preventDefault();$('#term-search-overlay').hidden=false;$('#terminal-search').focus();}
+  if(e.key==='Escape'){
+   closePopovers();
+   const pal=$('#term-palette-overlay'),srch=$('#term-search-overlay');
+   if(pal&&!pal.hidden){pal.hidden=true;activeSession()?.widget.term.focus();}
+   else if(srch&&!srch.hidden){srch.hidden=true;activeSession()?.widget.term.focus();}
+   return;
+  }
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();closePopovers();togglePalette();}
+  else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'&&document.activeElement?.closest('#term-ide')){e.preventDefault();closePopovers();$('#term-search-overlay').hidden=false;$('#terminal-search').focus();}
   else if(e.altKey&&e.key.toLowerCase()==='n'){e.preventDefault();createSession();}
   else if(e.altKey&&e.key.toLowerCase()==='s'){e.preventDefault();$('#term-split-btn').click();}
  };
@@ -382,6 +410,7 @@ async function terminalPage(){
  systemToolCleanup=()=>{
   disposed=true;
   document.removeEventListener('keydown',keyHandler);
+  document.removeEventListener('click',outsideClickHandler);
   sessions.forEach(s=>{
    s.closed=true;
    try{s.socket?.close();}catch{}
