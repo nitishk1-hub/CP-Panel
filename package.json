@@ -38,7 +38,6 @@
     "express": "5.2.1",
     "geojson-vt": "5.0.4",
     "ipaddr.js": "2.2.0",
-    "maplibre-gl": "6.18.0",
     "maxmind": "5.1.0",
     "node-pty": "1.1.0",
     "otpauth": "9.6.0",

@@ -55,6 +55,9 @@ import {handleAiEngineRoutes} from './routes/ai-engine-routes.mjs';
 import {handleFtpRoutes} from './routes/ftp-routes.mjs';
 import {handleFindingsRoutes,readLatestDailyBackupManifest} from './routes/findings-routes.mjs';
 import {createFtpService} from './ftp.mjs';
+import {createUptimeMonitor} from './uptime-monitor.mjs';
+import {createGitDeploy} from './git-deploy.mjs';
+import {readSmartHealth,runLocalBackupRestoreDrill} from './smart-health.mjs';
 import {tools,toolScope} from './mcp-tools.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const assets=new Map([['/ai-login.css',['ai-login.css','text/css']],['/ai-login.js',['ai-login.js','text/javascript']],['/ftp.js',['ftp.js','text/javascript']],['/ai-engine.js',['ai-engine.js','text/javascript']],['/tasks.js',['tasks.js','text/javascript']],['/databases.js',['databases.js','text/javascript']],['/',['index.html','text/html']],['/app.js',['app.js','text/javascript']],['/third-party-notices.txt',['third-party-notices.txt','text/plain']],['/network-system.js',['network-system.js','text/javascript']],['/websites.js',['websites.js','text/javascript']],['/system-tools.js',['system-tools.js','text/javascript']],['/tools-bundle.js',['tools-bundle.js','text/javascript']],['/xterm.css',['xterm.css','text/css']],['/host-overview.js',['host-overview.js','text/javascript']],['/docker-workspace.js',['docker-workspace.js','text/javascript']],['/style.css',['style.css','text/css']]]);
@@ -73,10 +76,46 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
   const sandbox=sandboxService||createSandbox();
   const knowledgeSyncTimer=automaticVerification?setInterval(()=>{knowledge.sync().then(()=>knowledge.syncEmbeddings({maxDocs:300})).catch(()=>{});},15*60*1000):null;
   if(knowledgeSyncTimer)knowledgeSyncTimer.unref();
+  const notifications=createNotifications({dataDir});
+  const uptimeMonitor=createUptimeMonitor({dataDir,notifications});
+  const gitDeploy=createGitDeploy({dataDir,notifications});
+  if(automaticVerification)uptimeMonitor.start();
   const grafana=grafanaService||createGrafana({
     dataDir,
     panelPort:()=>server.address()?.port||port,
     localAi:payload=>aiEngine.gatewayFetch('/api/v1/playground',{method:'POST',body:payload,timeoutMs:45000}),
+    localAiStream:(payload,opts)=>aiEngine.gatewayStream('/api/v1/playground',{method:'POST',body:payload,timeoutMs:90000,...opts}),
+    diagTools:{
+      uptime:async()=>{
+        const u=await uptimeMonitor.list();
+        const items=u.items||[];
+        const down=items.filter(x=>x.lastStatus==='down');
+        return {
+          summary:`${u.summary.up}/${u.summary.total} up${down.length?', '+down.length+' down':''}`,
+          snippet:items.map(x=>`${x.name} (${x.target}): ${x.lastStatus.toUpperCase()} ${x.lastLatencyMs}ms, 24h=${x.uptime24h??'n/a'}%${x.lastTlsDays!==null?', TLS '+x.lastTlsDays+'d':''}${x.lastError?', err='+x.lastError:''}`).join('\n')
+        };
+      },
+      smart:async()=>{
+        const sm=await readSmartHealth();
+        return {
+          summary:`${sm.summary.healthy}/${sm.summary.total} disks healthy`,
+          snippet:(sm.disks||[]).map(d=>`${d.device} (${d.model}, ${d.size}): ${d.status} temp=${d.temperatureC??'n/a'}C poh=${d.powerOnHours??'n/a'}h realloc=${d.reallocatedSectors??'n/a'} wear=${d.wearPercent??'n/a'}% — ${d.note}`).join('\n')
+        };
+      },
+      findings:async()=>{
+        const inv=findingsStore.summary();
+        return {
+          summary:`${inv.total||0} open findings (${inv.critical||0} critical, ${inv.high||0} high)`,
+          snippet:JSON.stringify(inv).slice(0,800)
+        };
+      },
+      logs:async(promptText)=>{
+        const lc=await handleLogsCorrelate({limit:30,query:/error|fail|500|502|crash/i.test(promptText)?'error':''}).catch(()=>null);
+        if(!lc)return {summary:'Log correlator unavailable',snippet:'No correlated logs available'};
+        const lines=(lc.logs||[]).slice(0,20).map(l=>`[${l.source}/${l.service||'sys'}] (${l.level||'info'}) ${l.message||''}`);
+        return {summary:`${lines.length} correlated log lines (${lc.totalFound||0} total)`,snippet:lines.join('\n').slice(0,900)};
+      }
+    },
     knowledgeSearch:(q,opts)=>knowledge.search(q,opts)
   });
   const firewall=firewallManager(),fileManager=createFileManager({fileRoot,dataDir});
@@ -96,7 +135,6 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
   const cloudBackup=createCloudBackup({dataDir});
   const acmeClient=createAcmeClient({dataDir});
   const cloudflareDns=createCloudflareDns({dataDir,acmeClient});
-  const notifications=createNotifications({dataDir});
   const cronManager=createCronManager({dataDir,cloudBackup,dockerMaintenance,acmeClient,notifications});
   const ftp=ftpService||createFtpService({dataDir});
   cronManager.startScheduler();
@@ -212,6 +250,19 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
         await ftp.handlePortal(req,res,url);
         return;
       }
+      if(req.method==='POST'&&url.pathname.startsWith('/api/git/deploy/webhook/')){
+        const pipelineId=decodeURIComponent(url.pathname.slice('/api/git/deploy/webhook/'.length)).trim();
+        if(!pipelineId||pipelineId.includes('/'))return send(400,{error:'Invalid pipeline webhook path'});
+        const chunks=[];let bytes=0;
+        for await(const chunk of req){bytes+=chunk.length;if(bytes>262144)return send(413,{error:'Webhook payload too large'});chunks.push(chunk);}
+        const rawBody=Buffer.concat(chunks);
+        let payload={};
+        try{payload=JSON.parse(rawBody.toString('utf8')||'{}');}catch{return send(400,{error:'Invalid JSON webhook body'});}
+        const sig=String(req.headers['x-gitea-signature']||req.headers['x-hub-signature-256']||'');
+        const result=await gitDeploy.handleWebhook({pipelineId,rawBody,signatureHeader:sig,payload},(title,fn)=>jobs.start(title,fn));
+        await writeAudit('git.deploy.webhook','gitea-webhook',{requestId,target:pipelineId,outcome:result.accepted?'accepted':'ignored'});
+        return send(result.accepted?202:200,result);
+      }
       if(req.method==='POST'&&url.pathname==='/api/ai-engine/knowledge/query'){
         const auth=req.headers.authorization||'';
         if(!auth.startsWith('Bearer '))return send(401,{error:'Provide Authorization: Bearer cp_lgb_... key'});
@@ -246,12 +297,13 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
       if(administrativeSetup&&req.method!=='GET'&&url.pathname!=='/api/logout')throw bad('Administrative installation is in progress; wait for the panel to restart.',409);
       if(req.method==='GET'&&url.pathname==='/api/version')return send(200,{build});
       if(req.method==='GET'&&url.pathname==='/api/auth/options')return send(200,{methods:['local'],mfa:true});
-      if(req.method==='POST' && url.pathname==='/api/login'){const b=await body(req);if(b.source&&b.source!=='local')throw bad('This sign-in method is no longer available',400);const result=await identity.login(b.username,b.password,rateKey,browserCookie('panel_mfa_browser'));if(result.mfaRequired)return send(200,result);await writeAudit('account.login',result.user.username);cookie(result.token,8*3600);return send(200,result);}
-      if(req.method==='POST'&&url.pathname==='/api/login/mfa'){const b=await body(req),result=await identity.completeMfa(b.challenge,b.code,rateKey);await writeAudit('account.login.mfa',result.user.username);cookie(result.token,8*3600);setCookie('panel_mfa_browser',result.rememberedBrowser,24*3600);const {rememberedBrowser,...signedIn}=result;return send(200,signedIn);}
+      if(req.method==='POST' && url.pathname==='/api/login'){const b=await body(req);if(b.source&&b.source!=='local')throw bad('This sign-in method is no longer available',400);const result=await identity.login(b.username,b.password,rateKey,browserCookie('panel_mfa_browser'),{ip:rateKey,userAgent:req.headers['user-agent']||''});if(result.mfaRequired)return send(200,result);await writeAudit('account.login',result.user.username);cookie(result.token,8*3600);return send(200,result);}
+      if(req.method==='POST'&&url.pathname==='/api/login/mfa'){const b=await body(req),result=await identity.completeMfa(b.challenge,b.code,rateKey,{ip:rateKey,userAgent:req.headers['user-agent']||''});await writeAudit('account.login.mfa',result.user.username);cookie(result.token,8*3600);setCookie('panel_mfa_browser',result.rememberedBrowser,24*3600);const {rememberedBrowser,...signedIn}=result;return send(200,signedIn);}
       if(req.method==='POST'&&url.pathname==='/api/account/reset'){await writeAudit('account.password.reset_blocked',rateKey);return send(403,{error:'Web password reset is disabled. Reset passwords from the server command line only.'});}
       const internal=mcpInternalTokens.get(supplied);
       const aiConnection=internal&&['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)?internal:supplied.startsWith('cpai_')?await aiAccess.resolve(supplied):null;
       const user=aiConnection?.user||identity.resolve(supplied);
+      if(!aiConnection&&user)identity.touchSession(supplied,{ip:rateKey,userAgent:req.headers['user-agent']||''});
       if(aiConnection)authorizeAI(aiConnection,req.method,url.pathname);
       if(!user)return send(401,{error:'Sign in to manage this server'});
       auditActor=user.username+(aiConnection?' [AI:'+aiConnection.credential+']':'');
@@ -267,7 +319,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
       }
       if(req.method!=='GET'&&url.pathname!=='/api/plan/save'){
         if(req.headers['x-panel-intent']!=='manage')throw bad('Explicit operation intent required',403);
-        if(user.role==='viewer'&&!['/api/logout','/api/account/password','/api/account/recovery','/api/account/mfa/start','/api/account/mfa/confirm','/api/account/mfa/disable','/api/account/reauth'].includes(url.pathname))throw bad('Read-only account',403);
+        if(user.role==='viewer'&&!['/api/logout','/api/account/password','/api/account/recovery','/api/account/mfa/start','/api/account/mfa/confirm','/api/account/mfa/disable','/api/account/reauth','/api/account/sessions/revoke'].includes(url.pathname))throw bad('Read-only account',403);
       }
       const sensitiveChange=req.method==='POST'&&['/api/ai/connections','/api/users','/api/users/disable','/api/panel-access','/api/protection/mode','/api/operations/health-policy'].includes(url.pathname);
       if(process.env.PANEL_REQUIRE_RECENT_AUTH==='1'&&!aiConnection&&user.role==='admin'&&sensitiveChange&&!identity.recentlyAuthenticated(supplied))return send(428,{error:'Verify your identity before continuing this sensitive change.',reauthRequired:true,mfaEnabled:user.mfaEnabled});
@@ -279,7 +331,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
       if(req.method==='POST'&&url.pathname==='/api/ai/oauth/consent'){admin();const result=await oauth.decide(user,await body(req));return send(200,result);}
       if(url.pathname==='/api/ai/connections'){admin();if(req.method==='GET')return send(200,{connections:[...(await oauth.list()),...(await aiAccess.list()).map(c=>({...c,kind:'legacy'}))],origin:publicURL?.origin||`http://127.0.0.1:${server.address()?.port}`,mcpURL:(publicURL?.origin||`http://127.0.0.1:${server.address()?.port}`)+'/mcp',oauth:!!publicURL,bridge:'/opt/server-panel/app/scripts/mcp-server.mjs',node:'/opt/server-panel/bin/node'});if(req.method==='POST'){const b=await body(req);if(b.confirm!==true)throw bad('Confirm the AI permissions');const r=await aiAccess.create(user,b);await audit('ai.connection.created');return send(201,r);}}
       if(req.method==='POST'&&url.pathname==='/api/ai/connections/revoke'){admin();const b=await body(req);if(b.confirm!==true)throw bad('Confirm connection revocation');const r=await (b.kind==='oauth'?oauth:aiAccess).revoke(b.id);await audit('ai.connection.revoked');return send(200,r);}
-      if(req.method==='GET'&&url.pathname==='/api/ai/catalog'){admin();const source=await fs.readFile(fileURLToPath(import.meta.url),'utf8');const paths=[...new Set([...[...source.matchAll(/(?:url\.pathname===|\[)'(\/api\/[^'?]+)'/g)].map(m=>m[1]),'/api/git/status','/api/git/mirror','/api/git/interval','/api/git/sync','/api/git/domain','/api/docker/self-registry','/api/docker/self-registry/delete-tag','/api/docker/self-registry/gc','/api/metrics','/api/gpus','/api/docker','/api/ai/graph','/api/grafana/status','/api/grafana/logs','/api/grafana/prometheus','/api/grafana/settings','/api/grafana/ai','/api/operations/static-preview','/api/operations/static-deploy','/api/operations/file-upload','/api/operations/health-policy','/api/operations/transactions','/api/operations/file','/api/operations/file-edit','/api/operations/file-restore','/api/operations/health','/api/operations/component','/api/operations/command','/api/websites/quick-proxy','/api/websites/import','/api/websites/traced','/api/apps/catalog','/api/apps/deploy','/api/backup/local','/api/backup/cloud/config','/api/backup/cloud/run','/api/backup/cloud/list','/api/ssl/acme/status','/api/ssl/acme/issue','/api/cron/tasks','/api/notifications/config','/api/notifications/history','/api/notifications/test','/api/findings/inventory','/api/operations/apt','/api/operations/git','/api/operations/docker-build','/api/operations/security-inspect','/api/operations/network-inspect','/api/operations/test-runner','/api/operations/project-read','/api/operations/project-edit','/api/operations/deploy','/api/operations/secrets','/api/operations/backup','/api/operations/docker-security-inspect','/api/operations/logs-correlate','/api/operations/security-scan','/api/operations/app-inventory','/api/ftp/status','/api/ftp/logs','/api/ftp/accounts/create','/api/ftp/accounts/update','/api/ftp/accounts/delete','/api/ftp/config','/api/ftp/service','/api/ai-engine/overview','/api/ai-engine/service','/api/ai-engine/hardware','/api/ai-engine/models','/api/ai-engine/workers','/api/ai-engine/keys','/api/ai-engine/aliases','/api/ai-engine/benchmarks','/api/ai-engine/monitoring','/api/ai-engine/logs','/api/ai-engine/config','/api/ai-engine/updates','/api/ai-engine/knowledge','/api/ai-engine/knowledge/sync','/api/ai-engine/knowledge/search','/api/ai-engine/knowledge/add','/api/ai-engine/sandbox/status','/api/ai-engine/sandbox/audit'])].filter(p=>!/^\/api\/(login|logout|auth|account|sso|vault)/.test(p)&&!p.startsWith('/api/ai/connections')&&p!=='/api/host/setup'&&p!=='/api/terminal/session'&&p!=='/api/grafana/install'&&p!=='/api/grafana/service');const allowedScopes=aiConnection?.scopes||['read','manage','command'];return send(200,{paths,mcpTools:tools.filter(t=>allowedScopes.includes(toolScope(t.name))).map(t=>({name:t.name,scope:toolScope(t.name),description:t.description,mutating:t.mutating,requiresConfirmation:t.requiresConfirmation})),permissions:allowedScopes,usage:'Prefer panel_graph (action: digest | query | explain | path) first to reduce token usage by 35x–77x. GET reads, POST changes. Supply X-Panel-Intent: manage for POST. Existing operations may require confirm:true, preview IDs or revision hashes. Poll /api/jobs?id=ID for background progress. Websocket terminal and account credentials require browser sign-in. API routes are documented in docs/AI-CONNECTIONS.md. Command permission grants full host access.'});}
+      if(req.method==='GET'&&url.pathname==='/api/ai/catalog'){admin();const source=await fs.readFile(fileURLToPath(import.meta.url),'utf8');const paths=[...new Set([...[...source.matchAll(/(?:url\.pathname===|\[)'(\/api\/[^'?]+)'/g)].map(m=>m[1]),'/api/git/status','/api/git/mirror','/api/git/interval','/api/git/sync','/api/git/domain','/api/docker/self-registry','/api/docker/self-registry/delete-tag','/api/docker/self-registry/gc','/api/metrics','/api/gpus','/api/docker','/api/ai/graph','/api/grafana/status','/api/grafana/logs','/api/grafana/prometheus','/api/grafana/settings','/api/grafana/ai','/api/operations/static-preview','/api/operations/static-deploy','/api/operations/file-upload','/api/operations/health-policy','/api/operations/transactions','/api/operations/file','/api/operations/file-edit','/api/operations/file-restore','/api/operations/health','/api/operations/component','/api/operations/command','/api/websites/quick-proxy','/api/websites/import','/api/websites/traced','/api/apps/catalog','/api/apps/deploy','/api/backup/local','/api/backup/local/run','/api/backup/local/verify','/api/uptime','/api/uptime/probe','/api/uptime/history','/api/git/deploy','/api/git/deploy/trigger','/api/operations/smart-health','/api/grafana/ai/stream','/api/backup/cloud/config','/api/backup/cloud/run','/api/backup/cloud/list','/api/ssl/acme/status','/api/ssl/acme/issue','/api/cron/tasks','/api/notifications/config','/api/notifications/history','/api/notifications/test','/api/findings/inventory','/api/operations/apt','/api/operations/git','/api/operations/docker-build','/api/operations/security-inspect','/api/operations/network-inspect','/api/operations/test-runner','/api/operations/project-read','/api/operations/project-edit','/api/operations/deploy','/api/operations/secrets','/api/operations/backup','/api/operations/docker-security-inspect','/api/operations/logs-correlate','/api/operations/security-scan','/api/operations/app-inventory','/api/ftp/status','/api/ftp/logs','/api/ftp/accounts/create','/api/ftp/accounts/update','/api/ftp/accounts/delete','/api/ftp/config','/api/ftp/service','/api/ai-engine/overview','/api/ai-engine/service','/api/ai-engine/hardware','/api/ai-engine/models','/api/ai-engine/workers','/api/ai-engine/keys','/api/ai-engine/aliases','/api/ai-engine/benchmarks','/api/ai-engine/monitoring','/api/ai-engine/logs','/api/ai-engine/config','/api/ai-engine/updates','/api/ai-engine/knowledge','/api/ai-engine/knowledge/sync','/api/ai-engine/knowledge/search','/api/ai-engine/knowledge/add','/api/ai-engine/sandbox/status','/api/ai-engine/sandbox/audit'])].filter(p=>!/^\/api\/(login|logout|auth|account|sso|vault)/.test(p)&&!p.startsWith('/api/ai/connections')&&p!=='/api/host/setup'&&p!=='/api/terminal/session'&&p!=='/api/grafana/install'&&p!=='/api/grafana/service');const allowedScopes=aiConnection?.scopes||['read','manage','command'];return send(200,{paths,mcpTools:tools.filter(t=>allowedScopes.includes(toolScope(t.name))).map(t=>({name:t.name,scope:toolScope(t.name),description:t.description,mutating:t.mutating,requiresConfirmation:t.requiresConfirmation})),permissions:allowedScopes,usage:'Prefer panel_graph (action: digest | query | explain | path) first to reduce token usage by 35x–77x. GET reads, POST changes. Supply X-Panel-Intent: manage for POST. Existing operations may require confirm:true, preview IDs or revision hashes. Poll /api/jobs?id=ID for background progress. Websocket terminal and account credentials require browser sign-in. API routes are documented in docs/AI-CONNECTIONS.md. Command permission grants full host access.'});}
       if(req.method==='GET'&&url.pathname==='/api/ai/graph'){
         admin();const act=url.searchParams.get('action')||'status',budget=Number(url.searchParams.get('budget')||1200);
         if(act==='status')return send(200,await graphify.status());
@@ -320,6 +372,15 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
             await audit('grafana.ai.query');
             return send(200,result);
           }
+          if(endpoint==='/ai/stream'){
+            req.setTimeout(0);res.setTimeout(0);
+            await audit('grafana.ai.stream');
+            await grafana.streamAi(b,async()=>{
+              const [m,d,s]=await Promise.all([metrics().catch(()=>null),dockerSnapshot().catch(()=>({containers:[]})),securityCenter.overview().catch(()=>({counts:[]}))]);
+              return {metrics:m,docker:d,security:s};
+            },res);
+            return;
+          }
           if(endpoint==='/install'){await audit('grafana.install.requested');return send(202,jobs.start('Install & provision Grafana',log=>grafana.install(b,log)));}
           if(endpoint==='/service'){await audit('grafana.service.'+String(b.action||'').slice(0,20));return send(202,jobs.start('Grafana: '+String(b.action||'service'),log=>grafana.control(b,log)));}
         }
@@ -354,7 +415,8 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
         if(endpoint==='/backup'){admin();const b=req.method==='POST'?await body(req):Object.fromEntries(url.searchParams);return send(200,await handleBackup({...b,dataDir}));}
         if(endpoint==='/docker-security-inspect'){admin();const b=req.method==='POST'?await body(req):Object.fromEntries(url.searchParams);return send(200,await handleDockerSecurityInspect(b));}
         if(endpoint==='/logs-correlate'){admin();const b=req.method==='POST'?await body(req):Object.fromEntries(url.searchParams);return send(200,await handleLogsCorrelate(b));}
-        if(endpoint==='/security-scan'){admin();const b=req.method==='POST'?await body(req):Object.fromEntries(url.searchParams);const report=await handleSecurityScan(b);try{findingsStore.ingestSecurityScan(report,{assetType:b.image?'image':'repository',assetId:b.image||report.directory});}catch{}if(report.summary?.critical>0){await notifications.dispatchAlert({event:'security_critical',title:`Security Scan found ${report.summary.critical} CRITICAL issue(s)`,message:`Target: ${b.image||report.directory} · Critical: ${report.summary.critical}, High: ${report.summary.high}, Secrets: ${report.summary.totalSecrets}`,severity:'critical',details:{directory:report.directory,summary:report.summary}}).catch(()=>{});}return send(200,report);}
+        if(endpoint==='/smart-health'){admin();return send(200,await readSmartHealth());}
+        if(endpoint==='/security-scan'){admin();const b=req.method==='POST'?await body(req):Object.fromEntries(url.searchParams);const report=await handleSecurityScan(b);let assetType='repository',assetId=report.directory;if(b.image){assetType='image';assetId=b.image;}else if(b.url){assetType='website';try{assetId=new URL(b.url).hostname;}catch{assetId=b.url;}}try{findingsStore.ingestSecurityScan(report,{assetType,assetId});}catch{}if(report.summary?.critical>0){await notifications.dispatchAlert({event:'security_critical',title:`Security Scan found ${report.summary.critical} CRITICAL issue(s)`,message:`Target: ${b.url||b.image||report.directory} · Critical: ${report.summary.critical}, High: ${report.summary.high}, Secrets: ${report.summary.totalSecrets}`,severity:'critical',details:{directory:report.directory,url:b.url||null,summary:report.summary}}).catch(()=>{});}return send(200,report);}
         if(endpoint==='/waf-verify'){admin();const b=req.method==='POST'?await body(req):Object.fromEntries(url.searchParams);return send(200,await handleWafVerify(b));}
         if(endpoint==='/app-inventory'){admin();return send(200,await handleAppInventory());}
         throw bad('Unknown operation endpoint',404);
@@ -525,6 +587,23 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
           }
           throw bad('Failed to delete repository from Gitea',resp.status);
         }
+        if(req.method==='GET'&&endpoint==='/deploy'){
+          return send(200,{pipelines:await gitDeploy.list(),webhookBase:(publicURL?.origin||`http://127.0.0.1:${server.address()?.port}`)+'/api/git/deploy/webhook/'});
+        }
+        if(req.method==='POST'&&endpoint==='/deploy'){
+          const b=await body(req);
+          if(b.id){const r=await gitDeploy.update(b.id,b);await audit('git.deploy.pipeline.updated');return send(200,r);}
+          const r=await gitDeploy.create(b);await audit('git.deploy.pipeline.created');return send(201,{...r,webhookUrl:(publicURL?.origin||`http://127.0.0.1:${server.address()?.port}`)+'/api/git/deploy/webhook/'+encodeURIComponent(r.id)});
+        }
+        if(req.method==='POST'&&endpoint==='/deploy/delete'){
+          const b=await body(req);if(b.confirm!==true)throw bad('Confirm deleting deploy pipeline');
+          const r=await gitDeploy.remove(b.id);await audit('git.deploy.pipeline.deleted');return send(200,r);
+        }
+        if(req.method==='POST'&&endpoint==='/deploy/trigger'){
+          const b=await body(req);if(b.confirm!==true)throw bad('Confirm triggering deployment pipeline');
+          await audit('git.deploy.triggered');
+          return send(202,jobs.start('Git Auto-Deploy',log=>gitDeploy.trigger(b.id,log)));
+        }
         throw bad('Unknown git endpoint',404);
       }
       if(url.pathname==='/api/docker/self-registry'||url.pathname.startsWith('/api/docker/self-registry/')){
@@ -637,6 +716,8 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
       if(req.method==='GET'&&url.pathname==='/api/host/status'){admin();return send(200,await administrativeHost.status());}
       if(req.method==='POST'&&url.pathname==='/api/host/setup'){admin();const b=await body(req);if(b.confirm!==true)throw bad('Review and confirm administrative service installation');if(administrativeSetup)throw bad('Administrative setup is already running',409);identity.limitDirectory(rateKey);administrativeSetup=true;try{await audit('host.administrative.setup.requested');const result=await administrativeHost.install(b.password);send(200,{...result,restarting:true});setTimeout(()=>{interactiveTerminal.closeAll();server.closeAllConnections();server.close();},1500).unref();return;}catch(e){administrativeSetup=false;throw e;}}
       if(req.method==='POST'&&url.pathname==='/api/logout'){firewall.lock(supplied);identity.logout(supplied);cookie('',0);return send(200,{ok:true});}
+      if(req.method==='GET'&&url.pathname==='/api/account/sessions'){return send(200,{sessions:identity.listSessions(user.id,supplied)});}
+      if(req.method==='POST'&&url.pathname==='/api/account/sessions/revoke'){const b=await body(req);const result=b.others?identity.revokeOtherSessions(user.id,supplied):identity.revokeSession(user.id,b.sessionId);await audit('account.session.revoked');return send(200,result);}
       if(req.method==='POST'&&url.pathname==='/api/account/password'){const b=await body(req);const result=await identity.changePassword(user.id,b.currentPassword,b.newPassword);await audit('account.password.changed');cookie('',0);return send(200,result);}
       if(req.method==='POST'&&url.pathname==='/api/account/recovery'){const b=await body(req);const result=await identity.rotateRecovery(user.id,b.currentPassword);await audit('account.recovery.rotated');return send(200,result);}
       if(req.method==='POST'&&url.pathname==='/api/account/mfa/start'){const b=await body(req);return send(200,await identity.beginMfa(user.id,b.currentPassword));}
@@ -851,6 +932,37 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
         }catch{}
         return send(200,{root:backupRoot,...manifest,dates,archives});
       }
+      if(req.method==='POST'&&url.pathname==='/api/backup/local/run'){admin();
+        const b=await body(req);if(b.confirm!==true)throw bad('Confirm running a local nightly snapshot now');
+        await audit('backup.local.run');
+        return send(202,jobs.start('Local Nightly Backup Snapshot',async log=>{
+          const scriptPath=process.env.PANEL_NIGHTLY_BACKUP_SCRIPT||'/usr/local/sbin/cyberpross-nightly-backup.sh';
+          await fs.access(scriptPath).catch(()=>{throw bad(`Backup script not found at ${scriptPath}`,404);});
+          log(`Running ${scriptPath}…`);
+          const out=await privileged('bash',[scriptPath],{timeout:600000});
+          if(out)log(out.slice(-8000));
+          log('Local backup snapshot complete.');
+          return {ok:true,script:scriptPath};
+        }));
+      }
+      if(req.method==='POST'&&url.pathname==='/api/backup/local/verify'){admin();
+        const b=await body(req);if(b.confirm!==true)throw bad('Confirm running a disposable restore verification drill');
+        await audit('backup.local.verify');
+        const backupRoot=process.env.PANEL_DAILY_BACKUP_DIR||'/mnt/Main1/Backups/daily';
+        const result=await runLocalBackupRestoreDrill({backupRoot});
+        return send(200,result);
+      }
+      if(url.pathname==='/api/uptime'||url.pathname.startsWith('/api/uptime/')){admin();const endpoint=url.pathname.slice('/api/uptime'.length);
+        if(req.method==='GET'&&!endpoint)return send(200,await uptimeMonitor.list());
+        if(req.method==='GET'&&endpoint==='/history')return send(200,{items:await uptimeMonitor.history(url.searchParams.get('id'),url.searchParams.get('limit')||100)});
+        if(req.method==='POST'){const b=await body(req);
+          if(!endpoint){const r=await uptimeMonitor.create(b);await audit('uptime.monitor.created');return send(201,r);}
+          if(endpoint==='/update'){const r=await uptimeMonitor.update(b.id,b);await audit('uptime.monitor.updated');return send(200,r);}
+          if(endpoint==='/delete'){if(b.confirm!==true)throw bad('Confirm deleting uptime monitor');const r=await uptimeMonitor.remove(b.id);await audit('uptime.monitor.deleted');return send(200,r);}
+          if(endpoint==='/probe'){const r=b.id?await uptimeMonitor.probeOne(b.id):await uptimeMonitor.probeAll();return send(200,r);}
+        }
+        throw bad('Unknown uptime endpoint',404);
+      }
       if(url.pathname.startsWith('/api/backup/cloud')){admin();const endpoint=url.pathname.slice('/api/backup/cloud'.length);
         if(req.method==='GET'&&endpoint==='/config'){const cfg=await cloudBackup.readConfig();return send(200,{...cfg,secretAccessKey:cfg.secretAccessKey?'********':'',encryptionPassword:cfg.encryptionPassword?'********':''});}
         if(req.method==='POST'&&endpoint==='/config'){const b=await body(req);await audit('backup.cloud.config.saved');return send(200,await cloudBackup.saveConfig(b));}
@@ -942,7 +1054,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
   server.on('clientError',(error,socket)=>{if(!socket.writable||socket.writableEnded)return;const overflow=error.code==='HPE_HEADER_OVERFLOW',status=overflow?431:400,message=overflow?'Browser cookies or request headers exceed the panel limit. Clear site data for this panel domain and sign in again.':'Malformed HTTP request';const bytes=Buffer.from(JSON.stringify({error:message}));socket.end('HTTP/1.1 '+status+' '+(overflow?'Request Header Fields Too Large':'Bad Request')+'\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: '+bytes.length+'\r\n\r\n'+bytes);});
   server.requestTimeout=120000;server.headersTimeout=10000;server.maxHeadersCount=100;
   server.on('close',()=>{jobs.close().catch(()=>{});});
-  const closeServer=server.close.bind(server);server.close=callback=>closeServer(()=>{if(knowledgeSyncTimer)clearInterval(knowledgeSyncTimer);cronManager.stopScheduler();knowledge.close();aiChatStore.close();findingsStore.close();Promise.allSettled([jobs.close(),securityCenter.close(),auditStore.close()]).then(()=>callback?.());});
+  const closeServer=server.close.bind(server);server.close=callback=>closeServer(()=>{if(knowledgeSyncTimer)clearInterval(knowledgeSyncTimer);cronManager.stopScheduler();uptimeMonitor.stop();knowledge.close();aiChatStore.close();findingsStore.close();Promise.allSettled([jobs.close(),securityCenter.close(),auditStore.close()]).then(()=>callback?.());});
   return {server,initialCredentials:identity.initialCredentials,port,async shutdown(){interactiveTerminal.closeAll();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}};
 }
 if(process.argv[1] && await fs.realpath(process.argv[1]).catch(()=>path.resolve(process.argv[1]))===await fs.realpath(fileURLToPath(import.meta.url)).catch(()=>fileURLToPath(import.meta.url))) {

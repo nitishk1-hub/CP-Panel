@@ -3603,3 +3603,305 @@ html[data-theme=dark] .chart-gpu-mem {
     grid-template-columns: 1fr;
   }
 }
+
+/* ── Uptime Monitor, SMART Disk Health, Log Correlator, Git CI/CD, Ctrl+K Palette & Streaming Copilot ── */
+.uptime-grid,
+.smart-grid,
+.deploy-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 14px;
+}
+.uptime-card,
+.smart-card,
+.deploy-card {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 10px;
+  padding: 15px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.uptime-card-head,
+.smart-card-head,
+.deploy-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+.uptime-card-title,
+.smart-card-title,
+.deploy-card-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.uptime-card-title strong,
+.smart-card-title strong,
+.deploy-card-title strong {
+  font-size: 14px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.uptime-card-title small,
+.smart-card-title small,
+.deploy-card-title small {
+  font-size: 11.5px;
+  color: var(--muted);
+  word-break: break-all;
+}
+.uptime-spark {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 28px;
+  padding: 4px 0;
+}
+.uptime-bar {
+  flex: 1;
+  min-width: 4px;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--line);
+}
+.uptime-bar.up {
+  background: var(--green);
+}
+.uptime-bar.down {
+  background: var(--red);
+}
+.uptime-metrics,
+.smart-metrics,
+.deploy-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.uptime-metrics strong,
+.smart-metrics strong {
+  color: var(--text);
+}
+.uptime-card-foot,
+.deploy-card-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.log-viewer-box {
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  max-height: 520px;
+  overflow: auto;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 10px 12px;
+}
+.log-line {
+  display: flex;
+  gap: 8px;
+  padding: 3px 4px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 40%, transparent);
+  word-break: break-word;
+}
+.log-line.err {
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  color: var(--text);
+}
+.log-line.warn {
+  background: color-mix(in srgb, var(--amber) 10%, transparent);
+}
+.log-src-tag {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--primary);
+  align-self: flex-start;
+}
+.log-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.log-filter-bar input {
+  flex: 1;
+  min-width: 200px;
+}
+.restore-drill-box {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-alt);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ai-tool-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.ai-tool-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-alt);
+  color: var(--muted);
+}
+.ai-tool-pill.running {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.ai-tool-pill.done {
+  border-color: color-mix(in srgb, var(--green) 50%, var(--line));
+  color: var(--green);
+}
+.ai-tool-pill.error {
+  border-color: color-mix(in srgb, var(--amber) 50%, var(--line));
+  color: var(--amber);
+}
+.cmdk-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.cmdk-trigger:hover {
+  border-color: var(--primary);
+  color: var(--text);
+}
+.cmdk-kbd {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 10.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+}
+.cmdk-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(8, 10, 14, 0.68);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 10vh 16px 16px;
+}
+.cmdk-overlay[hidden] {
+  display: none;
+}
+.cmdk-box {
+  width: 100%;
+  max-width: 600px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.cmdk-input-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.cmdk-input-row input {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 14.5px;
+  outline: none;
+  padding: 0;
+}
+.cmdk-list {
+  max-height: 420px;
+  overflow-y: auto;
+  padding: 6px;
+}
+.cmdk-group-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  padding: 8px 10px 4px;
+}
+.cmdk-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  font-size: 13px;
+}
+.cmdk-item:hover,
+.cmdk-item.active {
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+}
+.cmdk-item-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.cmdk-item-copy small {
+  color: var(--muted);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmdk-empty {
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+@media (max-width: 720px) {
+  .cmdk-trigger span:not([data-icon]),
+  .cmdk-trigger .cmdk-kbd {
+    display: none;
+  }
+}

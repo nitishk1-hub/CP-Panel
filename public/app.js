@@ -32,8 +32,19 @@ function mfaAccount(){const target=$('#mfa-settings');if(!target)return;target.i
 function account(){disposeSystemTools();clearInterval(poll);generation++;const forced=me.mustChangePassword;
 
  const body=`<form id="password-form">${passwordField('current-password','Current password','current-password')}${passwordField('change-password','New password','new-password',true)}${passwordField('confirm-password','Confirm new password')}<p class="form-error" role="alert"></p><button class="button ${forced?'submit':''}" type="submit">${forced?'Save password & continue':'Update password'} ${icon('arrow')}</button><div class="auth-secondary"><button class="text-button" id="cancel-password" type="button">${forced?'Back to sign in':'Cancel'}</button></div></form>`;
- if(forced)authLayout('Make this account yours','Replace your temporary password to finish setting up your panel.',body,'FINISH ACCOUNT SETUP');else{setShell('ready');setHeading('My account','Manage your password and account recovery.');content.innerHTML=`<div class="settings-layout"><div class="card"><div class="card-header"><h2>Change password</h2></div><div class="card-pad">${body}</div></div><div class="card card-pad"><h2>Recovery code</h2><p class="field-help">Generate a new one-use recovery code. Your previous code will stop working.</p><form id="recovery-rotate-form">${passwordField('recovery-password','Current password','current-password')}<p class="form-error" role="alert"></p><button class="button secondary" type="submit">Generate recovery code</button></form><pre id="recovery-result"></pre></div><div id="mfa-settings" class="card card-pad"></div></div>`;mfaAccount();togglePassword('recovery-password');form('recovery-rotate-form',async()=>{const r=await post('/api/account/recovery',{currentPassword:$('#recovery-password').value});$('#recovery-password').value='';$('#recovery-result').textContent=r.recoveryCode;notify('Save your recovery code securely. It is shown only here.');});}
+ if(forced)authLayout('Make this account yours','Replace your temporary password to finish setting up your panel.',body,'FINISH ACCOUNT SETUP');else{setShell('ready');setHeading('My account','Manage your password, active sessions, and account recovery.');content.innerHTML=`<div class="settings-layout"><div class="card"><div class="card-header"><h2>Change password</h2></div><div class="card-pad">${body}</div></div><div class="card card-pad"><h2>Recovery code</h2><p class="field-help">Generate a new one-use recovery code. Your previous code will stop working.</p><form id="recovery-rotate-form">${passwordField('recovery-password','Current password','current-password')}<p class="form-error" role="alert"></p><button class="button secondary" type="submit">Generate recovery code</button></form><pre id="recovery-result"></pre></div><div id="mfa-settings" class="card card-pad"></div><div id="sessions-settings" class="card card-pad"><p class="muted">Loading active sessions…</p></div></div>`;mfaAccount();loadActiveSessions();togglePassword('recovery-password');form('recovery-rotate-form',async()=>{const r=await post('/api/account/recovery',{currentPassword:$('#recovery-password').value});$('#recovery-password').value='';$('#recovery-result').textContent=r.recoveryCode;notify('Save your recovery code securely. It is shown only here.');});}
  ['current-password','change-password','confirm-password'].forEach(togglePassword);form('password-form',async()=>{const currentPassword=$('#current-password').value,newPassword=$('#change-password').value;if(newPassword!==$('#confirm-password').value)throw Error('The new passwords do not match.');if(currentPassword===newPassword)throw Error('Choose a password different from your current password.');await post('/api/account/password',{currentPassword,newPassword});await login();notify('Password updated. Sign in with your new password.');});bind('cancel-password',async()=>{if(forced){await post('/api/logout');await login();}else render();});
+}
+function loadActiveSessions(){
+ const target=$('#sessions-settings');
+ if(!target)return;
+ api('/api/account/sessions').then(r=>{
+  const list=Array.isArray(r.sessions)?r.sessions:[];
+  const others=list.filter(s=>!s.current).length;
+  target.innerHTML=`<div class="subheading"><h2>Active sessions (${list.length})</h2>${others?`<button type="button" id="revoke-other-sessions" class="button secondary small">Sign out other devices (${others})</button>`:pill('Only this browser','green')}</div><p class="field-help">Every active browser sign-in for your account. Revoking a session signs that device out immediately.</p><div class="table-wrap u-mt-10"><table class="management-table"><thead><tr><th>SESSION</th><th>IP ADDRESS</th><th>LAST ACTIVE</th><th>ACTION</th></tr></thead><tbody>${list.map(s=>`<tr><td><strong>${esc(s.userAgent.slice(0,52))}</strong>${s.current?' '+pill('Current','green'):''}<small class="muted">Signed in ${esc(new Date(s.createdAt).toLocaleString())}</small></td><td class="mono">${esc(s.ip)}</td><td class="muted">${esc(new Date(s.lastSeenAt).toLocaleTimeString())}</td><td>${s.current?'<span class="muted">Active</span>':`<button type="button" class="button danger small revoke-session-btn" data-sid="${esc(s.id)}">Revoke</button>`}</td></tr>`).join('')||'<tr><td colspan="4" class="u-empty-cell">No active sessions found.</td></tr>'}</tbody></table></div>`;
+  if($('#revoke-other-sessions'))bind('revoke-other-sessions',action(async()=>{await post('/api/account/sessions/revoke',{others:true});notify('Signed out all other sessions.');loadActiveSessions();}));
+  $$('.revoke-session-btn').forEach(btn=>btn.onclick=action(async()=>{await post('/api/account/sessions/revoke',{sessionId:btn.dataset.sid});notify('Session revoked.');loadActiveSessions();}));
+ }).catch(e=>{target.innerHTML=`<p class="muted">Unable to load active sessions: ${esc(e.message)}</p>`;});
 }
 function setHeading(title,subtitle='',crumb=''){
  $('#title').textContent=title;
@@ -57,7 +68,7 @@ function restoreRouteState(){
   view=h[0];
   const d=h[1];
   if(view==='system'&&['firewall','terminal','files','backups','cron','notifications','tunnel','wireguard','readiness','ai','access'].includes(d))sub=d;
-  if(view==='monitoring'&&['console','setup','metrics','health'].includes(d))monitoringCategory=d;
+  if(view==='monitoring'&&['console','uptime','logs','setup','metrics','health'].includes(d))monitoringCategory=d;
   if(view==='ai-engine'&&['overview','models','knowledge','sandbox','hardware','workers','api','mapping','performance','monitoring','services','logs','settings','updates'].includes(d))aiEngineTab=d;
   if(view==='ftp'&&['accounts','settings','service'].includes(d))ftpTab=d;
   if(view==='docker'&&['containers','apps','compose','networks','images','registry','volumes','cleanup'].includes(d))dockerTab=d;
@@ -159,7 +170,7 @@ function addUser(){openModal('Add panel user',`<form id="add-user-form"><div cla
 async function render(){if(!canLeaveWebsite())return;disposeWebsiteEditor();disposeSystemTools();clearInterval(poll);const id=++generation;try{me=await api('/api/me');if(id!==generation)return;if(me.mustChangePassword){account();return;}setShell('ready');if(await showOAuthConsent())return;syncRouteState();$$('[data-view]').forEach(b=>{const selected=b.dataset.view===view&&(b.dataset.dockerNav?dockerTab===b.dataset.dockerNav:!b.dataset.dockerNav)&&(b.dataset.websiteNav?(b.dataset.websiteTabNav?websiteTab===b.dataset.websiteTabNav&&websiteCategory===b.dataset.websiteNav:websiteCategory===b.dataset.websiteNav):!b.dataset.websiteNav)&&(b.dataset.databaseNav?databaseCategory===b.dataset.databaseNav:!b.dataset.databaseNav)&&(b.dataset.monitoringNav?monitoringCategory===b.dataset.monitoringNav:!b.dataset.monitoringNav)&&(b.dataset.aiEngineNav?aiEngineTab===b.dataset.aiEngineNav:!b.dataset.aiEngineNav)&&(b.dataset.systemNav?sub===b.dataset.systemNav:!b.dataset.systemNav);b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
  const dockerTitles={containers:['Containers','Live container state, published ports and resource consumption','Docker / Containers'],apps:['1-Click App Store','Curated open-source Docker application catalog with 1-click deployment','Docker / 1-Click App Store'],compose:['Compose projects','Multi-container stacks, environment files and image updates','Docker / Compose projects'],networks:['Container networks','Bridge, host and custom overlay networks','Docker / Networks'],images:['Container images','Cached images, tags and registry pulls','Docker / Images'],volumes:['Persistent volumes','Named volumes and mount points','Docker / Volumes'],cleanup:['Storage & cleanup','Reclaim unused images and build cache safely','Docker / Storage & cleanup']};
  const websiteTitles={all:['Websites','Virtual hosts, reverse proxies, Go/Rust tracing and isolated application runtimes','Websites / All websites'],proxy:['Reverse proxy sites','Upstream forwarding and TLS termination','Websites / Reverse proxy'],static:['Static websites','Atomic directory deployments with Nginx and Coraza validation','Websites / Static websites'],node:['Node.js applications','Isolated Node.js container runtimes','Websites / Node.js'],php:['PHP applications','Isolated PHP-FPM container runtimes','Websites / PHP'],python:['Python applications','Isolated Python container runtimes','Websites / Python'],go:['Go applications','Traced Go services, compiled binaries and isolated Go container runtimes','Websites / Go'],rust:['Rust applications','Traced Rust/Cargo services, compiled binaries and isolated Rust container runtimes','Websites / Rust'],runtimes:['Application runtimes','Official container images for Node.js, Python, PHP, Go and Rust','Websites / Runtimes'],engine:['Web engine','Native Nginx / OpenResty routing engine and recovery','Websites / Web engine']};
- const monitoringTitles={console:['Monitoring Console','Inbuilt real-time host telemetry, live resource charts & AI Copilot','Monitoring / Inbuilt Console'],setup:['AI & Settings','Configure AI API keys, local telemetry and panel load polling','Monitoring / AI & Settings'],metrics:['Metrics & Graphify','Prometheus exposition and Graphify 35x–77x token-optimized knowledge graph','Monitoring / Metrics & Graphify'],health:['Health & Repairs','Autonomous service, container, HTTP and storage health monitor','Monitoring / Health & Repairs']};
+ const monitoringTitles={console:['Monitoring Console','Inbuilt real-time host telemetry, live resource charts & AI Copilot','Monitoring / Inbuilt Console'],uptime:['Uptime & SSL Monitor','Continuous HTTP/HTTPS/TCP endpoint availability, latency sparklines & TLS expiry alerts','Monitoring / Uptime & SSL'],logs:['Log Explorer','Unified correlated log viewer across Docker, Nginx, systemd and CrowdSec','Monitoring / Log Explorer'],setup:['AI & Settings','Configure AI API keys, local telemetry and panel load polling','Monitoring / AI & Settings'],metrics:['Metrics & Graphify','Prometheus exposition and Graphify 35x–77x token-optimized knowledge graph','Monitoring / Metrics & Graphify'],health:['Health & Repairs','Autonomous service, container, SMART disk and storage health monitor','Monitoring / Health & Repairs']};
  const aiEngineTitles={overview:['AI Engine · Overview','CyberPross Legacy GPU Bridge (CP-LGB) live health, workers, models and hardware telemetry','AI Engine / Overview'],models:['AI Engine · Models','Local GGUF registry, header validation, resumable downloads and worker allocation','AI Engine / Models'],knowledge:['AI Engine · Knowledge Base','Local Ubuntu, TLDR, Kali Linux, OWASP & custom RAG knowledge index (<5ms FTS5 retrieval)','AI Engine / Knowledge Base'],sandbox:['AI Engine · Sandbox & Micro-VM','Isolated Rust Virtual Browser, Firejail execution sandbox, KVM Micro-VM & audit trail','AI Engine / Sandbox & VM'],hardware:['AI Engine · Hardware','CPU AVX2/FMA, Vulkan physical vs software GPUs, FP16 compatibility and thermal profiles','AI Engine / Hardware'],workers:['AI Engine · Workers','Isolated CPU and Vulkan GPU llama-server worker process supervision','AI Engine / Workers'],api:['AI Engine · API Management','Hashed inference API keys, rate limiting and live OpenAI-compatible Playground','AI Engine / API Management'],mapping:['AI Engine · API Mapping','External model aliases, execution policies, fallbacks and Docker/n8n/Open WebUI configs','AI Engine / API Mapping'],performance:['AI Engine · Performance','Controlled llama-bench comparisons and measured scheduler recommendations','AI Engine / Performance'],monitoring:['AI Engine · Monitoring','5-second sampled telemetry, P50/P95/P99 latency, TTFT and Prometheus /metrics','AI Engine / Monitoring'],services:['AI Engine · Services','Scoped systemd lifecycle management for cp-lgb.service','AI Engine / Services'],logs:['AI Engine · Logs','Redacted systemd, gateway, worker logs and management audit trail','AI Engine / Logs'],settings:['AI Engine · Settings','Validated /etc/cp-lgb/config.toml editor with atomic writes and rollback','AI Engine / Settings'],updates:['AI Engine · Updates','Binary SHA-256 verification, staged Rust build/test upgrade and rollback','AI Engine / Updates']};
  const systemTitles={firewall:['Firewall','UFW host packet filtering and port rules','System / Firewall'],terminal:['Terminal','Interactive root PTY shell, quick diagnostics and session logging','System / Terminal'],files:['File manager','Browse, edit, upload and atomically manage server files','System / File manager'],git:['Git Repositories','Local Git server, GitHub backup mirrors & offline disaster recovery','System / Git Repositories'],backups:['Cloud Backups & S3','Automated multi-target S3/R2 cloud backups with AES-256 encryption','System / Backups'],cron:['Crontab Tasks','Autonomous task scheduler, periodic maintenance and command execution','System / Crontab'],notifications:['Alert Notifications','Multi-channel dispatches (Telegram, Discord, Slack, SMTP)','System / Notifications'],tunnel:['Cloudflare Tunnel','Outbound edge connectors and public hostname routing','System / Cloudflare Tunnel'],wireguard:['WireGuard VPN','Private encrypted mesh interfaces and split-tunnel client profiles','System / WireGuard'],readiness:['Production readiness','Automated verification checks and release integrity','System / Readiness'],ai:['AI connections','Remote MCP server access, OAuth clients and Graphify tools','System / AI connections'],access:['Panel address','Trusted HTTPS origin for authentication, cookies and WebSockets','System / Panel address']};
  const dbNames={all:'All databases',mysql:'MySQL',postgresql:'PostgreSQL',redis:'Redis',mariadb:'MariaDB'};
@@ -377,7 +388,7 @@ async function appearancePage(){
   notify('Reset to Imperial Gold (Default).');
  });
 }
-icons();startTaskMonitor();startAutomaticUpdates();initAiAssistant();applyAppearanceSettings();
+icons();startTaskMonitor();startAutomaticUpdates();initAiAssistant();initCommandPalette();applyAppearanceSettings();
 $$('[data-view]').forEach(b=>b.onclick=()=>{if(!canLeaveWebsite())return;if(b.dataset.view==='docker'){dockerTab=b.dataset.dockerNav||dockerTab||'containers';}if(b.dataset.view==='websites'){websiteCategory=b.dataset.websiteNav||'all';websiteTab=b.dataset.websiteTabNav||'sites';}if(b.dataset.view==='databases'){databaseCategory=b.dataset.databaseNav||'all';nativeDatabaseTab='service';}if(b.dataset.view==='monitoring'){monitoringCategory=b.dataset.monitoringNav||monitoringCategory||'console';}if(b.dataset.view==='ai-engine'){aiEngineTab=b.dataset.aiEngineNav||aiEngineTab||'overview';}if(b.dataset.view==='ftp'){ftpTab=b.dataset.ftpNav||ftpTab||'accounts';}if(b.dataset.view==='system'&&b.dataset.systemNav){sub=b.dataset.systemNav;}if(b.dataset.view==='waf'||b.dataset.view==='security'){route('overview');return;}route(b.dataset.view);});window.addEventListener('hashchange',()=>{const before=JSON.stringify([view,sub,dockerTab,websiteCategory,websiteTab,databaseCategory,monitoringCategory]);restoreRouteState();if(JSON.stringify([view,sub,dockerTab,websiteCategory,websiteTab,databaseCategory,monitoringCategory])!==before)render();});bind('refresh',render);bind('account',async()=>{me=await api('/api/me');account();});bind('logout',async()=>{await post('/api/logout');document.body.classList.remove('nav-open');await login();});bind('theme',()=>{const current=document.documentElement.dataset.theme==='dark'?'light':'dark';applyAppearanceSettings({theme:current});});bind('mobile-menu',toggleSidebar);bind('nav-dismiss',()=>{document.body.classList.remove('nav-open');updateSidebarControl();$('#mobile-menu').focus();});bind('nav-backdrop',()=>{document.body.classList.remove('nav-open');updateSidebarControl();});document.addEventListener('keydown',e=>{if(e.key==='Escape'){document.body.classList.remove('nav-open');updateSidebarControl();}});window.addEventListener('resize',()=>{if($('#resource-chart'))$('#resource-chart').innerHTML=chartMarkup();});initializeSidebar();restoreRouteState();render();
 
 // Apply shared presentation semantics to every resource view, including live rows.
@@ -505,7 +516,12 @@ async function gitPage(){
   const target = view==='git' ? content : ($('#system-content')||content);
   target.innerHTML='<div class="loading-state">Loading local Git server and repositories…</div>';
   try{
-    const git = await api('/api/git/status').catch(e=>({active:false,repos:[],error:e.message}));
+    const [git, deployData] = await Promise.all([
+      api('/api/git/status').catch(e=>({active:false,repos:[],error:e.message})),
+      api('/api/git/deploy').catch(()=>({pipelines:[],webhookBase:''}))
+    ]);
+    const pipelines = Array.isArray(deployData.pipelines) ? deployData.pipelines : [];
+    const webhookBase = deployData.webhookBase || (location.origin + '/api/git/deploy/webhook/');
     const repos = Array.isArray(git.repos) ? git.repos : [];
     const mirrors = repos.filter(r => r.mirror);
     const hosted = repos.filter(r => !r.mirror);
@@ -713,6 +729,47 @@ async function gitPage(){
           </div>
         </div>
 
+        <div class="card management-card u-mt-16">
+          <div class="toolbar">
+            <div class="section-table-heading">
+              <h2>Auto-Deploy Pipelines (Gitea CI/CD)</h2>
+              <span class="count-inline">${pipelines.length} pipeline${pipelines.length===1?'':'s'}</span>
+            </div>
+            <div class="table-toolbar-actions">
+              <button type="button" id="git-new-pipeline-btn" class="button primary small">${icon('plus')} New Pipeline</button>
+            </div>
+          </div>
+          <div class="card-pad">
+            ${pipelines.length ? `<div class="deploy-grid">${pipelines.map(p => {
+              const st = p.lastDeploy?.status || 'idle';
+              const stTone = st==='succeeded'?'green':st==='failed'?'red':'blue';
+              const hookUrl = webhookBase + encodeURIComponent(p.id);
+              return `<div class="deploy-card">
+                <div class="deploy-card-head">
+                  <div class="deploy-card-title">
+                    <strong>${esc(p.name)}</strong>
+                    <small class="mono">${esc(p.repo)} · branch ${esc(p.branch)}</small>
+                  </div>
+                  <div class="row-actions">${pill(p.enabled?(st.toUpperCase()):'PAUSED',p.enabled?stTone:'')}${p.lastDeploy?.rolledBack?pill('Rolled back','amber'):''}</div>
+                </div>
+                <div class="deploy-meta-row">
+                  <span>Dir: <code class="mono">${esc(p.workDir)}</code></span>
+                  ${p.healthUrl?`<span>Health: <code class="mono">${esc(p.healthUrl)}</code></span>`:''}
+                  ${p.lastDeploy?`<span>Last: <strong>${esc(p.lastDeploy.commit||'—')}</strong> (${Math.round((p.lastDeploy.durationMs||0)/1000)}s)</span>`:'<span>Not deployed yet</span>'}
+                </div>
+                <div class="deploy-card-foot">
+                  <button type="button" class="button secondary small git-pipe-copy" data-hook="${esc(hookUrl)}" title="Copy Gitea webhook URL">${icon('copy')} Webhook URL</button>
+                  <div class="row-actions">
+                    <button type="button" class="button primary small git-pipe-run" data-id="${esc(p.id)}" data-name="${esc(p.name)}">${icon('play')} Deploy</button>
+                    ${p.lastDeploy?`<button type="button" class="button secondary small git-pipe-logs" data-id="${esc(p.id)}">Logs</button>`:''}
+                    <button type="button" class="button danger small git-pipe-del" data-id="${esc(p.id)}" data-name="${esc(p.name)}" aria-label="Delete ${esc(p.name)}">${icon('trash')}</button>
+                  </div>
+                </div>
+              </div>`;
+            }).join('')}</div>` : '<p class="muted u-text-sm">No auto-deploy pipelines configured yet. Click <strong>New Pipeline</strong> to connect a Gitea webhook for automated pull, test, build, health-check &amp; auto-rollback.</p>'}
+          </div>
+        </div>
+
         <details class="git-guide-box">
           <summary class="git-guide-summary">
             <span class="git-guide-title">${icon('shield')} Dual-push &amp; offline backup guide</span>
@@ -731,6 +788,84 @@ git push origin main</pre>
     renderRepoRows();
 
     bind('git-refresh-btn', gitPage);
+
+    bind('git-new-pipeline-btn', () => {
+      openModal('New Auto-Deploy Pipeline (Gitea CI/CD)', `
+        <form id="git-pipe-form" class="modal-form">
+          <div class="modal-body git-modal-form">
+            <div class="form-grid">
+              <label>Pipeline Name<input id="gp-name" placeholder="e.g. Portfolio Production" required></label>
+              <label>Gitea Repo (owner/name)<input id="gp-repo" placeholder="e.g. cyber/my-app" required></label>
+            </div>
+            <div class="form-grid">
+              <label>Branch<input id="gp-branch" value="main" required></label>
+              <label>Host Working Directory<input id="gp-dir" placeholder="/opt/apps/my-app" required></label>
+            </div>
+            <label>Test Command (optional)<input id="gp-test" placeholder="e.g. npm test"></label>
+            <label>Build Command (optional)<input id="gp-build" placeholder="e.g. npm run build"></label>
+            <label>Deploy / Restart Command (optional)<input id="gp-deploy" placeholder="e.g. docker compose up -d --build"></label>
+            <label>Post-Deploy Health URL (triggers auto-rollback on failure)<input id="gp-health" placeholder="e.g. http://127.0.0.1:3005/health"></label>
+            <p class="form-error" role="alert"></p>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="button secondary" data-modal-close>Cancel</button>
+            <button type="submit" class="button primary">${icon('plus')} Create Pipeline</button>
+          </div>
+        </form>
+      `);
+      form('git-pipe-form', async () => {
+        const res = await post('/api/git/deploy', {
+          name: $('#gp-name').value.trim(),
+          repo: $('#gp-repo').value.trim(),
+          branch: $('#gp-branch').value.trim() || 'main',
+          workDir: $('#gp-dir').value.trim(),
+          testCmd: $('#gp-test').value.trim(),
+          buildCmd: $('#gp-build').value.trim(),
+          deployCmd: $('#gp-deploy').value.trim(),
+          healthUrl: $('#gp-health').value.trim()
+        });
+        openModal('Pipeline Created · Save Gitea Webhook Secret', `
+          <div class="modal-body git-modal-form">
+            <p class="field-help">In Gitea → Repository Settings → Webhooks → Add Webhook (Gitea), paste the URL and HMAC secret below. The secret is shown only once.</p>
+            <label>Target Webhook URL<input readonly value="${esc(res.webhookUrl || (webhookBase + encodeURIComponent(res.id)))}"></label>
+            <label>HMAC-SHA256 Secret<input readonly value="${esc(res.webhookSecret || '')}"></label>
+          </div>
+          <div class="form-actions"><button type="button" class="button primary" data-modal-close>Done</button></div>
+        `);
+        notify('Auto-deploy pipeline created.');
+        await gitPage();
+      });
+    });
+
+    $$('.git-pipe-copy').forEach(btn => {
+      btn.onclick = () => {
+        const u = btn.dataset.hook;
+        if (navigator.clipboard) navigator.clipboard.writeText(u).then(() => notify('Copied webhook URL.')).catch(() => prompt('Copy Webhook URL:', u));
+        else prompt('Copy Webhook URL:', u);
+      };
+    });
+    $$('.git-pipe-run').forEach(btn => {
+      btn.onclick = action(async () => {
+        if (!await confirmOperation(`Run pipeline "${btn.dataset.name}" now?`, 'Pulls latest branch commits, runs test/build/deploy steps, verifies health URL, and rolls back on failure.', 'Deploy now')) return;
+        const job = await post('/api/git/deploy/trigger', { id: btn.dataset.id, confirm: true });
+        watch(job, null, () => gitPage());
+      });
+    });
+    $$('.git-pipe-logs').forEach(btn => {
+      btn.onclick = () => {
+        const p = pipelines.find(x => x.id === btn.dataset.id);
+        if (!p?.lastDeploy) return;
+        openModal(`Deploy Logs · ${p.name}`, `<div class="modal-body"><p class="field-help">Status: <strong>${esc(p.lastDeploy.status)}</strong> · Commit: <code>${esc(p.lastDeploy.commit||'—')}</code> · ${esc(new Date(p.lastDeploy.at).toLocaleString())}</p><pre>${esc(p.lastDeploy.output || p.lastDeploy.error || 'No log output.')}</pre></div><div class="form-actions"><button type="button" class="button primary" data-modal-close>Close</button></div>`, 'editor');
+      };
+    });
+    $$('.git-pipe-del').forEach(btn => {
+      btn.onclick = action(async () => {
+        if (!await confirmOperation(`Delete pipeline "${btn.dataset.name}"?`, 'Removes this auto-deploy configuration and its history.', 'Delete pipeline')) return;
+        await post('/api/git/deploy/delete', { id: btn.dataset.id, confirm: true });
+        notify('Deploy pipeline deleted.');
+        await gitPage();
+      });
+    });
 
     $$('[data-git-filter]').forEach(btn => {
       btn.onclick = () => {
@@ -1026,6 +1161,8 @@ async function backupsPage(){
           ${pill(cfg.encryptionPassword?'AES-256-GCM Ready':'No Encryption Password',cfg.encryptionPassword?'green':'amber')}
         </div>
         <div class="ops-header-actions">
+          ${button('backup-local-run-btn','Run Local Snapshot','play','secondary small')}
+          ${button('backup-local-drill-btn','Run Restore Drill','check','secondary small')}
           ${button('backup-run-modal-btn','Run Cloud Backup','disk','primary small')}
           ${button('backup-refresh-btn','Refresh','refresh','secondary small')}
         </div>
@@ -1081,6 +1218,7 @@ async function backupsPage(){
           </div>
         </div>
         <div class="card-pad u-flex-col">
+          <div id="backup-restore-drill-out" class="restore-drill-box" hidden></div>
           <div class="ops-section-box">
             <div>
               <strong class="u-text-sm">Covered Assets (${(local.coveredAssets||[]).length})</strong>
@@ -1188,6 +1326,31 @@ async function backupsPage(){
 
     bind('backup-refresh-btn',backupsPage);
     if($('#backup-dismiss-outcome'))bind('backup-dismiss-outcome',()=>{lastCloudBackupOutcome=null;backupsPage();});
+
+    bind('backup-local-run-btn',action(async()=>{
+      if(!await confirmOperation('Run local nightly snapshot now?','Executes /usr/local/sbin/cyberpross-nightly-backup.sh to create a fresh local snapshot under /mnt/Main1/Backups/daily.','Run Snapshot'))return;
+      const job=await post('/api/backup/local/run',{confirm:true});
+      watch(job,null,()=>backupsPage());
+    }));
+
+    bind('backup-local-drill-btn',action(async()=>{
+      if(!await confirmOperation('Run disposable Restore Verification Drill?','Verifies every .tar.gz archive in the latest local backup and extracts embedded SQLite databases to a temporary folder to run PRAGMA integrity_check without touching production files.','Run Restore Drill'))return;
+      const out=$('#backup-restore-drill-out');
+      if(out){out.hidden=false;out.innerHTML='<p class="muted">Running archive &amp; SQLite PRAGMA integrity_check drill…</p>';}
+      const res=await post('/api/backup/local/verify',{confirm:true});
+      if(out){
+        out.hidden=false;
+        out.innerHTML=`
+          <div class="subheading"><strong>Restore Drill Result (${esc(res.latestDate||'—')})</strong>${pill(res.ok?'VERIFIED OK':'FAILED',res.ok?'green':'red')}</div>
+          <div class="ops-pill-list">
+            ${(res.archiveChecks||[]).map(a=>pill(`${a.archive}: ${a.ok?`${a.entryCount} files`:'FAILED'}`,a.ok?'green':'red')).join('')}
+          </div>
+          ${(res.sqliteChecks||[]).length?`<div class="ops-pill-list">${res.sqliteChecks.map(d=>pill(`SQLite ${d.db}: ${d.verdict}`,d.ok?'green':'red')).join('')}</div>`:''}
+          <small class="muted">Completed in ${res.durationMs||0} ms · Temporary extraction directory automatically cleaned up.</small>
+        `;
+      }
+      notify(res.ok?'Restore drill passed: all archives and SQLite databases verified!':'Restore drill detected issues; inspect results.');
+    }));
 
     form('backup-config-form',async e=>{
       const f=Object.fromEntries(new FormData(e));
@@ -1915,25 +2078,78 @@ function initAiAssistant(){
         }
       } else {
         const selectedModel=$('#ai-drawer-model')?.value||'cp-lgb';
-        const aiRes=await post('/api/grafana/ai',{prompt,model:selectedModel,history:copilotHistory.slice(-8),confirm:true}).catch(async()=>{
-          const g=await api('/api/ai/graph?action=digest').catch(()=>null);
-          return {answer:`Server telemetry digest: ${g?.containers?.length||0} containers, ${g?.websites?.length||0} websites. Inbuilt zero-load telemetry active.`,provider:'local',model:'graphify-digest'};
-        });
-        if(aiRes&&aiRes.answer){
-          plainAnswer=aiRes.answer;
-          const speedTag=aiRes.tokensPerSec?`${aiRes.tokensPerSec} tok/s`:(aiRes.latencyMs?`${(aiRes.latencyMs/1000).toFixed(1)}s`:'');
-          const provLabel=aiRes.provider==='cp-lgb'?`CP-LGB · ${aiRes.model||'cp-lgb'}${speedTag?' · '+speedTag:''}`:`${aiRes.provider||'local'} · ${aiRes.model||'AI'}`;
-          const ragTag=Array.isArray(aiRes.ragHits)&&aiRes.ragHits.length?pill('RAG: '+aiRes.ragHits.slice(0,2).join(', '),'blue'):'';
-          replyText=`<div class="ai-reply-header">${pill(provLabel,aiRes.provider==='cp-lgb'?'green':'blue')}${aiRes.localZeroCost?pill('$0 Local','green'):''}${ragTag}</div><div class="ai-reply-body">${formatCopilotReply(aiRes.answer)}</div>`;
-          if(Array.isArray(aiRes.actions)&&aiRes.actions.length>0){
-            replyText+=`<div class="ai-quick-actions">`+
-              aiRes.actions.map(act=>`<button type="button" class="button small secondary ai-action-btn" data-act-id="${esc(act.id)}" data-act-kind="${esc(act.kind||'')}" data-act-mode="${esc(act.mode||act.pollMode||'')}" data-act-target="${esc(act.target||'')}">${esc(act.label)}</button>`).join('')+
-              `</div>`;
+        const bubble=botMsg.querySelector('.ai-msg-bubble');
+        let streamed='',meta={provider:'cp-lgb',model:selectedModel,ragHits:[],toolsUsed:[],actions:[]},doneInfo=null;
+        const toolStates=new Map();
+        const renderStreamBubble=()=>{
+          const toolHtml=toolStates.size?`<div class="ai-tool-pills">${[...toolStates.values()].map(t=>`<span class="ai-tool-pill ${esc(t.status)}">${t.status==='running'?'⏳':t.status==='done'?'✓':'⚠'} ${esc(t.label)}${t.summary?' · '+esc(t.summary):''}</span>`).join('')}</div>`:'';
+          const info=doneInfo||meta;
+          const speedTag=info.tokensPerSec?`${info.tokensPerSec} tok/s`:(info.latencyMs?`${(info.latencyMs/1000).toFixed(1)}s`:'');
+          const prov=info.provider||info.providerUsed||'cp-lgb';
+          const mdl=info.model||info.modelUsed||selectedModel;
+          const provLabel=prov==='cp-lgb'?`CP-LGB · ${mdl}${speedTag?' · '+speedTag:''}`:`${prov} · ${mdl}`;
+          const ragTag=Array.isArray(info.ragHits)&&info.ragHits.length?pill('RAG: '+info.ragHits.slice(0,2).join(', '),'blue'):'';
+          const bodyHtml=streamed?formatCopilotReply(streamed):'<i class="status-dot"></i> Streaming response…';
+          const actList=Array.isArray(info.actions)?info.actions:[];
+          const actHtml=doneInfo&&actList.length?`<div class="ai-quick-actions">${actList.map(act=>`<button type="button" class="button small secondary ai-action-btn" data-act-id="${esc(act.id)}" data-act-kind="${esc(act.kind||'')}" data-act-mode="${esc(act.mode||act.pollMode||'')}" data-act-target="${esc(act.target||'')}">${esc(act.label)}</button>`).join('')}</div>`:'';
+          bubble.innerHTML=`<div class="ai-reply-header">${pill(provLabel,prov==='cp-lgb'?'green':'blue')}${info.localZeroCost!==false&&prov==='cp-lgb'?pill('$0 Local','green'):''}${ragTag}</div>${toolHtml}<div class="ai-reply-body">${bodyHtml}</div>${actHtml}`;
+          messagesEl.scrollTop=messagesEl.scrollHeight;
+        };
+
+        let usedStream=false;
+        try{
+          const resp=await fetch('/api/grafana/ai/stream',{
+            method:'POST',
+            credentials:'same-origin',
+            headers:{'Content-Type':'application/json','X-Panel-Intent':'manage'},
+            body:JSON.stringify({prompt,model:selectedModel,history:copilotHistory.slice(-8),confirm:true})
+          });
+          if(resp.ok&&resp.body){
+            usedStream=true;
+            const reader=resp.body.getReader();
+            const decoder=new TextDecoder();
+            let buf='';
+            while(true){
+              const {done,value}=await reader.read();
+              if(done)break;
+              buf+=decoder.decode(value,{stream:true});
+              const parts=buf.split('\n');
+              buf=parts.pop()||'';
+              for(const rawLine of parts){
+                const line=rawLine.trim();
+                if(!line.startsWith('data:'))continue;
+                try{
+                  const ev=JSON.parse(line.slice(5).trim());
+                  if(ev.tool){toolStates.set(ev.tool.name,ev.tool);renderStreamBubble();}
+                  else if(ev.meta){meta={...meta,...ev.meta};renderStreamBubble();}
+                  else if(ev.delta){streamed+=ev.delta;renderStreamBubble();}
+                  else if(ev.done){doneInfo=ev;if(!streamed&&ev.answer)streamed=ev.answer;renderStreamBubble();}
+                  else if(ev.error){streamed=`⚠️ ${ev.error}`;doneInfo={provider:'error',model:selectedModel};renderStreamBubble();}
+                }catch{}
+              }
+            }
+          }
+        }catch{}
+
+        if(!usedStream||!streamed.trim()){
+          const aiRes=await post('/api/grafana/ai',{prompt,model:selectedModel,history:copilotHistory.slice(-8),confirm:true}).catch(async()=>{
+            const g=await api('/api/ai/graph?action=digest').catch(()=>null);
+            return {answer:`Server telemetry digest: ${g?.containers?.length||0} containers, ${g?.websites?.length||0} websites. Inbuilt zero-load telemetry active.`,provider:'local',model:'graphify-digest'};
+          });
+          if(aiRes&&aiRes.answer){
+            plainAnswer=aiRes.answer;
+            doneInfo=aiRes;
+            streamed=aiRes.answer;
+            renderStreamBubble();
+          } else {
+            replyText='No response received from AI assistant.';
+            plainAnswer=replyText;
+            bubble.innerHTML=replyText;
           }
         } else {
-          replyText='No response received from AI assistant.';
-          plainAnswer=replyText;
+          plainAnswer=streamed.trim();
         }
+        replyText=null;
       }
 
       if(plainAnswer){
@@ -1942,7 +2158,7 @@ function initAiAssistant(){
         if(copilotHistory.length>16)copilotHistory=copilotHistory.slice(-16);
       }
 
-      botMsg.querySelector('.ai-msg-bubble').innerHTML=replyText;
+      if(replyText!==null)botMsg.querySelector('.ai-msg-bubble').innerHTML=replyText;
       botMsg.querySelectorAll('.ai-action-btn').forEach(btn=>{
         btn.onclick=async()=>{
           const kind=btn.dataset.actKind;
@@ -1984,4 +2200,116 @@ function formatCopilotReply(raw){
     .replace(/\n/g,'<br>');
   blocks.forEach((b,i)=>{html=html.replace(`@@AI_CODE_BLOCK_${i}@@`,b);});
   return html;
+}
+
+function initCommandPalette(){
+  const overlay=$('#cmdk-overlay');
+  const input=$('#cmdk-input');
+  const listEl=$('#cmdk-list');
+  const trigger=$('#cmdk-trigger');
+  if(!overlay||!input||!listEl)return;
+
+  let items=[];
+  let activeIdx=0;
+  let liveCache=null;
+  let liveStamp=0;
+
+  const staticCommands=()=>[
+    {group:'Navigate',title:'Overview',sub:'Host CPU, RAM, GPU, network & storage telemetry',run:()=>route('overview')},
+    {group:'Navigate',title:'Monitoring · Uptime & SSL',sub:'HTTP/TCP endpoint probes & TLS expiry monitor',run:()=>{monitoringCategory='uptime';route('monitoring');}},
+    {group:'Navigate',title:'Monitoring · Log Explorer',sub:'Unified Docker, Nginx & systemd log correlator',run:()=>{monitoringCategory='logs';route('monitoring');}},
+    {group:'Navigate',title:'Monitoring · Health & SMART Disks',sub:'Autonomous health monitor, SMART drives & asset inventory',run:()=>{monitoringCategory='health';route('monitoring');}},
+    {group:'Navigate',title:'Docker · Containers',sub:'Manage containers, logs & asset inspector',run:()=>{dockerTab='containers';route('docker');}},
+    {group:'Navigate',title:'Docker · Local Registry',sub:'Self-hosted container registry & garbage collection',run:()=>{dockerTab='registry';route('docker');}},
+    {group:'Navigate',title:'Websites & Reverse Proxies',sub:'Sites, SSL certificates & Wapiti web security scans',run:()=>{websiteTab='sites';websiteCategory='all';route('websites');}},
+    {group:'Navigate',title:'Git Server & CI/CD Pipelines',sub:'Local Gitea repos, mirrors & webhook auto-deploy',run:()=>route('git')},
+    {group:'Navigate',title:'FTP & Transfer',sub:'Pure-FTPd accounts, folder mapping & HTTPS portal',run:()=>{ftpTab='accounts';route('ftp');}},
+    {group:'Navigate',title:'AI Engine · Overview',sub:'Local CP-LGB workers, GGUF models & telemetry',run:()=>{aiEngineTab='overview';route('ai-engine');}},
+    {group:'Navigate',title:'AI Engine · Sandbox & VM',sub:'Rust Virtual Browser, Firejail & KVM Micro-VM',run:()=>{aiEngineTab='sandbox';route('ai-engine');}},
+    {group:'Navigate',title:'System · Terminal',sub:'Interactive root PTY shell',run:()=>{sub='terminal';route('system');}},
+    {group:'Navigate',title:'System · Backups & Restore Drill',sub:'Nightly local snapshots, restore drill & S3 cloud backups',run:()=>{sub='backups';route('system');}},
+    {group:'Navigate',title:'System · Scheduled Tasks (Cron)',sub:'Cron jobs, timezone & execution history',run:()=>{sub='cron';route('system');}},
+    {group:'Navigate',title:'System · Alerts & Notifications',sub:'SMTP, Telegram, Discord, Slack & alert history',run:()=>{sub='notifications';route('system');}},
+    {group:'Navigate',title:'My Account & Active Sessions',sub:'Password, MFA & signed-in browser sessions',run:async()=>{me=await api('/api/me');account();}},
+    {group:'Quick Actions',title:'Toggle Operations Copilot (Alt+A)',sub:'Open local CP-LGB streaming assistant',run:()=>{const d=$('#ai-assistant-drawer');if(d){d.hidden=!d.hidden;if(!d.hidden)$('#ai-drawer-input')?.focus();}}},
+    {group:'Quick Actions',title:'Toggle Light / Dark Theme',sub:'Switch interface color scheme',run:()=>{const cur=document.documentElement.dataset.theme==='dark'?'light':'dark';applyAppearanceSettings({theme:cur});}},
+    {group:'Quick Actions',title:'Probe All Uptime Monitors Now',sub:'Run immediate HTTP/TCP checks across all monitors',run:async()=>{await post('/api/uptime/probe',{});notify('All uptime probes refreshed.');monitoringCategory='uptime';route('monitoring');}}
+  ];
+
+  async function loadLiveEntities(){
+    if(liveCache&&Date.now()-liveStamp<25000)return liveCache;
+    const [dock,web,git,up]=await Promise.all([
+      api('/api/docker').catch(()=>({containers:[]})),
+      api('/api/websites').catch(()=>({sites:[],external:[]})),
+      api('/api/git/status').catch(()=>({repos:[]})),
+      api('/api/uptime').catch(()=>({items:[]}))
+    ]);
+    const dyn=[];
+    for(const c of (dock.containers||[]).slice(0,25)){
+      dyn.push({group:'Containers',title:c.Names,sub:`${c.State} · ${c.Image}`,run:()=>{if(typeof window.openAssetInspectorModal==='function')window.openAssetInspectorModal('container',c.Names,c.Names);else{dockerTab='containers';route('docker');}}});
+    }
+    const allSites=[...(web.sites||[]),...(web.external||[])];
+    for(const s of allSites.slice(0,25)){
+      const dom=s.domains?.[0]||s.name;
+      if(!dom)continue;
+      dyn.push({group:'Websites',title:dom,sub:`${s.type||'site'} · Inspect exposure, backup & Wapiti scan`,run:()=>{if(typeof window.openAssetInspectorModal==='function')window.openAssetInspectorModal('website',dom,dom);else route('websites');}});
+    }
+    for(const r of (git.repos||[]).slice(0,25)){
+      dyn.push({group:'Git Repositories',title:r.fullName||r.name,sub:r.mirror?'GitHub mirror':'Local Gitea repo',run:()=>route('git')});
+    }
+    for(const u of (up.items||[]).slice(0,15)){
+      dyn.push({group:'Uptime Probes',title:u.name,sub:`${u.lastStatus.toUpperCase()} · ${u.target}`,run:()=>{monitoringCategory='uptime';route('monitoring');}});
+    }
+    liveCache=dyn;
+    liveStamp=Date.now();
+    return dyn;
+  }
+
+  function renderList(){
+    const q=input.value.trim().toLowerCase();
+    const all=[...staticCommands(),...(liveCache||[])];
+    items=q?all.filter(it=>(it.title+' '+it.sub+' '+it.group).toLowerCase().includes(q)).slice(0,24):all.slice(0,18);
+    if(activeIdx>=items.length)activeIdx=0;
+    if(!items.length){listEl.innerHTML='<div class="cmdk-empty">No matching views, assets, or actions.</div>';return;}
+    let lastGroup='',html='';
+    items.forEach((it,idx)=>{
+      if(it.group!==lastGroup){lastGroup=it.group;html+=`<div class="cmdk-group-label">${esc(it.group)}</div>`;}
+      html+=`<button type="button" class="cmdk-item ${idx===activeIdx?'active':''}" data-cmdk-idx="${idx}" role="option" aria-selected="${idx===activeIdx?'true':'false'}"><span class="cmdk-item-copy"><strong>${esc(it.title)}</strong><small>${esc(it.sub)}</small></span><span class="muted tiny">${esc(it.group)}</span></button>`;
+    });
+    listEl.innerHTML=html;
+    listEl.querySelectorAll('[data-cmdk-idx]').forEach(btn=>{
+      btn.onclick=()=>{const i=Number(btn.dataset.cmdkIdx);close();items[i]?.run();};
+    });
+  }
+
+  function open(){
+    if(!me||!me.username||document.body.classList.contains('auth-mode'))return;
+    overlay.hidden=false;
+    input.value='';
+    activeIdx=0;
+    renderList();
+    input.focus();
+    loadLiveEntities().then(()=>{if(!overlay.hidden)renderList();}).catch(()=>{});
+  }
+  function close(){overlay.hidden=true;}
+
+  if(trigger)trigger.onclick=open;
+  overlay.addEventListener('click',e=>{if(e.target===overlay)close();});
+  input.addEventListener('input',()=>{activeIdx=0;renderList();});
+  input.addEventListener('keydown',e=>{
+    if(e.key==='ArrowDown'){e.preventDefault();if(items.length){activeIdx=(activeIdx+1)%items.length;renderList();}}
+    else if(e.key==='ArrowUp'){e.preventDefault();if(items.length){activeIdx=(activeIdx-1+items.length)%items.length;renderList();}}
+    else if(e.key==='Enter'){e.preventDefault();const picked=items[activeIdx];if(picked){close();picked.run();}}
+    else if(e.key==='Escape'){e.preventDefault();close();}
+  });
+  document.addEventListener('keydown',e=>{
+    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){
+      if(document.activeElement?.closest('#term-ide,.xterm'))return;
+      if(!me||!me.username||document.body.classList.contains('auth-mode'))return;
+      e.preventDefault();
+      if(overlay.hidden)open();else close();
+    }else if(e.key==='Escape'&&!overlay.hidden){
+      close();
+    }
+  });
 }

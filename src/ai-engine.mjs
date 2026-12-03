@@ -395,11 +395,30 @@ export function createAiEngine({
     });
   }
 
+  async function gatewayStream(endpoint, {method = 'POST', body, timeoutMs = 90000, signal} = {}) {
+    if (typeof endpoint !== 'string' || !endpoint.startsWith('/')) {
+      throw bad('Invalid AI Engine endpoint');
+    }
+    const token = await readMgmtToken();
+    const headers = {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+      ...(token ? {'X-CP-LGB-Mgmt-Token': token} : {})
+    };
+    return request(gatewayUrl + endpoint, {
+      method,
+      headers,
+      ...(body !== undefined ? {body: JSON.stringify(body)} : {}),
+      signal: signal || AbortSignal.timeout(timeoutMs)
+    });
+  }
+
   return {
     serviceStatus,
     serviceAction,
     serviceLogs,
     gatewayFetch,
+    gatewayStream,
     overview,
     versionInfo,
     readConfigFallback,

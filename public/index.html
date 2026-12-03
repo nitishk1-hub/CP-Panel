@@ -114,9 +114,11 @@
     </button>
     <div class="monitoring-subnav" aria-label="Monitoring categories" data-admin>
       <button class="nav-link nav-child" data-view="monitoring" data-monitoring-nav="console" aria-label="Console" title="Live host monitoring console"><span data-icon="cpu"></span><span class="nav-text">Console</span></button>
+      <button class="nav-link nav-child" data-view="monitoring" data-monitoring-nav="uptime" aria-label="Uptime &amp; SSL" title="HTTP/TCP uptime probes and TLS certificate expiry monitor"><span data-icon="globe"></span><span class="nav-text">Uptime &amp; SSL</span></button>
+      <button class="nav-link nav-child" data-view="monitoring" data-monitoring-nav="logs" aria-label="Log Explorer" title="Unified Nginx, Docker and systemd log correlator"><span data-icon="terminal"></span><span class="nav-text">Log Explorer</span></button>
       <button class="nav-link nav-child" data-view="monitoring" data-monitoring-nav="setup" aria-label="Setup &amp; AI" title="AI Copilot and telemetry settings"><span data-icon="key"></span><span class="nav-text">Setup &amp; AI</span></button>
       <button class="nav-link nav-child" data-view="monitoring" data-monitoring-nav="metrics" aria-label="Metrics &amp; Graphify" title="Prometheus metrics and Graphify"><span data-icon="overview"></span><span class="nav-text">Metrics &amp; Graphify</span></button>
-      <button class="nav-link nav-child" data-view="monitoring" data-monitoring-nav="health" aria-label="Health &amp; Repairs" title="System health and self-repairs"><span data-icon="check"></span><span class="nav-text">Health &amp; Repairs</span></button>
+      <button class="nav-link nav-child" data-view="monitoring" data-monitoring-nav="health" aria-label="Health &amp; Repairs" title="System health, SMART disks and self-repairs"><span data-icon="check"></span><span class="nav-text">Health &amp; Repairs</span></button>
     </div>
 
     <div class="nav-group-label">Administration</div>
@@ -172,6 +174,11 @@
     </div>
 
     <div class="header-actions">
+      <button id="cmdk-trigger" class="cmdk-trigger" type="button" aria-label="Quick jump command palette" title="Search views, websites, containers, repos &amp; actions (Ctrl+K)">
+        <span data-icon="search"></span>
+        <span>Quick jump…</span>
+        <kbd class="cmdk-kbd">Ctrl+K</kbd>
+      </button>
       <span class="connection" title="Live authenticated session">
         <i class="status-dot"></i>Live session
       </span>
@@ -272,6 +279,17 @@
     </form>
   </div>
 </main>
+
+<div id="cmdk-overlay" class="cmdk-overlay" hidden role="dialog" aria-modal="true" aria-label="Quick jump command palette">
+  <div class="cmdk-box">
+    <div class="cmdk-input-row">
+      <span data-icon="search"></span>
+      <input id="cmdk-input" type="search" placeholder="Jump to any view, website, container, Gitea repo, or action…" autocomplete="off">
+      <kbd class="cmdk-kbd">Esc</kbd>
+    </div>
+    <div id="cmdk-list" class="cmdk-list" role="listbox"></div>
+  </div>
+</div>
 
 <dialog id="modal" class="modal" aria-labelledby="modal-title"></dialog>
 <script src="/docker-workspace.js"></script>

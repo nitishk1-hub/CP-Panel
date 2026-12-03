@@ -192,7 +192,7 @@ export function grafanaSecurityDashboard(){
  };
 }
 
-export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerStream,request=fetch,isAdministrator=()=>process.getuid?.()===0,healthRetries=25,healthRetryDelayMs=800,localAi=null,knowledgeSearch=null}={}){
+export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerStream,request=fetch,isAdministrator=()=>process.getuid?.()===0,healthRetries=25,healthRetryDelayMs=800,localAi=null,localAiStream=null,diagTools=null,knowledgeSearch=null}={}){
  const dir=path.join(dataDir,'grafana'),settingsFile=path.join(dir,'settings.json'),envFile=path.join(dir,'grafana.env'),promTokenFile=path.join(dir,'prom.token'),aiFile=path.join(dir,'ai.json');
  const dashboardFile=path.join(dir,'dashboards','cyberpross-overview.json');
  const securityDashboardFile=path.join(dir,'dashboards','cyberpross-security.json');
@@ -710,9 +710,9 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
   const systemInstruction=isCasualChat
    ?'You are the CyberPross Operations Copilot inside CP-Panel, running privately on local CP-LGB hardware ($0 external cost). Respond naturally, warmly, and concisely in 1–2 sentences of plain English. Do NOT output bash or code blocks for greetings or casual chat. Briefly mention you can help with live server telemetry, Docker containers, Linux commands, logs, and deployments.'
    :'You are the CyberPross Operations Copilot inside CP-Panel, running privately on local CP-LGB hardware ($0 external cost).\nRULES:\n- Answer naturally and concisely in plain English. Do NOT wrap ordinary replies or greetings in bash code blocks.\n- When the user asks about live server status, CPU/RAM/GPU/disk, or containers, answer directly from the Live Host Telemetry provided.\n- When the user asks for Linux/Ubuntu/Docker/network commands, scripts, or troubleshooting steps, provide exact, verified, copy-pasteable commands in fenced bash blocks with brief explanations.\n- Use the Verified Local Knowledge Excerpts below only when directly relevant to the request, and never invent flags or commands.'+(ragResult.context?'\n\nVerified Local Knowledge Excerpts:\n'+ragResult.context:'');
-  const userMessage=isCasualChat
-   ?`Host: ${compactContext.host?.hostname||'server'}.\nUser message: ${cleanPrompt}`
-   :`Live Host Telemetry:\n${JSON.stringify(compactContext)}\n\nAdmin request: ${cleanPrompt}`;
+   const userMessage=isCasualChat
+    ?`Host: ${compactContext.host?.hostname||'server'}.\nUser message: ${cleanPrompt}`
+    :`Live Host Telemetry:\n${JSON.stringify(compactContext)}${b._diagContext?'\n\nLive Diagnostic Tool Results:\n'+b._diagContext:''}\n\nAdmin request: ${cleanPrompt}`;
   const chatHistory=Array.isArray(b.history)
    ?b.history
      .filter(m=>m&&(m.role==='user'||m.role==='assistant')&&typeof m.content==='string'&&m.content.trim())
@@ -876,5 +876,188 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
   req.pipe(upstream);
  }
 
- return {status,readSettings,saveSettings,saveAiSettings,askAi,provision,install,control,logs,getPromToken,recordSnapshot,handlePromApi,proxyHttp};
+ async function streamAi(b={},collectContext=async()=>({}),res){
+  const prompt=String(b.prompt||'').trim();
+  if(!prompt||prompt.length>2000)throw bad('Enter an AI question or control instruction (up to 2,000 characters)');
+  res.writeHead(200,{
+   'Content-Type':'text/event-stream; charset=utf-8',
+   'Cache-Control':'no-store',
+   'Connection':'keep-alive',
+   'X-Accel-Buffering':'no'
+  });
+  const emit=obj=>{
+   if(!res.writableEnded&&!res.destroyed){
+    res.write('data: '+JSON.stringify(obj)+'\n\n');
+   }
+  };
+  const ac=new AbortController();
+  res.on('close',()=>{try{ac.abort();}catch{}});
+
+  try{
+   const [ctx,aiCfg,st]=await Promise.all([collectContext(),readAiConfig(),status()]);
+   const sec=securitySummaryMetrics(ctx.security);
+   const q=prompt.toLowerCase();
+   const actions=[];
+   if(/low[-\s]?load|offload|reduce\s+load|polling/i.test(q)){
+    actions.push({id:'poll-low-load',label:'Switch Panel to Low-Load (15s)',kind:'poll',pollMode:'low-load'});
+    actions.push({id:'poll-offloaded',label:'Switch Panel to Offloaded (60s)',kind:'poll',pollMode:'offloaded'});
+   }
+   if(/health|scan|doctor|check\s+server/i.test(q)){
+    actions.push({id:'health-scan',label:'Run Deep Server Health Scan',kind:'health'});
+   }
+   if(/overview|dashboard|telemetry|metrics|monitor(?:ing)?/i.test(q)){
+    actions.push(st.active
+     ?{id:'open-overview-dash',label:'View Server Overview in Grafana',kind:'dashboard',target:st.dashboardURL}
+     :{id:'open-monitoring-console',label:'Open Monitoring Console',kind:'dashboard',target:'#/monitoring/console'});
+   }
+
+   let cleanPrompt=prompt;
+   let localAlias=typeof b.model==='string'&&b.model.trim()?b.model.trim():'cp-lgb';
+   const slashMatch=prompt.match(/^\/(fast|1\.5b|hybrid|gpu|0\.5b|coder|3b|parallel|auto)(?:\s+([\s\S]*))?$/i);
+   if(slashMatch){
+    const cmd=slashMatch[1].toLowerCase();
+    cleanPrompt=(slashMatch[2]||'').trim()||'Confirm active local model and server status.';
+    if(['fast','1.5b','hybrid'].includes(cmd))localAlias='cp-lgb-fast';
+    else if(['gpu','0.5b'].includes(cmd))localAlias='cp-lgb-gpu';
+    else if(['coder','3b'].includes(cmd))localAlias='cp-lgb-coder';
+    else if(cmd==='parallel')localAlias='cp-lgb-parallel';
+    else localAlias='cp-lgb';
+   }
+
+   const isCasualChat=/^(?:hi+|hello+|hey+|yo+|hola|sup|good\s+(?:morning|afternoon|evening|night)|how\s+are\s+you(?:\s+doing)?|what(?:'s|\s+is)\s+up|thanks?(?:\s+you)?|ok(?:ay)?|cool|nice|great|bye|goodbye|who\s+are\s+you|what\s+can\s+you\s+do|help)[!?.~,\s]*$/i.test(cleanPrompt);
+   const shouldSearchRag=!isCasualChat&&cleanPrompt.length>=4;
+   let ragResult={hits:[],context:'',elapsedMs:0};
+   if(shouldSearchRag&&typeof knowledgeSearch==='function'){
+    try{ragResult=knowledgeSearch(cleanPrompt,{limit:3,maxChars:1600})||{hits:[],context:'',elapsedMs:0};}catch{}
+   }
+
+   // Run read-only diagnostic tools when prompt asks about uptime, SMART disks, security findings, or logs
+   const toolsUsed=[];
+   const diagParts=[];
+   if(!isCasualChat&&diagTools&&typeof diagTools==='object'){
+    const wanted=[];
+    if(/\b(uptime|probe|down|ssl|tls|cert|endpoint|latency|website)\b/i.test(cleanPrompt)&&typeof diagTools.uptime==='function')wanted.push({name:'uptime',label:'Uptime & SSL Probes',fn:diagTools.uptime});
+    if(/\b(disk|smart|nvme|ssd|hdd|drive|storage|sector|wear)\b/i.test(cleanPrompt)&&typeof diagTools.smart==='function')wanted.push({name:'smart',label:'SMART Disk Health',fn:diagTools.smart});
+    if(/\b(security|scan|cve|vuln|finding|trivy|wapiti|bandit|gitleaks|secret)\b/i.test(cleanPrompt)&&typeof diagTools.findings==='function')wanted.push({name:'findings',label:'Security Findings',fn:diagTools.findings});
+    if(/\b(log|logs|error|errors|crash|journal|fail|failed|500|502|503|traceback)\b/i.test(cleanPrompt)&&typeof diagTools.logs==='function')wanted.push({name:'logs',label:'Correlated Service Logs',fn:diagTools.logs});
+
+    for(const t of wanted.slice(0,3)){
+     emit({tool:{name:t.name,label:t.label,status:'running'}});
+     try{
+      const out=await t.fn(cleanPrompt);
+      const summary=typeof out?.summary==='string'?out.summary:`Checked ${t.label}`;
+      const snippet=typeof out?.snippet==='string'?out.snippet:JSON.stringify(out).slice(0,900);
+      diagParts.push(`[${t.label}]\n${snippet}`);
+      toolsUsed.push({name:t.name,label:t.label,summary});
+      emit({tool:{name:t.name,label:t.label,status:'done',summary}});
+     }catch(err){
+      emit({tool:{name:t.name,label:t.label,status:'error',summary:err.message||'unavailable'}});
+     }
+    }
+   }
+
+   const diagContext=diagParts.join('\n\n').slice(0,2200);
+   const compactContext={
+    host:ctx.metrics?{hostname:ctx.metrics.hostname,cpuPercent:Number((ctx.metrics.cpu||0).toFixed(1)),ramUsedGiB:Number(((ctx.metrics.memory?.used||0)/1024**3).toFixed(2)),ramTotalGiB:Number(((ctx.metrics.memory?.total||0)/1024**3).toFixed(2)),diskFreeGiB:Number(((ctx.metrics.disk?.available||0)/1024**3).toFixed(2)),gpus:ctx.metrics.gpus?.count?ctx.metrics.gpus.gpus.map(g=>({name:g.name,vendor:g.vendor,tempC:g.temperatureC,utilPct:g.utilizationPercent,vramUsedMiB:g.memoryUsedMiB,vramTotalMiB:g.memoryTotalMiB,vramPct:g.memoryPercent})):[]}:null,
+    containers:Array.isArray(ctx.docker?.containers)?ctx.docker.containers.map(c=>({name:c.Names,state:c.State})):[],
+    telemetry:{engine:st.active?'grafana':'cp-panel-inbuilt',pollMode:st.pollMode,intervalMs:st.effectiveIntervalMs}
+   };
+   const systemInstruction=isCasualChat
+    ?'You are the CyberPross Operations Copilot inside CP-Panel, running privately on local CP-LGB hardware ($0 external cost). Respond naturally, warmly, and concisely in 1–2 sentences of plain English. Do NOT output bash or code blocks for greetings or casual chat. Briefly mention you can help with live server telemetry, Docker containers, Linux commands, logs, and deployments.'
+    :'You are the CyberPross Operations Copilot inside CP-Panel, running privately on local CP-LGB hardware ($0 external cost).\nRULES:\n- Answer naturally and concisely in plain English. Do NOT wrap ordinary replies or greetings in bash code blocks.\n- When the user asks about live server status, CPU/RAM/GPU/disk, uptime, SMART disks, security scans, or logs, answer directly from the Live Host Telemetry and Live Diagnostic Tool Results provided.\n- When the user asks for Linux/Ubuntu/Docker/network commands, scripts, or troubleshooting steps, provide exact, verified, copy-pasteable commands in fenced bash blocks with brief explanations.\n- Use Verified Local Knowledge Excerpts only when directly relevant, and never invent flags or commands.'+(ragResult.context?'\n\nVerified Local Knowledge Excerpts:\n'+ragResult.context:'');
+   const userMessage=isCasualChat
+    ?`Host: ${compactContext.host?.hostname||'server'}.\nUser message: ${cleanPrompt}`
+    :`Live Host Telemetry:\n${JSON.stringify(compactContext)}${diagContext?'\n\nLive Diagnostic Tool Results:\n'+diagContext:''}\n\nAdmin request: ${cleanPrompt}`;
+   const chatHistory=Array.isArray(b.history)
+    ?b.history.filter(m=>m&&(m.role==='user'||m.role==='assistant')&&typeof m.content==='string'&&m.content.trim()).slice(-8).map(m=>({role:m.role,content:m.content.trim().slice(0,1200)}))
+    :[];
+   const fullMessages=[{role:'system',content:systemInstruction},...chatHistory,{role:'user',content:userMessage}];
+
+   const ragHits=(ragResult.hits||[]).map(h=>`${h.category}/${h.title}`);
+   const explicitCloud=['openrouter','openai','gemini','anthropic'].includes(aiCfg.provider)&&Boolean(aiCfg.apiKey)&&!slashMatch&&!localAlias.startsWith('cp-lgb-');
+   emit({meta:{model:localAlias,ragHits,toolsUsed,actions}});
+
+   let streamedText='',tokensPerSec=null,latencyMs=null,providerUsed=null,modelUsed=localAlias,backendUsed=null;
+   if(!explicitCloud&&typeof localAiStream==='function'){
+    const t0=Date.now();
+    let chunkCount=0;
+    try{
+     const upResp=await localAiStream({
+      model:localAlias,
+      stream:true,
+      temperature:isCasualChat?0.4:0.15,
+      max_tokens:isCasualChat?160:700,
+      messages:fullMessages
+     },{signal:ac.signal});
+     if(upResp&&upResp.ok&&upResp.body){
+      const reader=upResp.body.getReader();
+      const decoder=new TextDecoder();
+      let buf='';
+      while(true){
+       const {done,value}=await reader.read();
+       if(done)break;
+       buf+=decoder.decode(value,{stream:true});
+       const lines=buf.split('\n');
+       buf=lines.pop()||'';
+       for(const rawLine of lines){
+        const line=rawLine.trim();
+        if(!line.startsWith('data:'))continue;
+        const payload=line.slice(5).trim();
+        if(!payload||payload==='[DONE]')continue;
+        try{
+         const j=JSON.parse(payload);
+         const delta=j.choices?.[0]?.delta?.content??j.choices?.[0]?.text??'';
+         if(delta){
+          streamedText+=delta;
+          chunkCount++;
+          emit({delta});
+         }
+         if(j.timings?.predicted_per_second)tokensPerSec=Number(j.timings.predicted_per_second.toFixed(1));
+        }catch{}
+       }
+      }
+      if(streamedText.trim()){
+       providerUsed='cp-lgb';
+       backendUsed=localAlias==='cp-lgb-gpu'?'gpu':localAlias==='cp-lgb-fast'?'hybrid':'cpu';
+       latencyMs=Date.now()-t0;
+       if(!tokensPerSec&&chunkCount>2&&latencyMs>200)tokensPerSec=Number((chunkCount/(latencyMs/1000)).toFixed(1));
+      }
+     }
+    }catch{}
+   }
+
+   if(!streamedText.trim()){
+    const fallback=await askAi({...b,_diagContext:diagContext},async()=>ctx);
+    streamedText=fallback.answer;
+    providerUsed=fallback.providerUsed;
+    modelUsed=fallback.modelUsed;
+    backendUsed=fallback.backend;
+    latencyMs=fallback.latencyMs;
+    tokensPerSec=fallback.tokensPerSec;
+    emit({delta:streamedText});
+   }
+
+   emit({
+    done:true,
+    answer:streamedText.trim(),
+    actions,
+    provider:providerUsed||'graphify-local',
+    providerUsed:providerUsed||'graphify-local',
+    model:modelUsed,
+    modelUsed,
+    backend:backendUsed,
+    latencyMs,
+    tokensPerSec,
+    localZeroCost:providerUsed==='cp-lgb',
+    ragHits,
+    toolsUsed
+   });
+  }catch(err){
+   emit({error:err.message||'Copilot stream failed'});
+  }finally{
+   if(!res.writableEnded)res.end();
+  }
+ }
+
+ return {status,readSettings,saveSettings,saveAiSettings,askAi,streamAi,provision,install,control,logs,getPromToken,recordSnapshot,handlePromApi,proxyHttp};
 }

@@ -633,6 +633,158 @@ async function monitoringPage(){
   const intervalMs=s.pollMode==="low-load"?15000:s.pollMode==="offloaded"?60000:s.pollMode==="balanced"?5000:2000;
   poll=setInterval(update,intervalMs);
 
+ }else if(monitoringCategory==="uptime"){
+  const u=await api("/api/uptime").catch(()=>({items:[],summary:{total:0,up:0,down:0,pending:0}}));
+  const items=Array.isArray(u.items)?u.items:[];
+  const sum=u.summary||{total:items.length,up:0,down:0,pending:0};
+  const renderCard=m=>{
+   const tone=m.lastStatus==="up"?"green":m.lastStatus==="down"?"red":"amber";
+   const tlsPill=m.lastTlsDays!==null&&m.lastTlsDays!==undefined
+    ?pill(`TLS ${m.lastTlsDays}d`,m.lastTlsDays<=14?"red":m.lastTlsDays<=30?"amber":"green")
+    :"";
+   const bars=(m.sparkline&&m.sparkline.length?m.sparkline:Array.from({length:24},()=>({ok:null}))).map(pt=>{
+    const cls=pt.ok===true?"up":pt.ok===false?"down":"";
+    const tip=pt.at?`${pt.ok?"UP":"DOWN"} · ${pt.latencyMs||0}ms · ${new Date(pt.at).toLocaleTimeString()}${pt.error?" · "+pt.error:""}`:"No sample yet";
+    return `<span class="uptime-bar ${cls}" title="${esc(tip)}"></span>`;
+   }).join("");
+   return `<div class="uptime-card">
+    <div class="uptime-card-head">
+     <div class="uptime-card-title">
+      <strong>${esc(m.name)}</strong>
+      <small class="mono">${esc(m.kind.toUpperCase())} · ${esc(m.target)}</small>
+     </div>
+     <div class="row-actions">${pill(m.enabled?(m.lastStatus||"pending").toUpperCase():"PAUSED",m.enabled?tone:"")}${tlsPill}</div>
+    </div>
+    <div class="uptime-spark" aria-label="Recent check history">${bars}</div>
+    <div class="uptime-metrics">
+     <span>24h Uptime: <strong>${m.uptime24h!==null&&m.uptime24h!==undefined?m.uptime24h+"%":"—"}</strong></span>
+     <span>Latency: <strong>${m.lastLatencyMs?m.lastLatencyMs+" ms":"—"}</strong></span>
+     <span>Avg 24h: <strong>${m.avgLatency24h?m.avgLatency24h+" ms":"—"}</strong></span>
+     <span>Interval: <strong>${m.intervalSec}s</strong></span>
+    </div>
+    ${m.lastError?`<div class="u-text-sm u-text-red">${esc(m.lastError)}</div>`:""}
+    <div class="uptime-card-foot">
+     <span class="muted tiny">${m.lastCheckedAt?"Checked "+new Date(m.lastCheckedAt).toLocaleTimeString():"Not probed yet"}</span>
+     <div class="row-actions">
+      <button type="button" class="button secondary small uptime-probe-one" data-id="${esc(m.id)}">${icon("refresh")} Probe</button>
+      <button type="button" class="button secondary small uptime-toggle" data-id="${esc(m.id)}" data-enabled="${m.enabled?"0":"1"}">${m.enabled?"Pause":"Resume"}</button>
+      <button type="button" class="button danger small uptime-del" data-id="${esc(m.id)}" data-name="${esc(m.name)}" aria-label="Delete ${esc(m.name)}">${icon("trash")}</button>
+     </div>
+    </div>
+   </div>`;
+  };
+  content.innerHTML=`${strip}${navBar}
+   <div class="ops-stats-grid u-mb-16">
+    <div class="ops-stat-card"><span class="ops-stat-label">Active Monitors</span><span class="ops-stat-value">${sum.total}</span><span class="ops-stat-sub">HTTP, HTTPS &amp; TCP probes</span></div>
+    <div class="ops-stat-card"><span class="ops-stat-label">Endpoints Up</span><span class="ops-stat-value u-text-green">${sum.up}</span><span class="ops-stat-sub">Passing status &amp; latency checks</span></div>
+    <div class="ops-stat-card"><span class="ops-stat-label">Endpoints Down</span><span class="ops-stat-value ${sum.down?"u-text-red":""}">${sum.down}</span><span class="ops-stat-sub">${sum.down?"Alerts dispatched on transition":"No active outages"}</span></div>
+   </div>
+   <div class="card management-card">
+    <div class="toolbar">
+     <div class="section-table-heading"><h2>Uptime &amp; TLS Expiry Monitors</h2><span class="count-inline">${items.length} probes</span></div>
+     <div class="table-toolbar-actions">
+      ${button("uptime-probe-all","Probe All Now","refresh","secondary small")}
+      ${button("uptime-add-btn","Add Probe","plus","primary small")}
+     </div>
+    </div>
+    <div class="card-pad">
+     ${items.length?`<div class="uptime-grid">${items.map(renderCard).join("")}</div>`:empty("No uptime monitors yet","Click Add Probe to monitor HTTP(S) websites, APIs, or TCP ports.","globe")}
+    </div>
+   </div>`;
+  bind("uptime-probe-all",action(async()=>{notify("Running all uptime probes…");await post("/api/uptime/probe",{});notify("All uptime probes refreshed.");await monitoringPage();}));
+  bind("uptime-add-btn",()=>{
+   openModal("Add Uptime & SSL Probe",`
+    <form id="uptime-create-form" class="modal-form">
+     <div class="modal-body ftp-modal-form">
+      <label>Monitor Name<input id="up-name" placeholder="e.g. Production API or cyberpross.cc" required></label>
+      <div class="form-grid">
+       <label>Protocol<select id="up-kind"><option value="http">HTTP / HTTPS (with TLS expiry)</option><option value="tcp">TCP Port</option></select></label>
+       <label>Interval (seconds)<input id="up-interval" type="number" min="15" max="3600" value="60" required></label>
+      </div>
+      <label>Target URL or host:port<input id="up-target" placeholder="https://example.com or 127.0.0.1:5432" required></label>
+      <div class="form-grid">
+       <label>Expected HTTP Status (0 = any 2xx/3xx)<input id="up-status" type="number" min="0" max="599" value="200"></label>
+       <label>Timeout (ms)<input id="up-timeout" type="number" min="1000" max="30000" value="5000"></label>
+      </div>
+      <p class="form-error" role="alert"></p>
+     </div>
+     <div class="form-actions">
+      <button type="button" class="button secondary" data-modal-close>Cancel</button>
+      <button type="submit" class="button primary">${icon("plus")} Create &amp; Probe</button>
+     </div>
+    </form>`);
+   form("uptime-create-form",async()=>{
+    await post("/api/uptime",{name:$("#up-name").value.trim(),kind:$("#up-kind").value,target:$("#up-target").value.trim(),intervalSec:Number($("#up-interval").value),expectedStatus:Number($("#up-status").value),timeoutMs:Number($("#up-timeout").value)});
+    modal.close();notify("Uptime monitor created and probed.");await monitoringPage();
+   });
+  });
+  $$(".uptime-probe-one").forEach(b=>b.onclick=action(async()=>{await post("/api/uptime/probe",{id:b.dataset.id});notify("Probe completed.");await monitoringPage();}));
+  $$(".uptime-toggle").forEach(b=>b.onclick=action(async()=>{await post("/api/uptime/update",{id:b.dataset.id,enabled:b.dataset.enabled==="1"});notify("Monitor updated.");await monitoringPage();}));
+  $$(".uptime-del").forEach(b=>b.onclick=action(async()=>{if(!await confirmOperation(`Delete monitor "${b.dataset.name}"?`,"Removes this monitor and its local check history.","Delete"))return;await post("/api/uptime/delete",{id:b.dataset.id,confirm:true});notify("Monitor deleted.");await monitoringPage();}));
+ }else if(monitoringCategory==="logs"){
+  content.innerHTML=`${strip}${navBar}
+   <div class="card management-card">
+    <div class="toolbar">
+     <div class="section-table-heading"><h2>Unified Live Log Explorer &amp; Correlator</h2><span id="logs-count-pill" class="count-inline">Loading…</span></div>
+     <div class="table-toolbar-actions">
+      ${button("logs-ask-copilot","Ask Copilot to Diagnose","terminal","secondary small")}
+      ${button("logs-reload-btn","Refresh","refresh","primary small")}
+     </div>
+    </div>
+    <div class="card-pad u-flex-col">
+     <form id="logs-filter-form" class="log-filter-bar">
+      <select id="logs-source" class="filters-select" aria-label="Log source">
+       <option value="all">All sources (Docker, Nginx, Systemd, CrowdSec)</option>
+       <option value="systemd">Systemd (server-panel)</option>
+       <option value="docker">Docker containers</option>
+       <option value="nginx">Nginx access &amp; error</option>
+       <option value="crowdsec">CrowdSec</option>
+      </select>
+      <select id="logs-since" class="filters-select" aria-label="Time window">
+       <option value="15m">Last 15 min</option>
+       <option value="1h" selected>Last 1 hour</option>
+       <option value="6h">Last 6 hours</option>
+       <option value="24h">Last 24 hours</option>
+      </select>
+      <input id="logs-query" type="search" placeholder="Filter by keyword, status code (502, error), or request ID…" autocomplete="off">
+      <button type="submit" class="button primary small">${icon("search")} Search</button>
+     </form>
+     <div id="logs-viewer" class="log-viewer-box u-mt-12"><p class="muted">Collecting correlated server logs…</p></div>
+    </div>
+   </div>`;
+  let latestLogItems=[];
+  const loadLogs=async()=>{
+   const src=$("#logs-source")?.value||"all";
+   const since=$("#logs-since")?.value||"1h";
+   const query=($("#logs-query")?.value||"").trim();
+   const sources=src==="all"?["docker","nginx","systemd","crowdsec"]:[src];
+   const r=await post("/api/operations/logs-correlate",{sources,since,query,limit:120});
+   latestLogItems=Array.isArray(r.logs)?r.logs:[];
+   if($("#logs-count-pill"))$("#logs-count-pill").textContent=`${latestLogItems.length} of ${r.totalFound||0} entries`;
+   const viewer=$("#logs-viewer");
+   if(!viewer)return;
+   if(!latestLogItems.length){viewer.innerHTML='<p class="muted">No matching log entries found for the selected filters.</p>';return;}
+   viewer.innerHTML=latestLogItems.map(entry=>{
+    const lvl=String(entry.level||"info").toLowerCase();
+    const cls=lvl==="error"?"err":lvl==="warn"?"warn":"";
+    return `<div class="log-line ${cls}"><span class="log-src-tag">${esc(entry.source||"sys")}:${esc(entry.service||"host")}</span><span>${esc(entry.message||"")}</span></div>`;
+   }).join("");
+  };
+  await loadLogs();
+  form("logs-filter-form",loadLogs);
+  bind("logs-reload-btn",action(loadLogs));
+  if($("#logs-source"))$("#logs-source").onchange=action(loadLogs);
+  if($("#logs-since"))$("#logs-since").onchange=action(loadLogs);
+  bind("logs-ask-copilot",()=>{
+   const errLines=latestLogItems.filter(l=>l.level==="error"||l.level==="warn").slice(0,8);
+   const sample=(errLines.length?errLines:latestLogItems.slice(0,6)).map(l=>`[${l.source}/${l.service}] ${l.message}`).join("\n").slice(0,700);
+   const drawer=$("#ai-assistant-drawer"),inp=$("#ai-drawer-input"),frm=$("#ai-drawer-form");
+   if(drawer&&inp&&frm){
+    drawer.hidden=false;
+    inp.value=`Diagnose these recent server logs and suggest fixes:\n${sample||"Check recent server errors"}`;
+    frm.dispatchEvent(new Event("submit"));
+   }
+  });
  }else if(monitoringCategory==="setup"){
   content.innerHTML=`${strip}${navBar}
    <div class="card management-card">
@@ -741,10 +893,11 @@ async function monitoringPage(){
   bind("graphify-report-btn",action(async()=>{const r=await api("/api/ai/graph?action=report&budget=3000");$("#monitoring-metrics-output").textContent=r.report||JSON.stringify(r,null,2);}));
   bind("prom-preview-btn",action(async()=>{const res=await fetch("/api/grafana/prometheus",{credentials:"same-origin"});$("#prom-metrics-output").textContent=await res.text();}));
  }else if(monitoringCategory==="health"){
-  const [h,pol,inv]=await Promise.all([
+  const [h,pol,inv,smart]=await Promise.all([
    api("/api/operations/health").catch(()=>({status:"unknown",ok:false,issues:[],checks:[]})),
    api("/api/operations/health-policy").catch(()=>({rules:{}})),
-   api("/api/findings/inventory").catch(()=>({assets:[],summary:{total:0,open:0,openCritical:0,openHigh:0}}))
+   api("/api/findings/inventory").catch(()=>({assets:[],summary:{total:0,open:0,openCritical:0,openHigh:0}})),
+   api("/api/operations/smart-health").catch(()=>({available:false,disks:[],summary:{total:0,healthy:0,warning:0,critical:0}}))
   ]);
   const issues=h.issues?.length?h.issues:(h.checks||[]).filter(c=>!c.ok).map(c=>({
    kind:c.kind,
@@ -757,7 +910,38 @@ async function monitoringPage(){
   const statusColor=isHealthy?"green":"amber";
   const assets=Array.isArray(inv.assets)?inv.assets:[];
   const inspectableTypes=new Set(["website","container","repository"]);
-  content.innerHTML=`${strip}${navBar}<div class="card management-card"><div class="toolbar"><div class="section-table-heading"><h2>Autonomous Health Monitor</h2>${pill(statusLabel,statusColor)}</div><div class="table-toolbar-actions">${button("health-scan-now","Run deep health scan","refresh","primary")}</div></div><div class="card-pad">${issues.length?`<div class="table-wrap"><table class="management-table"><thead><tr><th>KIND</th><th>TARGET</th><th>DETAIL</th><th>SEVERITY</th></tr></thead><tbody>${issues.map(x=>`<tr><td><strong>${esc(x.kind)}</strong></td><td><code>${esc(x.target||x.unit||x.container||"host")}</code></td><td>${esc(x.detail||x.message||JSON.stringify(x))}</td><td>${pill(x.severity||"warning","amber")}</td></tr>`).join("")}</tbody></table></div>`:`<p>${icon("check")} All monitored systemd services, Docker containers, HTTP endpoints (403/502/503 detection) and filesystems are healthy.</p>`}<p class="field-help">Last checked: ${esc(h.checkedAt?new Date(h.checkedAt).toLocaleString():"Just now")} · Safe auto-remediation rules configured: ${Object.keys(pol.rules||{}).length}</p></div></div><div class="card management-card"><div class="toolbar"><div class="section-table-heading"><h2>Unified Asset Inventory &amp; Security Verdict</h2>${pill(`${assets.length} assets`,"blue")}${inv.summary?.open?pill(`${inv.summary.open} open findings`,inv.summary.openCritical?"red":"amber"):pill("0 open findings","green")}</div></div><div class="card-pad">${assets.length?`<div class="table-wrap"><table class="management-table"><thead><tr><th>TYPE</th><th>ASSET</th><th>STATUS</th><th>OPEN FINDINGS</th><th>ACTION</th></tr></thead><tbody>${assets.map(a=>`<tr><td>${pill(a.type,"blue")}</td><td><strong>${esc(a.name)}</strong></td><td>${pill(a.status||"unknown",["active","running","ready"].includes(String(a.status||"").toLowerCase())?"green":"amber")}</td><td>${a.findings?.open?pill(`${a.findings.open} open${a.findings.critical?` (${a.findings.critical} critical)`:""}`,a.findings.critical?"red":"amber"):pill("None","green")}</td><td>${inspectableTypes.has(a.type)?`<button class="button secondary small" type="button" data-inspect-type="${esc(a.type)}" data-inspect-id="${esc(a.id)}">Inspect</button>`:`<span class="muted">—</span>`}</td></tr>`).join("")}</tbody></table></div>`:`<p class="muted">No inventory assets discovered yet.</p>`}</div></div>`;
+  const disks=Array.isArray(smart.disks)?smart.disks:[];
+  const smartTone=st=>st==="healthy"?"green":st==="warning"?"amber":st==="critical"?"red":"blue";
+  content.innerHTML=`${strip}${navBar}<div class="card management-card"><div class="toolbar"><div class="section-table-heading"><h2>Autonomous Health Monitor</h2>${pill(statusLabel,statusColor)}</div><div class="table-toolbar-actions">${button("health-scan-now","Run deep health scan","refresh","primary")}</div></div><div class="card-pad">${issues.length?`<div class="table-wrap"><table class="management-table"><thead><tr><th>KIND</th><th>TARGET</th><th>DETAIL</th><th>SEVERITY</th></tr></thead><tbody>${issues.map(x=>`<tr><td><strong>${esc(x.kind)}</strong></td><td><code>${esc(x.target||x.unit||x.container||"host")}</code></td><td>${esc(x.detail||x.message||JSON.stringify(x))}</td><td>${pill(x.severity||"warning","amber")}</td></tr>`).join("")}</tbody></table></div>`:`<p>${icon("check")} All monitored systemd services, Docker containers, HTTP endpoints (403/502/503 detection) and filesystems are healthy.</p>`}<p class="field-help">Last checked: ${esc(h.checkedAt?new Date(h.checkedAt).toLocaleString():"Just now")} · Safe auto-remediation rules configured: ${Object.keys(pol.rules||{}).length}</p></div></div>
+  <div class="card management-card">
+   <div class="toolbar">
+    <div class="section-table-heading">
+     <h2>SMART Disk Health &amp; Wear Telemetry</h2>
+     ${pill(`${smart.summary?.healthy||0}/${disks.length} healthy`,smart.summary?.critical?"red":smart.summary?.warning?"amber":"green")}
+    </div>
+   </div>
+   <div class="card-pad">
+    ${disks.length?`<div class="smart-grid">${disks.map(d=>`
+     <div class="smart-card">
+      <div class="smart-card-head">
+       <div class="smart-card-title">
+        <strong>${esc(d.model)}</strong>
+        <small class="mono">${esc(d.device)} · ${esc(d.size)} · ${esc(String(d.transport||"").toUpperCase())}</small>
+       </div>
+       ${pill(String(d.status||"unknown").toUpperCase(),smartTone(d.status))}
+      </div>
+      <div class="smart-metrics">
+       <span>Temp: <strong>${d.temperatureC!==null&&d.temperatureC!==undefined?d.temperatureC+"°C":"—"}</strong></span>
+       <span>Power-On: <strong>${d.powerOnHours!==null&&d.powerOnHours!==undefined?d.powerOnHours+"h":"—"}</strong></span>
+       <span>Reallocated: <strong>${d.reallocatedSectors!==null&&d.reallocatedSectors!==undefined?d.reallocatedSectors:"—"}</strong></span>
+       <span>Pending: <strong>${d.pendingSectors!==null&&d.pendingSectors!==undefined?d.pendingSectors:"—"}</strong></span>
+       ${d.wearPercent!==null&&d.wearPercent!==undefined?`<span>NVMe Wear: <strong>${d.wearPercent}%</strong></span>`:""}
+      </div>
+      <small class="muted">${esc(d.note||"")}</small>
+     </div>`).join("")}</div>`:`<p class="muted">No physical SMART block devices detected.</p>`}
+   </div>
+  </div>
+  <div class="card management-card"><div class="toolbar"><div class="section-table-heading"><h2>Unified Asset Inventory &amp; Security Verdict</h2>${pill(`${assets.length} assets`,"blue")}${inv.summary?.open?pill(`${inv.summary.open} open findings`,inv.summary.openCritical?"red":"amber"):pill("0 open findings","green")}</div></div><div class="card-pad">${assets.length?`<div class="table-wrap"><table class="management-table"><thead><tr><th>TYPE</th><th>ASSET</th><th>STATUS</th><th>OPEN FINDINGS</th><th>ACTION</th></tr></thead><tbody>${assets.map(a=>`<tr><td>${pill(a.type,"blue")}</td><td><strong>${esc(a.name)}</strong></td><td>${pill(a.status||"unknown",["active","running","ready"].includes(String(a.status||"").toLowerCase())?"green":"amber")}</td><td>${a.findings?.open?pill(`${a.findings.open} open${a.findings.critical?` (${a.findings.critical} critical)`:""}`,a.findings.critical?"red":"amber"):pill("None","green")}</td><td>${inspectableTypes.has(a.type)?`<button class="button secondary small" type="button" data-inspect-type="${esc(a.type)}" data-inspect-id="${esc(a.id)}">Inspect</button>`:`<span class="muted">—</span>`}</td></tr>`).join("")}</tbody></table></div>`:`<p class="muted">No inventory assets discovered yet.</p>`}</div></div>`;
   bind("health-scan-now",action(async()=>{await api("/api/operations/health?scan=1");notify("Health scan completed.");await monitoringPage();}));
   $$("[data-inspect-type]").forEach(btn=>btn.onclick=action(()=>window.openAssetInspectorModal(btn.dataset.inspectType,btn.dataset.inspectId)));
  }
@@ -789,10 +973,11 @@ window.openSecurityScanModal=function({target='web',url='',image='',path:scanPat
    if(image)payload.image=image;
    if(scanPath)payload.path=scanPath;
    const r=await post('/api/operations/security-scan',payload);
-   const tone=r.status==='completed'?'green':r.status==='skipped'?'amber':'red';
-   stEl.innerHTML=`<div><strong>Scan status:</strong> ${pill(r.status||'unknown',tone)} ${r.reason?`<span class="muted">· ${esc(r.reason)}</span>`:''}</div>`;
-   const scanners=Array.isArray(r.scanners)?r.scanners:[];
+   const scanners=Array.isArray(r.scanners)?r.scanners:Object.entries(r.scanners||{}).map(([name,info])=>({name,...(info||{})}));
    const findings=Array.isArray(r.findings)?r.findings:[];
+   const overallStatus=r.status||(scanners.some(sc=>sc.status==='completed')?'completed':scanners.length?'skipped':'unknown');
+   const tone=overallStatus==='completed'?'green':overallStatus==='skipped'?'amber':'red';
+   stEl.innerHTML=`<div><strong>Scan status:</strong> ${pill(overallStatus,tone)} ${r.summary?pill(`${r.summary.critical||0} crit · ${r.summary.high||0} high · ${r.summary.totalSecrets||0} secrets`,r.summary.critical?'red':r.summary.high?'amber':'green'):''} ${r.reason?`<span class="muted">· ${esc(r.reason)}</span>`:''}</div>`;
    resEl.innerHTML=`
     ${scanners.map(sc=>`
      <div class="scan-scanner-row">

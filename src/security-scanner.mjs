@@ -119,9 +119,12 @@ async function scanSecretsInDirectory(dir, maxFiles = 1000) {
   };
 }
 
-export async function handleSecurityScan({directory = '', target = 'all', image = '', maxFiles = 1000}) {
+export async function handleSecurityScan({directory = '', target = 'all', image = '', url = '', maxFiles = 1000}) {
   if (target === 'container' && (!image || !String(image).trim())) {
     throw bad('An image name is required when target is "container"', 400);
+  }
+  if (target === 'web' && (!url || !/^https?:\/\/[a-zA-Z0-9._:-]+/i.test(String(url).trim()))) {
+    throw bad('A valid http(s) URL is required when target is "web"', 400);
   }
   const dir = directory ? path.resolve(directory) : process.cwd();
   const report = {
@@ -133,6 +136,9 @@ export async function handleSecurityScan({directory = '', target = 'all', image 
     secrets: [],
     dependencies: [],
     containerVulnerabilities: [],
+    webFindings: [],
+    codeFindings: [],
+    findings: [],
     recommendations: []
   };
 
@@ -260,7 +266,7 @@ export async function handleSecurityScan({directory = '', target = 'all', image 
             });
           }
         }
-        report.scanners.trivy = {status: truncatedCount > 0 ? 'partial' : 'completed', truncatedCount};
+        report.scanners.trivy = {status: truncatedCount > 0 ? 'partial' : 'completed', truncatedCount, findingsCount: report.containerVulnerabilities.length};
       } catch (err) {
         report.scanners.trivy = {status: 'failed', error: err.message || tRes.stderr || 'Failed parsing trivy output'};
       }
@@ -272,6 +278,100 @@ export async function handleSecurityScan({directory = '', target = 'all', image 
       });
     }
   }
+
+  // 4. Web DAST Scan via Wapiti (when target === 'web' or url provided)
+  if (target === 'web' && url) {
+    const cleanUrl = String(url).trim();
+    const wapitiInstalled = await runCmd('which', ['wapiti']).then(r => r.ok);
+    if (!wapitiInstalled) {
+      report.scanners.wapiti = {status: 'unavailable', error: 'Wapiti binary not installed on host'};
+    } else {
+      const tmpOut = path.join('/tmp', `cp-wapiti-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.json`);
+      try {
+        const wRes = await runCmd('wapiti', [
+          '-u', cleanUrl,
+          '--scope', 'page',
+          '--max-scan-time', '25',
+          '--max-attack-time', '15',
+          '--flush-session',
+          '-m', 'xss,sql,exec,http_headers,cookieflags,csp,cors',
+          '-f', 'json',
+          '-o', tmpOut
+        ], {timeout: 45000});
+        const raw = await fs.readFile(tmpOut, 'utf8').catch(() => '');
+        if (!raw) throw new Error(wRes.stderr || 'Wapiti did not produce a JSON report');
+        const parsed = JSON.parse(raw);
+        const vulns = parsed.vulnerabilities || {};
+        let count = 0;
+        for (const [category, items] of Object.entries(vulns)) {
+          if (!Array.isArray(items) || !items.length) continue;
+          for (const item of items.slice(0, 25)) {
+            count++;
+            const level = Number(item.level || 1);
+            const sev = level >= 3 ? 'CRITICAL' : level === 2 ? 'HIGH' : 'MEDIUM';
+            if (sev === 'CRITICAL') report.summary.critical++;
+            else if (sev === 'HIGH') report.summary.high++;
+            else report.summary.medium++;
+            report.summary.totalVulnerabilities++;
+            const rec = {
+              scanner: 'wapiti',
+              severity: sev,
+              title: `${category}: ${item.info || 'Web vulnerability'}`,
+              location: item.path || cleanUrl,
+              method: item.method || 'GET'
+            };
+            report.webFindings.push(rec);
+            report.findings.push(rec);
+          }
+        }
+        report.scanners.wapiti = {status: 'completed', findingsCount: count, url: cleanUrl};
+      } catch (err) {
+        report.scanners.wapiti = {status: 'failed', error: err.message || 'Wapiti scan failed'};
+      } finally {
+        await fs.rm(tmpOut, {force: true}).catch(() => {});
+      }
+    }
+  }
+
+  // 5. Python SAST via Bandit (when scanning a directory containing .py files)
+  if ((target === 'all' || target === 'code') && directory) {
+    const banditInstalled = await runCmd('which', ['bandit']).then(r => r.ok);
+    const pyCheck = await runCmd('find', [dir, '-maxdepth', '3', '-name', '*.py', '-not', '-path', '*/.venv/*'], {timeout: 5000});
+    if (pyCheck.ok && pyCheck.stdout.trim()) {
+      if (!banditInstalled) {
+        report.scanners.bandit = {status: 'unavailable', error: 'Bandit binary not installed on host'};
+      } else {
+        const bRes = await runCmd('bandit', ['-r', dir, '-f', 'json', '-q', '--exclude', '.venv,node_modules,.git,tests'], {timeout: 30000});
+        try {
+          const parsed = JSON.parse(bRes.stdout || '{}');
+          const results = Array.isArray(parsed.results) ? parsed.results : [];
+          for (const item of results.slice(0, 50)) {
+            const sev = String(item.issue_severity || 'LOW').toUpperCase();
+            if (sev === 'HIGH') report.summary.high++;
+            else if (sev === 'MEDIUM') report.summary.medium++;
+            else report.summary.low++;
+            report.summary.totalVulnerabilities++;
+            const rec = {
+              scanner: 'bandit',
+              severity: sev,
+              title: `${item.test_id || 'B000'}: ${item.issue_text || 'Python security issue'}`,
+              location: `${path.relative(dir, item.filename || dir)}:${item.line_number || 1}`
+            };
+            report.codeFindings.push(rec);
+            report.findings.push(rec);
+          }
+          report.scanners.bandit = {status: 'completed', findingsCount: results.length};
+        } catch (err) {
+          report.scanners.bandit = {status: 'failed', error: err.message || 'Failed parsing bandit output'};
+        }
+      }
+    }
+  }
+
+  // Populate unified findings array for UI consumers
+  for (const s of report.secrets) report.findings.push({scanner: 'secrets', severity: s.severity, title: s.type, location: `${s.file}:${s.line}`});
+  for (const d of report.dependencies) report.findings.push({scanner: 'npmAudit', severity: d.severity, title: `${d.package}: ${d.title}`, location: d.range || 'package.json'});
+  for (const c of report.containerVulnerabilities) if (c.vulnerabilityId) report.findings.push({scanner: 'trivy', severity: c.severity, title: `${c.vulnerabilityId} (${c.package})`, location: `${c.installedVersion}${c.fixedVersion ? ' -> ' + c.fixedVersion : ''}`});
 
   const statuses = Object.values(report.scanners).map(s => s.status);
   if (statuses.length === 0) {
