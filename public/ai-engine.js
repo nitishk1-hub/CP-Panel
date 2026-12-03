@@ -78,6 +78,7 @@ async function aiEnginePage(id) {
   if (tab === 'overview') return aiEngineOverview(id);
   if (tab === 'models') return aiEngineModels(id);
   if (tab === 'knowledge') return aiEngineKnowledge(id);
+  if (tab === 'sandbox') return aiEngineSandbox(id);
   if (tab === 'hardware') return aiEngineHardware(id);
   if (tab === 'workers') return aiEngineWorkers(id);
   if (tab === 'api') return aiEngineApiManagement(id);
@@ -123,25 +124,25 @@ async function aiEngineOverview(id) {
         <div class="card metric">
           <div class="metric-top"><span>Host CPU Usage</span><span class="metric-icon">${icon('cpu')}</span></div>
           <div class="metric-value">${hw?.cpu?.usage_percent !== null && hw?.cpu?.usage_percent !== undefined ? aiFmtNum(hw.cpu.usage_percent, '<span>%</span>') : 'N/A'}</div>
-          <div class="meter"><div class="meter-fill" style="width:${percent(hw?.cpu?.usage_percent || 0)}%"></div></div>
+          <div class="meter"><div class="meter-fill" data-meter-pct="${percent(hw?.cpu?.usage_percent || 0)}"></div></div>
           <div class="metric-foot">${hw ? `${hw.cpu.physical_cores}C / ${hw.cpu.logical_cores}T · Load ${hw.cpu.load_avg[0].toFixed(2)}` : 'Service offline'}</div>
         </div>
         <div class="card metric">
           <div class="metric-top"><span>System RAM</span><span class="metric-icon green">${icon('memory')}</span></div>
           <div class="metric-value">${ramPct !== null ? aiFmtNum(ramPct, '<span>%</span>') : 'N/A'}</div>
-          <div class="meter"><div class="meter-fill green" style="width:${percent(ramPct || 0)}%"></div></div>
+          <div class="meter"><div class="meter-fill green" data-meter-pct="${percent(ramPct || 0)}"></div></div>
           <div class="metric-foot">${hw ? `${aiFmtBytes(hw.memory.used_bytes)} / ${aiFmtBytes(hw.memory.total_bytes)}` : 'Service offline'}</div>
         </div>
         <div class="card metric">
           <div class="metric-top"><span>GPU Temp &amp; VRAM</span><span class="metric-icon amber">${icon('thermometer')}</span></div>
           <div class="metric-value">${gpuTemp !== null ? `${gpuTemp}<span>°C</span>` : 'N/A'}</div>
-          <div class="meter"><div class="meter-fill ${gpuTemp >= 85 ? 'red' : gpuTemp >= 78 ? 'amber' : 'green'}" style="width:${percent(gpuTemp || 0)}%"></div></div>
+          <div class="meter"><div class="meter-fill ${gpuTemp >= 85 ? 'red' : gpuTemp >= 78 ? 'amber' : 'green'}" data-meter-pct="${percent(gpuTemp || 0)}"></div></div>
           <div class="metric-foot">${vramTotal ? `VRAM ${vramUsed} / ${vramTotal} MiB · Util ${gpuUtil !== null ? gpuUtil + '%' : 'N/A'}` : 'No GPU telemetry'}</div>
         </div>
         <div class="card metric">
           <div class="metric-top"><span>Inference Requests</span><span class="metric-icon violet">${icon('overview')}</span></div>
           <div class="metric-value">${m ? m.completed_requests : 'N/A'}</div>
-          <div class="meter"><div class="meter-fill violet" style="width:${m && m.active_requests ? 100 : 0}%"></div></div>
+          <div class="meter"><div class="meter-fill violet" data-meter-pct="${m && m.active_requests ? 100 : 0}"></div></div>
           <div class="metric-foot">${m ? `Active ${m.active_requests} · Queued ${m.queued_requests} · Failed ${m.failed_requests}` : 'Start service to collect telemetry'}</div>
         </div>
       </div>
@@ -194,12 +195,13 @@ async function aiEngineOverview(id) {
           <table class="management-table">
             <thead><tr><th>TIMESTAMP</th><th>MODEL</th><th>WORKER</th><th>STATUS</th><th>REASON</th></tr></thead>
             <tbody>
-              ${(m?.recent_failures || []).map(f => `<tr><td class="mono">${esc(new Date(f.timestamp).toLocaleTimeString())}</td><td><code>${esc(f.model)}</code></td><td>${esc(f.worker || 'scheduler')}</td><td>${pill(String(f.status), 'red')}</td><td>${esc(f.reason)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted" style="text-align:center;padding:22px">No inference failures recorded in this session.</td></tr>'}
+              ${(m?.recent_failures || []).map(f => `<tr><td class="mono">${esc(new Date(f.timestamp).toLocaleTimeString())}</td><td><code>${esc(f.model)}</code></td><td>${esc(f.worker || 'scheduler')}</td><td>${pill(String(f.status), 'red')}</td><td>${esc(f.reason)}</td></tr>`).join('') || '<tr><td colspan="5" class="u-empty-cell">No inference failures recorded in this session.</td></tr>'}
             </tbody>
           </table>
         </div>
       </div>
     `;
+    $$('[data-meter-pct]').forEach(el => { el.style.width = `${el.dataset.meterPct || 0}%`; });
     bindAiOfflineBanner();
     bind('ai-ov-workers', () => { aiEngineTab = 'workers'; render(); });
     bind('ai-ov-play', () => { aiEngineTab = 'api'; render(); });
@@ -270,7 +272,7 @@ async function aiEngineModels(id) {
     ${downloads.length ? `<div class="card management-card">
       <div class="toolbar"><div class="section-table-heading"><h2>Model Download Queue</h2><span class="count-inline">${downloads.length}</span></div>${button('ai-dl-refresh', 'Refresh', 'refresh', 'secondary small')}</div>
       <div class="table-wrap"><table class="management-table"><thead><tr><th>FILENAME</th><th>STATUS</th><th>PROGRESS</th><th>CHECKSUM / ERROR</th></tr></thead><tbody>
-        ${downloads.map(j => `<tr><td><strong>${esc(j.filename)}</strong><small>${esc(j.url)}</small></td><td>${pill(j.status, j.status === 'completed' ? 'green' : j.status === 'failed' ? 'red' : 'blue')}</td><td>${aiFmtBytes(j.bytes_downloaded)}${j.total_bytes ? ' / ' + aiFmtBytes(j.total_bytes) : ''}${j.progress_percent !== null ? ` (${j.progress_percent}%)` : ''}</td><td>${j.error ? `<span style="color:var(--red)">${esc(j.error)}</span>` : j.actual_sha256 ? `<code class="mono">${esc(j.actual_sha256.slice(0, 16))}…</code>` : 'Pending'}</td></tr>`).join('')}
+        ${downloads.map(j => `<tr><td><strong>${esc(j.filename)}</strong><small>${esc(j.url)}</small></td><td>${pill(j.status, j.status === 'completed' ? 'green' : j.status === 'failed' ? 'red' : 'blue')}</td><td>${aiFmtBytes(j.bytes_downloaded)}${j.total_bytes ? ' / ' + aiFmtBytes(j.total_bytes) : ''}${j.progress_percent !== null ? ` (${j.progress_percent}%)` : ''}</td><td>${j.error ? `<span class="u-text-red">${esc(j.error)}</span>` : j.actual_sha256 ? `<code class="mono">${esc(j.actual_sha256.slice(0, 16))}…</code>` : 'Pending'}</td></tr>`).join('')}
       </tbody></table></div>
     </div>` : ''}
   `;
@@ -383,7 +385,7 @@ async function aiEngineHardware(id) {
               <td>${esc(v.driver_info || v.vendor)}</td>
               <td>${v.fp16_supported === true ? pill('FP16 OK', 'green') : v.fp16_supported === false ? pill('FP16 Unsupported', 'amber') : pill('Unknown', '')}</td>
               <td class="mono">${esc(v.vendor_id || '—')} / ${esc(v.device_id || '—')}</td>
-            </tr>`).join('') || '<tr><td colspan="6" class="muted" style="text-align:center;padding:20px">No Vulkan devices reported.</td></tr>'}
+            </tr>`).join('') || '<tr><td colspan="6" class="u-empty-cell">No Vulkan devices reported.</td></tr>'}
           </tbody>
         </table>
       </div>
@@ -419,11 +421,11 @@ async function aiEngineHardware(id) {
         <label>CPU Threads<input id="hw-threads" type="number" min="1" max="128" value="${p.threads}" required></label>
         <label>GPU Layers (-ngl)<input id="hw-layers" type="number" min="0" max="200" value="${p.gpu_layers}" required></label>
         <label>Context Size (-c)<input id="hw-ctx" type="number" min="256" max="131072" value="${p.context_size}" required></label>
-        <label>Batch / Micro-batch<div style="display:flex;gap:8px"><input id="hw-batch" type="number" min="16" max="2048" value="${p.batch_size}" required><input id="hw-ubatch" type="number" min="8" max="2048" value="${p.ubatch_size}" required></div></label>
+        <label>Batch / Micro-batch<div class="u-flex"><input id="hw-batch" type="number" min="16" max="2048" value="${p.batch_size}" required><input id="hw-ubatch" type="number" min="8" max="2048" value="${p.ubatch_size}" required></div></label>
         <label>Temp Limit (°C)<input id="hw-temp" type="number" min="50" max="100" value="${p.temp_limit_c}" required></label>
         <label>Description<input id="hw-desc" value="${esc(p.description)}"></label>
       </div>
-      <label class="checkbox-label" style="margin-top:10px"><input id="hw-nof16" type="checkbox" ${p.disable_fp16 ? 'checked' : ''}> Disable FP16 arithmetic (<code>GGML_VK_DISABLE_F16=1</code> — required for Kepler GPUs)</label>
+      <label class="ops-check-label u-mt-10"><input id="hw-nof16" type="checkbox" ${p.disable_fp16 ? 'checked' : ''}><span>Disable FP16 arithmetic (<code>GGML_VK_DISABLE_F16=1</code> — required for Kepler GPUs)</span></label>
       <label class="checkbox-label"><input id="hw-fa" type="checkbox" ${p.flash_attn ? 'checked' : ''}> Enable Flash Attention (disable for Kepler GT 740)</label>
       <p class="form-error" role="alert"></p>
       <div class="form-actions"><button type="submit" class="button primary">Save Profile</button></div>
@@ -470,7 +472,7 @@ async function aiEngineWorkers(id) {
   content.innerHTML = `
     <div class="gpu-grid">
       ${workers.map(w => `
-        <div class="card management-card" style="margin:0">
+        <div class="card management-card u-m-0">
           <div class="toolbar">
             <div class="section-table-heading">
               <h2>${esc(w.name.toUpperCase())} Worker</h2>
@@ -491,7 +493,7 @@ async function aiEngineWorkers(id) {
             <div class="info-row"><span>Context / Batch / Micro-batch</span><strong>${w.context_size} / ${w.batch_size} / ${w.ubatch_size}</strong></div>
             <div class="info-row"><span>Slots Available</span><strong>${w.available_slots} / ${w.parallel_slots}</strong></div>
             <div class="info-row"><span>Completed / Failed Requests</span><strong>${w.requests} / ${w.failures}</strong></div>
-            ${w.last_error ? `<div class="notice warning" style="margin-top:10px">${esc(w.last_error)}</div>` : ''}
+            ${w.last_error ? `<div class="notice warning u-mt-10">${esc(w.last_error)}</div>` : ''}
           </div>
         </div>
       `).join('')}
@@ -508,7 +510,7 @@ async function aiEngineWorkers(id) {
   }));
   $$('.ai-w-logs').forEach(b => b.onclick = action(async () => {
     const r = await api('/api/ai-engine/logs?source=' + encodeURIComponent(b.dataset.name) + '&limit=200');
-    openModal(`${b.dataset.name.toUpperCase()} Worker Logs`, `<div class="modal-body"><pre style="max-height:60vh;overflow:auto">${esc(r.output || 'No worker log output yet.')}</pre></div>`);
+    openModal(`${b.dataset.name.toUpperCase()} Worker Logs`, `<div class="modal-body"><pre class="ops-log-pre u-pre-tall">${esc(r.output || 'No worker log output yet.')}</pre></div>`);
   }));
 }
 
@@ -566,26 +568,26 @@ async function aiEngineApiManagement(id) {
             <select id="ai-pg-model">${aliases.map(a => `<option value="${esc(a.alias)}">${esc(a.alias)} (${esc(a.execution_mode)})</option>`).join('') || '<option value="cp-lgb">cp-lgb</option>'}</select>
           </label>
           <label>Max Tokens &amp; Streaming
-            <div style="display:flex;gap:12px;align-items:center">
-              <input id="ai-pg-max" type="number" min="8" max="2048" value="128" style="width:110px">
-              <label class="checkbox-label" style="margin:0"><input id="ai-pg-stream" type="checkbox" checked> SSE Streaming</label>
+            <div class="aie-form-row">
+              <input id="ai-pg-max" type="number" min="8" max="2048" value="128">
+              <label class="ops-check-label"><input id="ai-pg-stream" type="checkbox" checked><span>SSE Streaming</span></label>
             </div>
           </label>
           <label class="span-2">Prompt
             <textarea id="ai-pg-prompt" rows="3" placeholder="Ask CP-LGB something to test latency, streaming, and backend routing…" required>Explain why Vulkan FP32 mode helps legacy Kepler GPUs run local LLMs in 2 sentences.</textarea>
           </label>
         </div>
-        <div class="form-actions" style="margin-top:12px">
+        <div class="form-actions u-mt-12">
           <button type="submit" class="button primary">${icon('play')}Run Inference</button>
         </div>
       </form>
-      <div id="ai-pg-result" class="card-pad" style="border-top:1px solid var(--line)" hidden>
-        <div id="ai-pg-meta" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px"></div>
-        <pre id="ai-pg-output" style="white-space:pre-wrap;min-height:80px"></pre>
+      <div id="ai-pg-result" class="card-pad" hidden>
+        <div id="ai-pg-meta" class="ops-pill-list u-mb-12"></div>
+        <pre id="ai-pg-output" class="aie-pre-box"></pre>
       </div>
-      <div class="card-pad" style="border-top:1px solid var(--line)">
+      <div class="card-pad">
         <small class="muted">Authenticated curl example:</small>
-        <pre id="ai-pg-curl" style="margin-top:6px"></pre>
+        <pre id="ai-pg-curl" class="aie-pre-box u-mt-6"></pre>
       </div>
     </div>
   `;
@@ -611,10 +613,10 @@ async function aiEngineApiManagement(id) {
         <label>Rate Limit (req/min)<input id="ak-rpm" type="number" min="0" max="10000" value="120"></label>
         <label>Expires In Days (blank = never)<input id="ak-exp" type="number" min="1" max="3650" placeholder="e.g. 90"></label>
       </div>
-      <div style="display:flex;gap:16px;margin-top:10px;flex-wrap:wrap">
-        <label class="checkbox-label"><input id="ak-sc-inf" type="checkbox" checked> <code>inference</code></label>
-        <label class="checkbox-label"><input id="ak-sc-mod" type="checkbox" checked> <code>models:read</code></label>
-        <label class="checkbox-label"><input id="ak-sc-emb" type="checkbox"> <code>embeddings</code></label>
+      <div class="ops-check-row u-mt-10">
+        <label class="ops-check-label"><input id="ak-sc-inf" type="checkbox" checked><code>inference</code></label>
+        <label class="ops-check-label"><input id="ak-sc-mod" type="checkbox" checked><code>models:read</code></label>
+        <label class="ops-check-label"><input id="ak-sc-emb" type="checkbox"><code>embeddings</code></label>
       </div>
       <p class="form-error" role="alert"></p>
       <div class="form-actions"><button type="submit" class="button primary">Generate Key</button></div>
@@ -636,7 +638,7 @@ async function aiEngineApiManagement(id) {
       const box = $('#ai-key-once');
       if (box) {
         box.hidden = false;
-        box.innerHTML = `<div class="notice success"><strong>Save this API key now — it will never be shown again:</strong><pre style="margin:8px 0">${esc(res.plaintext_key)}</pre>${button('ai-copy-new-key', 'Copy API Key', 'copy', 'secondary small')}</div>`;
+        box.innerHTML = `<div class="aie-key-reveal"><strong>Save this API key now — it will never be shown again:</strong><pre class="git-code-pre">${esc(res.plaintext_key)}</pre><div>${button('ai-copy-new-key', 'Copy API Key', 'copy', 'secondary small')}</div></div>`;
         bind('ai-copy-new-key', async () => { await navigator.clipboard.writeText(res.plaintext_key); notify('API key copied.'); });
       }
     });
@@ -649,7 +651,7 @@ async function aiEngineApiManagement(id) {
     const box = $('#ai-key-once');
     if (box) {
       box.hidden = false;
-      box.innerHTML = `<div class="notice success"><strong>Rotated API key (shown once):</strong><pre style="margin:8px 0">${esc(res.plaintext_key)}</pre></div>`;
+      box.innerHTML = `<div class="aie-key-reveal"><strong>Rotated API key (shown once):</strong><pre class="git-code-pre">${esc(res.plaintext_key)}</pre></div>`;
     }
   }));
   $$('.ai-key-revoke').forEach(b => b.onclick = action(async () => {
@@ -792,12 +794,12 @@ async function aiEngineApiMapping(id) {
           <div class="info-row"><span>Authenticated Panel Endpoint (HTTPS / Remote / Docker)</span><strong class="mono">${esc(reachableUrl)}</strong></div>
           <div class="info-row"><span>Host Loopback Direct</span><strong class="mono">${esc(hints.localhost || 'http://127.0.0.1:17400/v1')}</strong></div>
           <div class="info-row"><span>Docker Bridge Direct (if enabled in Settings)</span><strong class="mono">${esc(hints.dockerBridgeDirect || 'http://172.17.0.1:17400/v1')}</strong></div>
-          <details style="margin-top:12px"><summary>n8n OpenAI Credentials Config</summary><pre style="margin-top:8px">Base URL: ${esc(reachableUrl)}
+          <details class="u-mt-12"><summary>n8n OpenAI Credentials Config</summary><pre class="git-code-pre">Base URL: ${esc(reachableUrl)}
 API Key:  cp_lgb_... (created under API Management)
 Model:    ${esc(aliases[0]?.alias || 'cp-lgb')}</pre></details>
-          <details style="margin-top:8px"><summary>Open WebUI Docker Environment</summary><pre style="margin-top:8px">OPENAI_API_BASE_URL=${esc(reachableUrl)}
+          <details class="u-mt-8"><summary>Open WebUI Docker Environment</summary><pre class="git-code-pre">OPENAI_API_BASE_URL=${esc(reachableUrl)}
 OPENAI_API_KEY=cp_lgb_...</pre></details>
-          <details style="margin-top:8px"><summary>ODS / OpenAI SDK Client</summary><pre style="margin-top:8px">base_url="${esc(reachableUrl)}"
+          <details class="u-mt-8"><summary>ODS / OpenAI SDK Client</summary><pre class="git-code-pre">base_url="${esc(reachableUrl)}"
 api_key="cp_lgb_..."
 model="${esc(aliases[0]?.alias || 'cp-lgb')}"</pre></details>
         </div>
@@ -883,7 +885,7 @@ async function aiEnginePerformance(id) {
       <div><span>Status</span><strong>${pill(d.running ? 'Running…' : 'Idle', d.running ? 'amber' : 'green')}</strong></div>
     </div>
 
-    ${latest ? `<div class="notice success" style="margin-bottom:16px"><strong>Evidence-Based Scheduler Recommendation (${esc(latest.model)}):</strong> ${esc(latest.recommendation_reason)}</div>` : ''}
+    ${latest ? `<div class="notice success u-mb-16"><strong>Evidence-Based Scheduler Recommendation (${esc(latest.model)}):</strong> ${esc(latest.recommendation_reason)}</div>` : ''}
 
     <div class="card management-card">
       <div class="card-header"><div><h2>Run Controlled Hardware Benchmark</h2><p>Compares CPU-only sequential, CPU-only concurrent, and CPU+GPU concurrent execution using measured llama-bench runs</p></div></div>
@@ -901,13 +903,13 @@ async function aiEnginePerformance(id) {
           <label>Prompt Tokens (-p)<input id="bn-prompt" type="number" min="16" max="4096" value="128"></label>
           <label>Generated Tokens (-n)<input id="bn-gen" type="number" min="16" max="1024" value="64"></label>
           <label>Repetitions (-r)<input id="bn-reps" type="number" min="1" max="10" value="2"></label>
-          <label>CPU Threads / GPU Layers<div style="display:flex;gap:8px"><input id="bn-threads" type="number" min="1" max="64" value="8"><input id="bn-layers" type="number" min="0" max="200" value="99"></div></label>
+          <label>CPU Threads / GPU Layers<div class="u-flex"><input id="bn-threads" type="number" min="1" max="64" value="8"><input id="bn-layers" type="number" min="0" max="200" value="99"></div></label>
           <label>Batch Size (-b)<input id="bn-batch" type="number" min="16" max="2048" value="128"></label>
           <label>Micro-batch (-ub)<input id="bn-ubatch" type="number" min="16" max="2048" value="128"></label>
         </div>
-        <label class="checkbox-label" style="margin-top:10px"><input id="bn-force" type="checkbox"> Allow running even while active inference requests are in flight</label>
+        <label class="ops-check-label u-mt-10"><input id="bn-force" type="checkbox"><span>Allow running even while active inference requests are in flight</span></label>
         <p class="form-error" role="alert"></p>
-        <div class="form-actions" style="margin-top:12px"><button type="submit" class="button primary" ${d.running ? 'disabled' : ''}>${icon('play')}Execute Benchmark</button></div>
+        <div class="form-actions u-mt-12"><button type="submit" class="button primary" ${d.running ? 'disabled' : ''}>${icon('play')}Execute Benchmark</button></div>
       </form>
     </div>
 
@@ -978,7 +980,7 @@ async function aiEngineMonitoring(id) {
           ${button('ai-prom-load', 'Load Live /metrics', 'refresh', 'primary small')}
         </div>
         <div class="card-pad">
-          <pre id="ai-prom-out" style="max-height:360px;overflow:auto">Click "Load Live /metrics" to inspect raw Prometheus gauges and counters.</pre>
+          <pre id="ai-prom-out" class="ops-log-pre">Click "Load Live /metrics" to inspect raw Prometheus gauges and counters.</pre>
         </div>
       </div>
     `;
@@ -1091,7 +1093,7 @@ async function aiEngineLogs(id) {
         </div>
       </div>
       <div class="card-pad">
-        <pre id="ai-log-output" style="max-height:65vh;overflow:auto">Loading logs…</pre>
+        <pre id="ai-log-output" class="ops-log-pre u-pre-tall">Loading logs…</pre>
       </div>
     </div>
   `;
@@ -1135,7 +1137,7 @@ async function aiEngineSettings(id) {
         </label>
         <p class="field-help">Bind host remains restricted to localhost by default. Changes are strictly validated before atomic rename, preserving the previous working configuration in <code>config.toml.bak</code>.</p>
         <p class="form-error" role="alert"></p>
-        <div class="form-actions" style="margin-top:12px">
+        <div class="form-actions u-mt-12">
           <button type="submit" class="button primary" ${d.offline ? 'disabled' : ''}>${icon('check')}Validate &amp; Save Configuration</button>
         </div>
       </form>
@@ -1171,7 +1173,7 @@ async function aiEngineUpdates(id) {
 
     ${notice(v.driverPolicy, '')}
 
-    <div class="card management-card" style="margin-top:16px">
+    <div class="card management-card u-mt-16">
       <div class="toolbar">
         <div class="section-table-heading"><h2>Build Verification, Staged Upgrade &amp; Rollback</h2></div>
         <div class="row-actions">
@@ -1232,22 +1234,22 @@ async function aiEngineKnowledge(id) {
               <td>${Number(c.documents).toLocaleString()}</td>
               <td>${Number(c.chunks).toLocaleString()}</td>
               <td><code>${esc(kb.knowledgeDir)}/${esc(c.category)}/</code></td>
-            </tr>`).join('') : '<tr><td colspan="4" class="muted" style="text-align:center;padding:20px">No documents indexed yet. Click "Sync Folder Now".</td></tr>'}
+            </tr>`).join('') : '<tr><td colspan="4" class="u-empty-cell">No documents indexed yet. Click "Sync Folder Now".</td></tr>'}
           </tbody>
         </table>
       </div>
-      <div class="table-footer"><span>Drop .md, .txt, .pdf, .sh, .conf, .json, or .yaml files into <code>${esc(kb.knowledgeDir)}/custom/</code> (or via CP-Panel FTP) and sync — n8n Local AI Chat retrieves matching docs automatically on every prompt.</span></div>
+      <div class="table-footer"><span>Drop .md, .txt, .pdf, .sh, .conf, .json, or .yaml files into <code>${esc(kb.knowledgeDir)}/custom/</code> (or via CP-Panel FTP) and sync — AI Copilot &amp; Workbench retrieve matching docs automatically.</span></div>
     </div>
 
     <div class="card management-card">
-      <div class="card-header"><div><h2>Live Knowledge Search Test</h2><p>Verify exact Ubuntu, Kali Linux, OWASP, or custom document retrieval latency before chatting in n8n</p></div></div>
+      <div class="card-header"><div><h2>Live Knowledge Search Test</h2><p>Verify exact Ubuntu, Kali Linux, OWASP, or custom document retrieval latency</p></div></div>
       <form id="ai-kb-search-form" class="card-pad">
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <input id="kb-q" style="flex:1;min-width:240px" placeholder="e.g. nmap stealth scan flags, ffuf directory fuzzing, ufw allow port, libssl-dev" required>
+        <div class="aie-form-row">
+          <input id="kb-q" class="u-flex-1" placeholder="e.g. nmap stealth scan flags, ffuf directory fuzzing, ufw allow port, libssl-dev" required>
           <select id="kb-cat" class="filters-select"><option value="">All Categories</option>${cats.map(c => `<option value="${esc(c.category)}">${esc(c.category)}</option>`).join('')}</select>
           <button type="submit" class="button primary">${icon('search')}Search</button>
         </div>
-        <div id="kb-results" style="margin-top:14px"></div>
+        <div id="kb-results" class="u-mt-14"></div>
       </form>
     </div>
 
@@ -1268,15 +1270,17 @@ async function aiEngineKnowledge(id) {
   });
 
   bind('ai-kb-add', () => {
-    openModal('Add Learning Material', `<form id="ai-kb-add-form" class="modal-body">
-      <div class="form-grid">
-        <label>Title<input id="kba-title" placeholder="e.g. Custom Kali Recon Cheat Sheet" required></label>
-        <label>Category<input id="kba-cat" value="custom" placeholder="custom"></label>
+    openModal('Add Learning Material', `<form id="ai-kb-add-form" class="modal-form">
+      <div class="modal-body ftp-modal-form">
+        <div class="ops-form-grid">
+          <div class="ops-field"><label for="kba-title">Title</label><input id="kba-title" placeholder="e.g. Custom Kali Recon Cheat Sheet" required></div>
+          <div class="ops-field"><label for="kba-cat">Category</label><input id="kba-cat" value="custom" placeholder="custom"></div>
+          <div class="ops-field span-2"><label for="kba-file">Upload .md / .txt File (optional)</label><input id="kba-file" type="file" accept=".md,.txt,.sh,.conf,.json,.yaml,.yml"></div>
+          <div class="ops-field span-2"><label for="kba-body">Content (Markdown or plain text)</label><textarea id="kba-body" rows="10" required placeholder="Paste commands, flags, library notes, or documentation here…"></textarea></div>
+        </div>
+        <p class="form-error" role="alert"></p>
       </div>
-      <label style="display:block;margin-top:10px">Upload .md / .txt File (optional)<input id="kba-file" type="file" accept=".md,.txt,.sh,.conf,.json,.yaml,.yml"></label>
-      <label style="display:block;margin-top:10px">Content (Markdown or plain text)<textarea id="kba-body" rows="10" required placeholder="Paste commands, flags, library notes, or documentation here…"></textarea></label>
-      <p class="form-error" role="alert"></p>
-      <div class="form-actions"><button type="submit" class="button primary">Save &amp; Index Immediately</button></div>
+      <div class="form-actions"><button type="button" class="button secondary" data-modal-close>Cancel</button><button type="submit" class="button primary">Save &amp; Index Immediately</button></div>
     </form>`, 'editor');
     const fileInput = $('#kba-file');
     if (fileInput) fileInput.onchange = async () => {
@@ -1308,13 +1312,108 @@ async function aiEngineKnowledge(id) {
       out.innerHTML = notice(`No matches found (${r.elapsedMs}ms). Try shorter command or tool keywords.`, 'warning');
       return;
     }
-    out.innerHTML = `<div class="notice success" style="margin-bottom:10px">Found <strong>${r.hits.length}</strong> ranked excerpts in <strong>${r.elapsedMs} ms</strong></div>` +
-      r.hits.map(h => `<div class="card" style="margin-bottom:10px;padding:12px">
-        <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:6px">
+    out.innerHTML = `<div class="notice success u-mb-12">Found <strong>${r.hits.length}</strong> ranked excerpts in <strong>${r.elapsedMs} ms</strong></div>` +
+      r.hits.map(h => `<div class="ops-section-box u-mb-12">
+        <div class="u-flex-between">
           <strong>${esc(h.title)}</strong>
           <span>${pill(h.category, 'blue')} <code>${esc(h.path)}</code></span>
         </div>
-        <pre style="white-space:pre-wrap;max-height:180px;overflow:auto;margin:0">${esc(h.snippet)}</pre>
+        <pre class="ops-log-pre">${esc(h.snippet)}</pre>
       </div>`).join('');
   });
+}
+
+async function aiEngineSandbox(id) {
+  const [st, aud] = await Promise.all([
+    api('/api/ai-engine/sandbox/status').catch(e => ({online: false, error: e.message})),
+    api('/api/ai-engine/sandbox/audit?limit=60').catch(() => ({items: []}))
+  ]);
+  if (id !== generation) return;
+  const online = Boolean(st?.ok || st?.online || st?.status === 'ok' || st?.service === 'cp-sandbox');
+  const vm = st?.vm || {};
+  const vmRunning = Boolean(vm.running || vm.active || vm.state === 'running');
+  const entries = Array.isArray(aud?.items) ? aud.items : (Array.isArray(aud?.entries) ? aud.entries : []);
+
+  content.innerHTML = `
+    <div class="ops-page">
+      <div class="ops-header-bar">
+        <div class="ops-header-meta">
+          ${pill(online ? 'CP-Sandbox Online' : 'CP-Sandbox Offline', online ? 'green' : 'amber')}
+          ${pill(vmRunning ? 'KVM Micro-VM Running' : 'KVM Micro-VM Stopped', vmRunning ? 'green' : 'amber')}
+          ${st?.chrome_sandbox !== false ? pill('Native Chrome Sandbox', 'blue') : ''}
+        </div>
+        <div class="ops-header-actions">
+          ${!vmRunning ? button('sb-vm-start', 'Start VM', 'play', 'primary small') : ''}
+          ${vmRunning ? button('sb-vm-restart', 'Restart VM', 'refresh', 'secondary small') : ''}
+          ${button('sb-vm-reset', 'Reset Clean Snapshot', 'disk', 'secondary small')}
+          ${vmRunning ? button('sb-vm-stop', 'Stop VM', 'stop', 'danger small') : ''}
+          ${button('sb-refresh', 'Refresh', 'refresh', 'secondary small')}
+        </div>
+      </div>
+
+      <div class="ops-stats-grid">
+        <div class="ops-stat-card">
+          <span class="ops-stat-label">Rust Sandbox Service</span>
+          <span class="ops-stat-value">${online ? '127.0.0.1:17420' : 'Unavailable'}</span>
+          <span class="ops-stat-sub">${esc(st?.error || 'SSRF-guarded browser, fetch & Firejail exec')}</span>
+        </div>
+        <div class="ops-stat-card">
+          <span class="ops-stat-label">KVM Micro-VM</span>
+          <span class="ops-stat-value">${vmRunning ? 'Running' : esc(vm.state || 'Stopped')}</span>
+          <span class="ops-stat-sub mono">${esc(vm.unit || 'cp-ai-vm.service')} · Copy-on-write golden qcow2</span>
+        </div>
+        <div class="ops-stat-card">
+          <span class="ops-stat-label">Audit Trail</span>
+          <span class="ops-stat-value">${entries.length} recent events</span>
+          <span class="ops-stat-sub mono">/var/lib/cp-sandbox/audit.jsonl</span>
+        </div>
+      </div>
+
+      <div class="card management-card">
+        <div class="toolbar">
+          <div class="section-table-heading">
+            <h2>Sandbox &amp; Agent Execution Audit Log</h2>
+            <span class="count-inline">Per-user owner-key isolated browser &amp; exec events</span>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="management-table">
+            <thead>
+              <tr>
+                <th>TIMESTAMP</th>
+                <th>ACTOR</th>
+                <th>ACTION</th>
+                <th>TARGET / COMMAND</th>
+                <th>OUTCOME</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${entries.length ? entries.map(e => `
+                <tr>
+                  <td class="muted u-nowrap">${esc(e.ts || e.timestamp ? new Date(e.ts || e.timestamp).toLocaleString() : '—')}</td>
+                  <td><strong>${esc(e.actor || 'system')}</strong>${e.owner_key ? `<small class="mono muted">${esc(e.owner_key)}</small>` : ''}</td>
+                  <td>${pill(e.action || e.kind || 'exec', 'blue')}</td>
+                  <td><code class="mono u-break">${esc((e.target || e.url || e.command || e.tool || '—').slice(0, 140))}</code></td>
+                  <td>${pill(e.ok === false ? (e.error || 'blocked') : 'ok', e.ok === false ? 'red' : 'green')}${e.elapsed_ms != null ? `<small class="muted">${e.elapsed_ms}ms</small>` : ''}</td>
+                </tr>
+              `).join('') : '<tr><td colspan="5" class="u-empty-cell">No sandbox audit events recorded yet.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+
+  bind('sb-refresh', () => aiEngineSandbox(generation));
+  for (const act of ['start', 'stop', 'restart', 'reset']) {
+    bind('sb-vm-' + act, async () => {
+      const desc = act === 'reset'
+        ? 'Wipes the ephemeral overlay and recreates a clean copy-on-write snapshot from the read-only golden VM image.'
+        : `Executes '${act}' on the isolated KVM Micro-VM (cp-ai-vm.service).`;
+      if (!await confirmOperation(`${act[0].toUpperCase() + act.slice(1)} AI Sandbox Micro-VM?`, desc, act[0].toUpperCase() + act.slice(1))) return;
+      await post('/api/ai-engine/sandbox/vm/control', {action: act, confirm: true});
+      notify(`Sandbox Micro-VM '${act}' completed.`);
+      await aiEngineSandbox(generation);
+    });
+  }
 }

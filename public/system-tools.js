@@ -740,7 +740,7 @@ window.PanelUploader = {
       <span class="upload-filesize">${bytes(file.size)}</span>
      </div>
      <div class="upload-bar-track">
-      <div class="upload-bar-fill" id="pud-fill" style="width: 0%"></div>
+      <div class="upload-bar-fill" id="pud-fill"></div>
      </div>
      <div class="upload-stats-line">
       <span id="pud-transferred">0 B / ${bytes(file.size)} (0%)</span>

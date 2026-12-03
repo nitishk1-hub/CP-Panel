@@ -713,6 +713,17 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
   const userMessage=isCasualChat
    ?`Host: ${compactContext.host?.hostname||'server'}.\nUser message: ${cleanPrompt}`
    :`Live Host Telemetry:\n${JSON.stringify(compactContext)}\n\nAdmin request: ${cleanPrompt}`;
+  const chatHistory=Array.isArray(b.history)
+   ?b.history
+     .filter(m=>m&&(m.role==='user'||m.role==='assistant')&&typeof m.content==='string'&&m.content.trim())
+     .slice(-8)
+     .map(m=>({role:m.role,content:m.content.trim().slice(0,1200)}))
+   :[];
+  const fullMessages=[
+   {role:'system',content:systemInstruction},
+   ...chatHistory,
+   {role:'user',content:userMessage}
+  ];
   let answer=null,providerUsed='graphify-local',modelUsed='graphify-heuristic-v1',backendUsed=null,tokensPerSec=null,latencyMs=null;
 
   // Prefer zero-cost local CP-LGB whenever provider is auto, local, or cp-lgb (or explicit /slash or cp-lgb* model)
@@ -725,10 +736,7 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
      stream:false,
      temperature:isCasualChat?0.4:0.15,
      max_tokens:isCasualChat?160:700,
-     messages:[
-      {role:'system',content:systemInstruction},
-      {role:'user',content:userMessage}
-     ]
+     messages:fullMessages
     });
     const text=localResp?.choices?.[0]?.message?.content;
     if(text&&text.trim()){
@@ -757,10 +765,7 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
       },
       body:JSON.stringify({
        model,
-       messages:[
-        {role:'system',content:systemInstruction},
-        {role:'user',content:userMessage}
-       ],
+       messages:fullMessages,
        max_tokens:600,
        temperature:0.2
       }),
@@ -777,7 +782,7 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
      const r=await request((aiCfg.baseUrl||'https://api.openai.com')+'/v1/chat/completions',{
       method:'POST',
       headers:{'Content-Type':'application/json',Authorization:'Bearer '+aiCfg.apiKey},
-      body:JSON.stringify({model,messages:[{role:'system',content:systemInstruction},{role:'user',content:userMessage}],max_tokens:450,temperature:0.2}),
+      body:JSON.stringify({model,messages:fullMessages,max_tokens:450,temperature:0.2}),
       signal:AbortSignal.timeout(15000)
      });
      const data=await r.json();
@@ -798,7 +803,7 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
      const r=await request('https://api.anthropic.com/v1/messages',{
       method:'POST',
       headers:{'Content-Type':'application/json','x-api-key':aiCfg.apiKey,'anthropic-version':'2023-06-01'},
-      body:JSON.stringify({model,max_tokens:450,system:systemInstruction,messages:[{role:'user',content:userMessage}]}),
+      body:JSON.stringify({model,max_tokens:450,system:systemInstruction,messages:[...chatHistory,{role:'user',content:userMessage}]}),
       signal:AbortSignal.timeout(15000)
      });
      const data=await r.json();

@@ -81,7 +81,7 @@ function mountedDrives(){const rows=resourceMounts.filter(m=>showSystemMounts||!
 function applyMeters(root=content){root.querySelectorAll('[data-width]').forEach(e=>e.style.width=e.dataset.width+'%');}
 function networkChart(){const w=Math.max(360,Math.floor(document.getElementById('network-chart')?.clientWidth||650)-32),h=225,l=70,r=w-18,t=20,b=190,max=Math.max(1024,...samples.flatMap(s=>[s.rx||0,s.tx||0]))*1.15;const path=key=>{let d='',pen=false;samples.forEach((s,i)=>{if(s[key]===null||s[key]===undefined){pen=false;return;}d+=`${pen?'L':'M'}${l+(r-l)*i/59},${b-(b-t)*s[key]/max} `;pen=true;});return d;};return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Incoming and outgoing network traffic in bytes per second">${[0,.5,1].map(p=>`<path class="chart-grid" d="M${l} ${b-(b-t)*p}H${r}"/><text class="chart-label" x="4" y="${b-(b-t)*p+3}">${esc(rate(max*p))}</text>`).join('')}<path class="chart-cpu" d="${path('rx')}"/><path class="chart-ram" d="${path('tx')}"/><text class="chart-label" x="${l}" y="219">Recent samples · 2 minute window</text></svg>`;}
 async function hostOverview(id){samples.length=0;const obs=await api('/api/grafana/status').catch(()=>({pollMode:'standard',effectiveIntervalMs:2000,installed:false,active:false}));if(id!==generation)return;const intervalMs=obs.effectiveIntervalMs||2000;
- content.innerHTML=`<div class="overview-control-bar card"><div class="overview-control-copy"><span class="status-dot"></span><strong>Telemetry & panel load:</strong> ${pill(obs.pollMode==='low-load'?'Low-load (15s)':obs.pollMode==='offloaded'?'Offloaded (60s)':obs.pollMode==='balanced'?'Balanced (5s)':'Live (2s)',obs.pollMode==='low-load'||obs.pollMode==='offloaded'?'green':'blue')}<span class="muted tiny">Coalesced zero-wait host sampler active</span></div>${me.role==='admin'?`<div class="toolbar-group"><select id="overview-poll-mode" class="filters-select" aria-label="Panel polling mode"><option value="standard" ${obs.pollMode==='standard'?'selected':''}>Live · 2s</option><option value="balanced" ${obs.pollMode==='balanced'?'selected':''}>Balanced · 5s</option><option value="low-load" ${obs.pollMode==='low-load'?'selected':''}>Low-load · 15s</option><option value="offloaded" ${obs.pollMode==='offloaded'?'selected':''}>Offloaded · 60s</option></select><button id="overview-monitoring-open" class="button secondary small" type="button">${icon('cpu')}Monitoring &amp; Telemetry</button><button id="overview-ops-open" class="button secondary small" type="button">${icon('clock')}Operations & Audit</button></div>`:''}</div><div class="metric-grid">${metricCard('cpu','CPU usage','')}${metricCard('memory','Memory usage','green')}${metricCard('download','Network received','violet')}${metricCard('upload','Network sent','amber')}</div><div class="overview-chart-grid"><div class="card"><div class="card-header"><div><h2>Resource activity</h2><p>CPU and memory · ${Math.round(intervalMs/1000)}s interval</p></div><div class="legend"><span><i></i>CPU</span><span><i class="ram"></i>RAM</span></div></div><div class="chart-container" id="resource-chart"></div></div><div class="card"><div class="card-header"><div><h2>Network activity</h2><p id="network-scope">Detecting host uplinks…</p></div><div class="legend"><span><i></i>In</span><span><i class="ram"></i>Out</span></div></div><div class="chart-container" id="network-chart"></div></div></div><div class="card"><div class="card-header"><div><h2>GPU Hardware &amp; Thermals</h2><p id="gpu-section-sub">Detecting NVIDIA, AMD, and Intel GPU telemetry…</p></div><div id="gpu-summary-pill">${pill('Scanning…','blue')}</div></div><div id="gpu-section" class="card-pad">${empty('Detecting GPUs','Reading thermal sensors and VRAM counters.','gpu')}</div></div><div class="card"><div class="card-header"><div><h2>Mounted drives</h2><p>Capacity and available space on every mounted filesystem</p></div><label class="mount-toggle"><input id="show-system-mounts" type="checkbox" ${showSystemMounts?'checked':''}> Include system & bind mounts</label></div><div id="mounted-drives">${empty('Reading mounted drives','Collecting storage information.','disk')}</div></div><div class="overview-bottom-grid"><div class="card"><div class="card-header"><h2>Applications &amp; Websites <span id="overview-apps-count" class="count-inline"></span></h2><button id="view-all-websites" class="text-button" type="button">Manage ${icon('arrow')}</button></div><div id="overview-apps" class="card-pad">${empty('Scanning applications…','Detecting host services and web routes.','globe')}</div></div><div class="card"><div class="card-header"><h2>Containers <span id="overview-docker-count" class="count-inline"></span></h2><button id="view-containers" class="text-button">Manage ${icon('arrow')}</button></div><div id="overview-containers">${empty('Reading containers','Connecting to Docker.','docker')}</div></div><div><div class="card"><div class="card-header"><h2>System Telemetry & Monitoring</h2><button id="view-monitoring-card" class="text-button">Manage ${icon('arrow')}</button></div><div class="card-pad" id="monitoring-summary"><div style="margin-bottom:8px">${pill('Inbuilt Real-Time','green')} ${pill(obs.pollMode==='low-load'?'15s interval':obs.pollMode==='balanced'?'5s interval':'2s live','blue')}</div><p class="field-help">Native zero-overhead kernel telemetry engine active. Real-time CPU, RAM, network and storage charts.</p></div></div><div class="card"><div class="card-header"><h2>Cloudflare Tunnel</h2><button id="view-tunnel" class="text-button">Manage ${icon('arrow')}</button></div><div class="card-pad" id="tunnel-summary">Checking connector…</div></div><div class="card"><div class="card-header"><h2>Server information</h2>${pill('Online','green')}</div><div class="info-list" id="host-info"></div></div></div></div><details class="card"><summary class="card-pad">Network interfaces · counters since boot</summary><div id="network-interfaces"></div></details>`;
+ content.innerHTML=`<div class="overview-control-bar card"><div class="overview-control-copy"><span class="status-dot"></span><strong>Telemetry & panel load:</strong> ${pill(obs.pollMode==='low-load'?'Low-load (15s)':obs.pollMode==='offloaded'?'Offloaded (60s)':obs.pollMode==='balanced'?'Balanced (5s)':'Live (2s)',obs.pollMode==='low-load'||obs.pollMode==='offloaded'?'green':'blue')}<span class="muted tiny">Coalesced zero-wait host sampler active</span></div>${me.role==='admin'?`<div class="toolbar-group"><select id="overview-poll-mode" class="filters-select" aria-label="Panel polling mode"><option value="standard" ${obs.pollMode==='standard'?'selected':''}>Live · 2s</option><option value="balanced" ${obs.pollMode==='balanced'?'selected':''}>Balanced · 5s</option><option value="low-load" ${obs.pollMode==='low-load'?'selected':''}>Low-load · 15s</option><option value="offloaded" ${obs.pollMode==='offloaded'?'selected':''}>Offloaded · 60s</option></select><button id="overview-monitoring-open" class="button secondary small" type="button">${icon('cpu')}Monitoring &amp; Telemetry</button><button id="overview-ops-open" class="button secondary small" type="button">${icon('clock')}Operations & Audit</button></div>`:''}</div><div class="metric-grid">${metricCard('cpu','CPU usage','')}${metricCard('memory','Memory usage','green')}${metricCard('download','Network received','violet')}${metricCard('upload','Network sent','amber')}</div><div class="overview-chart-grid"><div class="card"><div class="card-header"><div><h2>Resource activity</h2><p>CPU and memory · ${Math.round(intervalMs/1000)}s interval</p></div><div class="legend"><span><i></i>CPU</span><span><i class="ram"></i>RAM</span></div></div><div class="chart-container" id="resource-chart"></div></div><div class="card"><div class="card-header"><div><h2>Network activity</h2><p id="network-scope">Detecting host uplinks…</p></div><div class="legend"><span><i></i>In</span><span><i class="ram"></i>Out</span></div></div><div class="chart-container" id="network-chart"></div></div></div><div class="card"><div class="card-header"><div><h2>GPU Hardware &amp; Thermals</h2><p id="gpu-section-sub">Detecting NVIDIA, AMD, and Intel GPU telemetry…</p></div><div id="gpu-summary-pill">${pill('Scanning…','blue')}</div></div><div id="gpu-section" class="card-pad">${empty('Detecting GPUs','Reading thermal sensors and VRAM counters.','gpu')}</div></div><div class="card"><div class="card-header"><div><h2>Mounted drives</h2><p>Capacity and available space on every mounted filesystem</p></div><label class="mount-toggle"><input id="show-system-mounts" type="checkbox" ${showSystemMounts?'checked':''}> Include system & bind mounts</label></div><div id="mounted-drives">${empty('Reading mounted drives','Collecting storage information.','disk')}</div></div><div class="overview-bottom-grid"><div class="card"><div class="card-header"><h2>Applications &amp; Websites <span id="overview-apps-count" class="count-inline"></span></h2><button id="view-all-websites" class="text-button" type="button">Manage ${icon('arrow')}</button></div><div id="overview-apps" class="card-pad">${empty('Scanning applications…','Detecting host services and web routes.','globe')}</div></div><div class="card"><div class="card-header"><h2>Containers <span id="overview-docker-count" class="count-inline"></span></h2><button id="view-containers" class="text-button">Manage ${icon('arrow')}</button></div><div id="overview-containers">${empty('Reading containers','Connecting to Docker.','docker')}</div></div><div><div class="card"><div class="card-header"><h2>System Telemetry & Monitoring</h2><button id="view-monitoring-card" class="text-button">Manage ${icon('arrow')}</button></div><div class="card-pad" id="monitoring-summary"><div class="u-mb-8">${pill('Inbuilt Real-Time','green')} ${pill(obs.pollMode==='low-load'?'15s interval':obs.pollMode==='balanced'?'5s interval':'2s live','blue')}</div><p class="field-help">Native zero-overhead kernel telemetry engine active. Real-time CPU, RAM, network and storage charts.</p></div></div><div class="card"><div class="card-header"><h2>Cloudflare Tunnel</h2><button id="view-tunnel" class="text-button">Manage ${icon('arrow')}</button></div><div class="card-pad" id="tunnel-summary">Checking connector…</div></div><div class="card"><div class="card-header"><h2>Server information</h2>${pill('Online','green')}</div><div class="info-list" id="host-info"></div></div></div></div><details class="card"><summary class="card-pad">Network interfaces · counters since boot</summary><div id="network-interfaces"></div></details>`;
  bind('view-all-websites',()=>{websiteTab='sites';websiteCategory='all';route('websites');});bind('view-containers',()=>route('docker'));bind('view-tunnel',()=>{sub='tunnel';route('system');});bind('view-monitoring-card',()=>{monitoringCategory='console';route('monitoring');});bind('overview-monitoring-open',()=>{monitoringCategory='console';route('monitoring');});bind('overview-ops-open',()=>route('tasks'));
  if($('#overview-poll-mode'))$('#overview-poll-mode').onchange=action(async()=>{const pollMode=$('#overview-poll-mode').value;await post('/api/grafana/settings',{pollMode,confirm:true});notify('Panel polling updated to '+pollMode+'.');await hostOverview(generation);});
  bind('show-system-mounts',()=>{showSystemMounts=$('#show-system-mounts').checked;$('#mounted-drives').innerHTML=mountedDrives();applyMeters();});let updating=false,ticks=0;
@@ -89,7 +89,7 @@ async function hostOverview(id){samples.length=0;const obs=await api('/api/grafa
  for(const [key,value,total]of [['download',n.receiveRate,n.received],['upload',n.sendRate,n.sent]]){$('#'+key+'-value').textContent=rate(value);$('#'+key+'-detail').textContent=total===null||total===undefined?'Collecting interface samples':bytes(total)+' since boot';$('#'+key+'-bar').style.width='0';}
  $('#network-scope').textContent=n.included.length?'Host uplinks: '+n.included.join(', ')+' · bytes/sec':'No host uplink detected · inspect interfaces below';$('#resource-chart').innerHTML=chartMarkup();$('#network-chart').innerHTML=networkChart();updateGpuHeading(m.gpus);if($('#gpu-section'))$('#gpu-section').innerHTML=gpuSectionMarkup(m.gpus,'gpu-chart');resourceMounts=m.mounts.items;$('#mounted-drives').innerHTML=m.mounts.available?mountedDrives():empty('Drive information unavailable',m.mounts.error,'disk');applyMeters();const gpuInfoVal=m.gpus?.count?`${m.gpus.gpus[0].name}${m.gpus.count>1?` (+${m.gpus.count-1})`:''}${m.gpus.summary?.maxTemperatureC!==null&&m.gpus.summary?.maxTemperatureC!==undefined?` · ${m.gpus.summary.maxTemperatureC}°C`:''}`:'None detected';$('#host-info').innerHTML=[['Hostname',m.hostname],['Uptime',Math.floor(m.uptime/86400)+'d '+Math.floor(m.uptime%86400/3600)+'h'],['CPU cores',m.cores],['Total memory',size(m.memory.total)],['GPU',gpuInfoVal]].map(([k,v])=>`<div class="info-row"><span>${k}</span><strong>${esc(v)}</strong></div>`).join('');$('#network-interfaces').innerHTML=`<div class="table-wrap"><table><thead><tr><th>INTERFACE</th><th>IN / OUT</th><th>RECEIVED / SENT</th><th>ERRORS / DROPS</th></tr></thead><tbody>${n.interfaces.map(i=>`<tr><td>${esc(i.name)} ${i.aggregate?pill('Host uplink','blue'):''}</td><td>${rate(i.receiveRate)} / ${rate(i.sendRate)}</td><td>${bytes(i.received)} / ${bytes(i.sent)}</td><td>${i.rxErrors+i.txErrors} / ${i.rxDropped+i.txDropped}</td></tr>`).join('')}</tbody></table></div>`;
  if(ticks++%5===0){api('/api/cloudflare/summary').then(s=>{if(id!==generation)return;$('#tunnel-summary').innerHTML=`${pill(s.health,s.health==='Connected'?'green':'amber')}<p class="field-help">${s.verified?s.connections+' edge connections observed on local metrics.':'Edge connectivity has not been verified.'}</p>${!s.installed&&me.role==='admin'?'<p>Optional setup: open Manage to install and connect a tunnel.</p>':''}`;}).catch(()=>{});api('/api/applications').then(res=>{if(id!==generation)return;const apps=res.applications||[];if($('#apps-nav-count'))$('#apps-nav-count').textContent=apps.length||'';if($('#overview-apps-count'))$('#overview-apps-count').textContent=apps.length||'';if($('#overview-apps')){
-  $('#overview-apps').innerHTML=apps.length?`<div class="compact-container-grid">`+apps.map(a=>`<div class="compact-container overview-app-click" style="cursor:pointer;"><div><strong title="${esc(a.name)}">${esc(a.name)}</strong><small class="muted" style="display:block;font-size:11px;">${esc(a.badge||a.type)}${a.ports?.length?' · Port '+a.ports[0]:''}</small></div><div>${pill(a.status==='running'?'● Active':'Stopped',a.status==='running'?'green':'amber')}</div></div>`).join('')+`</div>`:'<p class="card-pad">No applications detected.</p>';
+  $('#overview-apps').innerHTML=apps.length?`<div class="compact-container-grid">`+apps.map(a=>`<div class="compact-container overview-app-click"><div><strong title="${esc(a.name)}">${esc(a.name)}</strong><small class="muted">${esc(a.badge||a.type)}${a.ports?.length?' · Port '+a.ports[0]:''}</small></div><div>${pill(a.status==='running'?'● Active':'Stopped',a.status==='running'?'green':'amber')}</div></div>`).join('')+`</div>`:'<p class="card-pad">No applications detected.</p>';
   $$('.overview-app-click').forEach(el=>el.onclick=()=>{websiteTab='sites';websiteCategory='all';route('websites');});
 }}).catch(()=>{});api('/api/docker').then(d=>{if(id!==generation)return;$('#container-count').textContent=d.containers.length||'';$('#overview-docker-count').textContent=d.available?d.containers.length:'';$('#overview-containers').innerHTML=d.available?`<div class="compact-container-grid">${d.containers.map(c=>`<div class="compact-container"><strong title="${esc(c.Names)}">${esc(c.Names)}</strong>${pill(c.State==='running'?'Running':c.State||'Stopped',c.State==='running'?'green':'')}</div>`).join('')||'<p class="card-pad">No containers yet.</p>'}</div>`:empty('Docker is unavailable','Open Docker to install or check the engine.','docker');}).catch(()=>{});}
  }catch(e){if(id===generation)notify(e.message);}finally{updating=false;}};await update();if(id===generation)poll=setInterval(update,intervalMs);
@@ -110,7 +110,7 @@ async function tunnelPage(){
     const edges = (s.metrics || []).reduce((n, m) => n + m.connections, 0);
 
     const tabsHeader = `
-      <div class="tabs" style="margin-bottom:16px">
+      <div class="tabs u-mb-16">
         <button class="tab ${cfViewTab === 'tunnel' ? 'active' : ''}" data-cf-tab="tunnel">
           ${icon('network')} Zero-Trust Tunnel (0 Inbound Ports)
         </button>
@@ -140,18 +140,21 @@ async function tunnelPage(){
         ${tabsHeader}
 
         <!-- 1. Cloudflare API Token -->
-        <div class="card management-card" style="margin-bottom:16px">
-          <div class="card-header" style="padding:16px 20px;border-bottom:1px solid var(--line)">
-            <h3>1. Cloudflare API Token Configuration</h3>
-            <p class="muted tiny">Configure an API Token with <code>Zone.Zone:Read</code> and <code>Zone.DNS:Edit</code> permissions to enable automated DNS, Email, and ACME SSL verification.</p>
+        <div class="card management-card u-mb-16">
+          <div class="card-header">
+            <div>
+              <h3>1. Cloudflare API Token Configuration</h3>
+              <p class="muted tiny">Configure an API Token with <code>Zone.Zone:Read</code> and <code>Zone.DNS:Edit</code> permissions to enable automated DNS, Email, and ACME SSL verification.</p>
+            </div>
           </div>
-          <form id="cf-dns-token-form" class="card-pad" style="padding:16px 20px">
-            <div class="form-grid">
-              <label>Cloudflare API Token
+          <form id="cf-dns-token-form" class="card-pad">
+            <div class="ops-form-grid">
+              <div class="ops-field">
+                <label for="cf-dns-token-input">Cloudflare API Token</label>
                 <input id="cf-dns-token-input" type="password" placeholder="${dnsStatus.configured ? '•••••••••••• (Token Configured)' : 'Paste Cloudflare API Bearer Token'}" autocomplete="off" required>
-                <span class="field-help">Create in Cloudflare Dashboard → My Profile → API Tokens → Create Token (Edit zone DNS template).</span>
-              </label>
-              <div style="display:flex;align-items:flex-end">
+                <span class="ops-field-help">Create in Cloudflare Dashboard → My Profile → API Tokens → Create Token (Edit zone DNS template).</span>
+              </div>
+              <div class="ops-field u-flex">
                 <button type="submit" class="button primary">${icon('check')} Verify &amp; Save API Token</button>
               </div>
             </div>
@@ -159,24 +162,28 @@ async function tunnelPage(){
         </div>
 
         <!-- 2. Web Domain DNS & Reverse Proxy -->
-        <div class="card management-card" style="margin-bottom:16px">
-          <div class="card-header" style="padding:16px 20px;border-bottom:1px solid var(--line)">
-            <h3>2. Automated Web Domain DNS (A Record &amp; Proxy)</h3>
-            <p class="muted tiny">Instantly map any domain or subdomain to this server’s public IP with automatic Cloudflare CDN/WAF proxying.</p>
-          </div>
-          <form id="cf-dns-web-form" class="card-pad" style="padding:16px 20px">
-            <div class="form-grid">
-              <label>Domain or Subdomain
-                <input id="cf-web-domain" placeholder="${webDomainPlaceholder}" required>
-                <span class="field-help">Must exist in your Cloudflare account.</span>
-              </label>
-              <label>Target Server IPv4
-                <input id="cf-web-ip" value="${esc(dnsStatus.serverIpv4 || '')}" placeholder="e.g. 198.51.100.1" required>
-                <span class="field-help">Server public IP destination for traffic.</span>
-              </label>
+        <div class="card management-card u-mb-16">
+          <div class="card-header">
+            <div>
+              <h3>2. Automated Web Domain DNS (A Record &amp; Proxy)</h3>
+              <p class="muted tiny">Instantly map any domain or subdomain to this server’s public IP with automatic Cloudflare CDN/WAF proxying.</p>
             </div>
-            <div style="margin:12px 0 16px">
-              <label class="checkbox-label" style="font-weight:600">
+          </div>
+          <form id="cf-dns-web-form" class="card-pad">
+            <div class="ops-form-grid">
+              <div class="ops-field">
+                <label for="cf-web-domain">Domain or Subdomain</label>
+                <input id="cf-web-domain" placeholder="${webDomainPlaceholder}" required>
+                <span class="ops-field-help">Must exist in your Cloudflare account.</span>
+              </div>
+              <div class="ops-field">
+                <label for="cf-web-ip">Target Server IPv4</label>
+                <input id="cf-web-ip" value="${esc(dnsStatus.serverIpv4 || '')}" placeholder="e.g. 198.51.100.1" required>
+                <span class="ops-field-help">Server public IP destination for traffic.</span>
+              </div>
+            </div>
+            <div class="u-mt-12 u-mb-16">
+              <label class="ops-check-label">
                 <input id="cf-web-proxied" type="checkbox" checked>
                 <span>Enable Cloudflare Proxy (Orange Cloud · CDN, DDoS mitigation &amp; Edge SSL)</span>
               </label>
@@ -186,61 +193,71 @@ async function tunnelPage(){
         </div>
 
         <!-- 3. Complete Email DNS Suite Automation -->
-        <div class="card management-card" style="margin-bottom:16px">
-          <div class="card-header" style="padding:16px 20px;border-bottom:1px solid var(--line)">
-            <h3>3. Complete 1-Click Email DNS Automation Suite</h3>
-            <p class="muted tiny">Automatically provisions unproxied Mail A records, MX records, SPF validation, DMARC policies, and DKIM signatures to ensure 100% email deliverability.</p>
+        <div class="card management-card u-mb-16">
+          <div class="card-header">
+            <div>
+              <h3>3. Complete 1-Click Email DNS Automation Suite</h3>
+              <p class="muted tiny">Automatically provisions unproxied Mail A records, MX records, SPF validation, DMARC policies, and DKIM signatures to ensure 100% email deliverability.</p>
+            </div>
           </div>
-          <form id="cf-dns-email-form" class="card-pad" style="padding:16px 20px">
-            <div class="form-grid">
-              <label>Root Domain
+          <form id="cf-dns-email-form" class="card-pad">
+            <div class="ops-form-grid">
+              <div class="ops-field">
+                <label for="cf-email-domain">Root Domain</label>
                 <input id="cf-email-domain" placeholder="${rootDomainPlaceholder}" required>
-                <span class="field-help">The primary email sending domain.</span>
-              </label>
-              <label>Mail Subdomain
+                <span class="ops-field-help">The primary email sending domain.</span>
+              </div>
+              <div class="ops-field">
+                <label for="cf-email-sub">Mail Subdomain</label>
                 <input id="cf-email-sub" value="mail" required>
-                <span class="field-help">Target host for direct SMTP/IMAP traffic (unproxied).</span>
-              </label>
-              <label>DMARC Policy
+                <span class="ops-field-help">Target host for direct SMTP/IMAP traffic (unproxied).</span>
+              </div>
+              <div class="ops-field">
+                <label for="cf-email-dmarc">DMARC Policy</label>
                 <select id="cf-email-dmarc">
                   <option value="quarantine">quarantine (Recommended)</option>
                   <option value="none">none (Monitoring only)</option>
                   <option value="reject">reject (Strict protection)</option>
                 </select>
-                <span class="field-help">Policy applied to unauthenticated emails.</span>
-              </label>
-              <label>DMARC Aggregate Report Email
+                <span class="ops-field-help">Policy applied to unauthenticated emails.</span>
+              </div>
+              <div class="ops-field">
+                <label for="cf-email-rua">DMARC Aggregate Report Email</label>
                 <input id="cf-email-rua" placeholder="e.g. postmaster@yourdomain.com">
-                <span class="field-help">Receives deliverability reports.</span>
-              </label>
+                <span class="ops-field-help">Receives deliverability reports.</span>
+              </div>
             </div>
-            <div style="margin-top:16px">
+            <div class="u-mt-16">
               <button type="submit" class="button primary">${icon('shield')} Auto-Configure Complete Email DNS Suite</button>
             </div>
-            <div id="cf-email-results" style="margin-top:14px" hidden></div>
+            <div id="cf-email-results" class="u-mt-14" hidden></div>
           </form>
         </div>
 
         <!-- 4. ACME TLS Certificate via Cloudflare DNS-01 -->
         <div class="card management-card">
-          <div class="card-header" style="padding:16px 20px;border-bottom:1px solid var(--line)">
-            <h3>4. Automated TLS Certificate via Cloudflare DNS-01 API</h3>
-            <p class="muted tiny">For direct-IP setups without tunnel: issues trusted ECDSA Let's Encrypt / ZeroSSL origin certificates using automatic Cloudflare DNS TXT record challenges.</p>
+          <div class="card-header">
+            <div>
+              <h3>4. Automated TLS Certificate via Cloudflare DNS-01 API</h3>
+              <p class="muted tiny">For direct-IP setups without tunnel: issues trusted ECDSA Let's Encrypt / ZeroSSL origin certificates using automatic Cloudflare DNS TXT record challenges.</p>
+            </div>
           </div>
-          <form id="cf-dns-cert-form" class="card-pad" style="padding:16px 20px">
-            <div class="form-grid">
-              <label>Domain Name
+          <form id="cf-dns-cert-form" class="card-pad">
+            <div class="ops-form-grid">
+              <div class="ops-field">
+                <label for="cf-cert-domain">Domain Name</label>
                 <input id="cf-cert-domain" placeholder="${webDomainPlaceholder}" required>
-                <span class="field-help">Domain to issue certificate for.</span>
-              </label>
-              <label>Certificate Authority Provider
+                <span class="ops-field-help">Domain to issue certificate for.</span>
+              </div>
+              <div class="ops-field">
+                <label for="cf-cert-provider">Certificate Authority Provider</label>
                 <select id="cf-cert-provider">
                   <option value="letsencrypt">Let's Encrypt</option>
                   <option value="zerossl">ZeroSSL</option>
                 </select>
-              </label>
+              </div>
             </div>
-            <div style="margin-top:16px">
+            <div class="u-mt-16">
               <button type="submit" class="button secondary">${icon('lock')} Request ACME TLS Certificate via DNS-01</button>
             </div>
           </form>
@@ -276,11 +293,13 @@ async function tunnelPage(){
         const out = $('#cf-email-results');
         out.hidden = false;
         out.innerHTML = `
-          <div class="notice green" style="margin-top:10px">
-            <strong>✓ Complete Email DNS Suite Configured on Cloudflare for ${esc(domain)}:</strong>
-            <ul style="margin:8px 0 0;padding-left:18px">
-              ${(res.dispatches || []).map(d => `<li><strong>${esc(d.type)}</strong>: <code>${esc(d.record)}</code> (${esc(d.desc)}) — ${d.ok ? '<span style="color:var(--green)">✓ ' + esc(d.action) + '</span>' : '<span style="color:var(--red)">✗ ' + esc(d.error) + '</span>'}</li>`).join('')}
-            </ul>
+          <div class="notice success u-mt-10">
+            <div>
+              <strong>✓ Complete Email DNS Suite Configured on Cloudflare for ${esc(domain)}:</strong>
+              <ul class="operation-notes u-mt-8">
+                ${(res.dispatches || []).map(d => `<li><strong>${esc(d.type)}</strong>: <code>${esc(d.record)}</code> (${esc(d.desc)}) — ${d.ok ? '<span class="u-text-green">✓ ' + esc(d.action) + '</span>' : '<span class="u-text-red">✗ ' + esc(d.error) + '</span>'}</li>`).join('')}
+              </ul>
+            </div>
           </div>
         `;
         notify('✓ Complete Email DNS Suite configured successfully on Cloudflare!');
@@ -289,7 +308,7 @@ async function tunnelPage(){
       form('cf-dns-cert-form', async () => {
         const domain = $('#cf-cert-domain').value.trim();
         const provider = $('#cf-cert-provider').value;
-        if (!confirm(`Request ACME TLS certificate for ${domain} using Cloudflare DNS-01 verification?`)) return;
+        if (!await confirmOperation(`Request ACME TLS certificate for ${domain}?`, `Issues a certificate via ${provider} using Cloudflare DNS-01 verification.`, 'Issue Certificate')) return;
         notify('Requesting ACME certificate via Cloudflare DNS challenge…');
         const res = await post('/api/cloudflare/dns/issue-cert', {domain, provider});
         notify(`✓ TLS Certificate issued successfully for ${domain}! Valid for 90 days.`);
@@ -538,7 +557,7 @@ async function monitoringPage(){
     <div id="mounted-drives">${m.mounts?.available?mountedDrives():empty("Reading mounted drives","Collecting storage information.","disk")}</div>
    </div>
 
-   <div class="card management-card" style="margin-top:20px">
+   <div class="card management-card u-mt-20">
     <div class="toolbar">
      <div class="section-table-heading">
       <h2>Container Workloads &amp; Resource Footprint</h2>
@@ -645,7 +664,7 @@ async function monitoringPage(){
       </div>
       <span class="field-help">Keys are AES-256 encrypted at rest in <code class="mono">/var/lib/server-panel/ai-keys.json</code>.</span>
      </label>
-     <div class="form-actions" style="margin-top:16px">
+     <div class="form-actions u-mt-16">
       ${s.ai?.configured?button("grafana-ai-key-clear","Clear API key &amp; revert to Local Graphify","trash","secondary"):""}
       <button class="button primary" type="submit">${icon("check")}Save AI configuration</button>
      </div>
@@ -667,12 +686,12 @@ async function monitoringPage(){
        </select>
       </label>
      </div>
-     <label class="checkbox-label" style="margin-top:12px">
+     <label class="ops-check-label u-mt-12">
       <input id="grafana-scrape" type="checkbox" ${s.scrapeEnabled?"checked":""}>
-      Enable Prometheus metrics exposition at <code>/api/grafana/prometheus</code> and <code>/api/grafana/prom</code>
+      <span>Enable Prometheus metrics exposition at <code>/api/grafana/prometheus</code> and <code>/api/grafana/prom</code></span>
      </label>
      <p class="form-error" role="alert"></p>
-     <div class="form-actions" style="margin-top:16px">
+     <div class="form-actions u-mt-16">
       <button class="button primary" type="submit">Save load settings</button>
      </div>
     </form>
@@ -740,16 +759,88 @@ async function monitoringPage(){
   const inspectableTypes=new Set(["website","container","repository"]);
   content.innerHTML=`${strip}${navBar}<div class="card management-card"><div class="toolbar"><div class="section-table-heading"><h2>Autonomous Health Monitor</h2>${pill(statusLabel,statusColor)}</div><div class="table-toolbar-actions">${button("health-scan-now","Run deep health scan","refresh","primary")}</div></div><div class="card-pad">${issues.length?`<div class="table-wrap"><table class="management-table"><thead><tr><th>KIND</th><th>TARGET</th><th>DETAIL</th><th>SEVERITY</th></tr></thead><tbody>${issues.map(x=>`<tr><td><strong>${esc(x.kind)}</strong></td><td><code>${esc(x.target||x.unit||x.container||"host")}</code></td><td>${esc(x.detail||x.message||JSON.stringify(x))}</td><td>${pill(x.severity||"warning","amber")}</td></tr>`).join("")}</tbody></table></div>`:`<p>${icon("check")} All monitored systemd services, Docker containers, HTTP endpoints (403/502/503 detection) and filesystems are healthy.</p>`}<p class="field-help">Last checked: ${esc(h.checkedAt?new Date(h.checkedAt).toLocaleString():"Just now")} · Safe auto-remediation rules configured: ${Object.keys(pol.rules||{}).length}</p></div></div><div class="card management-card"><div class="toolbar"><div class="section-table-heading"><h2>Unified Asset Inventory &amp; Security Verdict</h2>${pill(`${assets.length} assets`,"blue")}${inv.summary?.open?pill(`${inv.summary.open} open findings`,inv.summary.openCritical?"red":"amber"):pill("0 open findings","green")}</div></div><div class="card-pad">${assets.length?`<div class="table-wrap"><table class="management-table"><thead><tr><th>TYPE</th><th>ASSET</th><th>STATUS</th><th>OPEN FINDINGS</th><th>ACTION</th></tr></thead><tbody>${assets.map(a=>`<tr><td>${pill(a.type,"blue")}</td><td><strong>${esc(a.name)}</strong></td><td>${pill(a.status||"unknown",["active","running","ready"].includes(String(a.status||"").toLowerCase())?"green":"amber")}</td><td>${a.findings?.open?pill(`${a.findings.open} open${a.findings.critical?` (${a.findings.critical} critical)`:""}`,a.findings.critical?"red":"amber"):pill("None","green")}</td><td>${inspectableTypes.has(a.type)?`<button class="button secondary small" type="button" data-inspect-type="${esc(a.type)}" data-inspect-id="${esc(a.id)}">Inspect</button>`:`<span class="muted">—</span>`}</td></tr>`).join("")}</tbody></table></div>`:`<p class="muted">No inventory assets discovered yet.</p>`}</div></div>`;
   bind("health-scan-now",action(async()=>{await api("/api/operations/health?scan=1");notify("Health scan completed.");await monitoringPage();}));
-  $$("[data-inspect-type]").forEach(btn=>btn.onclick=action(async()=>{
-   const t=btn.dataset.inspectType,aid=btn.dataset.inspectId;
-   const d=await api(`/api/findings/asset/${encodeURIComponent(t)}/${encodeURIComponent(aid)}`);
-   const expPill=d.verdict.exposed===true?pill("Public","amber"):d.verdict.exposed===false?pill("Internal","blue"):pill("Unknown","amber");
-   const recPill=d.verdict.recoverable===true?pill("Verified","green"):pill("Unknown","amber");
-   const healthPill=d.verdict.healthy?pill("Healthy","green"):pill("Attention needed","red");
-   const bodyHtml=`<div class="modal-body"><dl class="detail-grid"><dt>Health verdict</dt><dd>${healthPill}</dd><dt>Network exposure</dt><dd>${expPill} <span class="field-help">${esc(d.exposure?.reason||"")}</span></dd><dt>Recoverability</dt><dd>${recPill} <span class="field-help">${esc(d.recovery?.coverageReason||"")}</span></dd><dt>Last restore check</dt><dd>${esc(d.recovery?.lastRestoreCheck?new Date(d.recovery.lastRestoreCheck).toLocaleString():"Not verified")}</dd><dt>Open findings (SQL)</dt><dd>${d.security.openCount} open (${d.security.openCritical} critical, ${d.security.openHigh} high)</dd><dt>Related containers</dt><dd>${d.related.containers.length?d.related.containers.map(c=>`<code>${esc(c.name)}</code> (${esc(c.status)})`).join(", "):"None matched"}</dd><dt>Related repos</dt><dd>${d.related.repositories.length?d.related.repositories.map(r=>`<code>${esc(r.fullName)}</code>`).join(", "):"None matched"}</dd></dl>${d.security.openFindings.length?`<h3>Open findings</h3><div class="table-wrap"><table class="management-table"><thead><tr><th>SEVERITY</th><th>TITLE</th><th>LOCATION</th></tr></thead><tbody>${d.security.openFindings.slice(0,15).map(f=>`<tr><td>${pill(f.severity,f.severity==="CRITICAL"?"red":"amber")}</td><td>${esc(f.title)}</td><td><code>${esc(f.location||"—")}</code></td></tr>`).join("")}</tbody></table></div>`:""}</div><div class="form-actions"><button type="button" class="button secondary" data-modal-close>Close</button></div>`;
-   openModal(`Asset detail: ${d.asset.name}`,bodyHtml,"modal-wide");
-  }));
+  $$("[data-inspect-type]").forEach(btn=>btn.onclick=action(()=>window.openAssetInspectorModal(btn.dataset.inspectType,btn.dataset.inspectId)));
  }
  $$("[data-monitoring-tab]").forEach(b=>b.onclick=()=>{monitoringCategory=b.dataset.monitoringTab;render();});
 }
 async function grafanaPage(){monitoringCategory='console';return monitoringPage();}
+
+window.openSecurityScanModal=function({target='web',url='',image='',path:scanPath='',label=''}={}){
+ const display=label||url||image||scanPath||target;
+ openModal(`Security Scan · ${display}`,`
+  <div class="modal-body asset-modal-stack">
+   <p class="field-help">Runs installed local security scanners (Trivy, Semgrep, Wapiti, Bandit, Nikto) for target <code>${esc(target)}</code>. If no applicable scanner is installed, an honest <code>skipped</code> status is returned.</p>
+   <div id="sec-scan-status" class="notice">Click <strong>Run Scan Now</strong> to execute on-demand scanning for <code>${esc(display)}</code>.</div>
+   <div id="sec-scan-results" class="scan-results-box"></div>
+  </div>
+  <div class="form-actions">
+   <button type="button" class="button secondary" data-modal-close>Close</button>
+   <button type="button" id="sec-scan-start" class="button primary">${icon('shield')} Run Scan Now</button>
+  </div>
+ `,'editor');
+ bind('sec-scan-start',async()=>{
+  const btn=$('#sec-scan-start'),stEl=$('#sec-scan-status'),resEl=$('#sec-scan-results');
+  btn.disabled=true;
+  stEl.textContent='Running security scanners… this may take 10–45 seconds.';
+  resEl.innerHTML='';
+  try{
+   const payload={target,confirm:true};
+   if(url)payload.url=url;
+   if(image)payload.image=image;
+   if(scanPath)payload.path=scanPath;
+   const r=await post('/api/operations/security-scan',payload);
+   const tone=r.status==='completed'?'green':r.status==='skipped'?'amber':'red';
+   stEl.innerHTML=`<div><strong>Scan status:</strong> ${pill(r.status||'unknown',tone)} ${r.reason?`<span class="muted">· ${esc(r.reason)}</span>`:''}</div>`;
+   const scanners=Array.isArray(r.scanners)?r.scanners:[];
+   const findings=Array.isArray(r.findings)?r.findings:[];
+   resEl.innerHTML=`
+    ${scanners.map(sc=>`
+     <div class="scan-scanner-row">
+      <div><strong>${esc(sc.scanner||sc.name||'scanner')}</strong>${sc.reason?` <span class="muted">· ${esc(sc.reason)}</span>`:''}</div>
+      <div>${pill(sc.status||'unknown',sc.status==='completed'?'green':sc.status==='skipped'?'amber':'red')} ${sc.findingsCount!=null?pill(`${sc.findingsCount} findings`,sc.findingsCount?'amber':'green'):''}</div>
+     </div>
+    `).join('')}
+    ${findings.length?`<div class="table-wrap u-mt-8"><table class="management-table"><thead><tr><th>SEVERITY</th><th>TITLE</th><th>LOCATION</th></tr></thead><tbody>${findings.slice(0,25).map(f=>`<tr><td>${pill(f.severity||'INFO',f.severity==='CRITICAL'?'red':f.severity==='HIGH'?'amber':'blue')}</td><td>${esc(f.title||f.message||'Finding')}</td><td><code>${esc(f.location||f.path||'—')}</code></td></tr>`).join('')}</tbody></table></div>`:'<p class="muted u-text-sm">No findings reported in this scan.</p>'}
+   `;
+  }catch(e){
+   stEl.innerHTML=`<span class="u-text-red">Scan failed: ${esc(e.message)}</span>`;
+  }finally{
+   btn.disabled=false;
+  }
+ });
+};
+
+window.openAssetInspectorModal=async function(assetType,assetId,fallbackName=''){
+ const d=await api(`/api/findings/asset/${encodeURIComponent(assetType)}/${encodeURIComponent(assetId)}`);
+ const expPill=d.verdict.exposed===true?pill("Public","amber"):d.verdict.exposed===false?pill("Internal","blue"):pill("Unknown","amber");
+ const recPill=d.verdict.recoverable===true?pill("Verified","green"):pill("Unknown","amber");
+ const healthPill=d.verdict.healthy?pill("Healthy","green"):pill("Attention needed","red");
+ const canScanWeb=assetType==='website'&&d.asset?.name;
+ const canScanContainer=assetType==='container'&&d.asset?.image;
+ const bodyHtml=`
+  <div class="modal-body asset-modal-stack">
+   <div class="asset-kpi-grid">
+    <div class="asset-kpi-card"><span class="asset-kpi-label">Health Verdict</span><span class="asset-kpi-val">${healthPill}</span></div>
+    <div class="asset-kpi-card"><span class="asset-kpi-label">Network Exposure</span><span class="asset-kpi-val">${expPill}</span></div>
+    <div class="asset-kpi-card"><span class="asset-kpi-label">Recoverability</span><span class="asset-kpi-val">${recPill}</span></div>
+    <div class="asset-kpi-card"><span class="asset-kpi-label">Open Findings</span><span class="asset-kpi-val">${d.security.openCount} (${d.security.openCritical} crit · ${d.security.openHigh} high)</span></div>
+   </div>
+   <dl class="detail-grid">
+    <dt>Exposure evidence</dt><dd>${esc(d.exposure?.reason||"Unknown")}</dd>
+    <dt>Backup coverage</dt><dd>${esc(d.recovery?.coverageReason||"No manifest entry matched")}</dd>
+    <dt>Last restore check</dt><dd>${esc(d.recovery?.lastRestoreCheck?new Date(d.recovery.lastRestoreCheck).toLocaleString():"Not verified")}</dd>
+    <dt>Related containers</dt><dd>${d.related.containers.length?d.related.containers.map(c=>`<code>${esc(c.name)}</code> (${esc(c.status)})`).join(", "):"None matched"}</dd>
+    <dt>Related repos</dt><dd>${d.related.repositories.length?d.related.repositories.map(r=>`<code>${esc(r.fullName)}</code>`).join(", "):"None matched"}</dd>
+   </dl>
+   ${d.security.openFindings.length?`<h3>Open findings</h3><div class="table-wrap"><table class="management-table"><thead><tr><th>SEVERITY</th><th>TITLE</th><th>LOCATION</th></tr></thead><tbody>${d.security.openFindings.slice(0,15).map(f=>`<tr><td>${pill(f.severity,f.severity==="CRITICAL"?"red":"amber")}</td><td>${esc(f.title)}</td><td><code>${esc(f.location||"—")}</code></td></tr>`).join("")}</tbody></table></div>`:'<p class="muted u-text-sm">No open security findings recorded for this asset.</p>'}
+  </div>
+  <div class="form-actions">
+   ${canScanWeb?`<button type="button" id="asset-run-scan" class="button secondary">${icon('shield')} Scan Website</button>`:''}
+   ${canScanContainer?`<button type="button" id="asset-run-scan" class="button secondary">${icon('shield')} Scan Image</button>`:''}
+   <button type="button" class="button primary" data-modal-close>Close</button>
+  </div>
+ `;
+ openModal(`Asset Inspector · ${d.asset?.name||fallbackName||assetId}`,bodyHtml,"editor");
+ if(canScanWeb)bind('asset-run-scan',()=>window.openSecurityScanModal({target:'web',url:`https://${d.asset.name}`,label:d.asset.name}));
+ if(canScanContainer)bind('asset-run-scan',()=>window.openSecurityScanModal({target:'container',image:d.asset.image,label:d.asset.name}));
+};

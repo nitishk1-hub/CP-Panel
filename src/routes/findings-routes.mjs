@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {bad} from '../management.mjs';
 
-async function readLatestDailyBackupManifest(backupRoot = '/mnt/Main1/Backups/daily') {
+export async function readLatestDailyBackupManifest(backupRoot = '/mnt/Main1/Backups/daily') {
   try {
     const dirs = (await fs.readdir(backupRoot)).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().reverse();
     if (!dirs.length) {

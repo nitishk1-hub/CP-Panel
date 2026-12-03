@@ -22,7 +22,7 @@ function form(id,handler){const el=document.getElementById(id);if(!el)return;el.
 function setShell(mode){if(mode!=='ready')disposeSystemTools();const ready=mode==='ready';document.body.classList.toggle('auth-mode',!ready);['sidebar','panel-header','panel-footer','page-heading','ai-assistant-toggle'].forEach(id=>{const el=document.getElementById(id);if(el)el.hidden=!ready;});const drawer=document.getElementById('ai-assistant-drawer');if(drawer&&!ready)drawer.hidden=true;if(!ready){clearInterval(poll);generation++;}else{ $('#identity').textContent=me.username;$('#identity-role').textContent=me.role;$('#avatar').textContent=me.username.slice(0,1).toUpperCase();if($('.footer-version'))$('.footer-version').textContent='Build '+(me.build||'development').slice(0,8);$$('[data-admin]').forEach(e=>e.hidden=me.role!=='admin');}}
 function route(next){if(!canLeaveWebsite())return;if(!me||me.mustChangePassword)return;view=next;document.body.classList.remove('nav-open');updateSidebarControl();render();}
 function authLayout(title,description,body,step=''){
- setShell('auth');content.innerHTML=`<div class="auth-layout"><section class="auth-story"><div class="auth-brand"><span class="brand-symbol">${icon('server')}</span>CP-Panel <span style="font-size:12px;opacity:0.75;font-weight:400;margin-left:6px;">by CyberPross</span></div><div class="auth-story-copy"><h1>Your server.<br>One control panel.</h1><p>Monitor resources. Manage applications. Stay in control of your infrastructure.</p></div><div class="auth-illustration" aria-hidden="true">${['server','docker','disk'].map(i=>`<div class="rack">${icon(i)}<div class="rack-lines"><i></i><i></i></div><span class="rack-led"></span><span class="rack-led"></span></div>`).join('')}<div class="rack-label"><i class="status-dot"></i>Your server. Your control.</div></div><div class="auth-bottom">${icon('lock')} CP-Panel · Developed by CyberPross</div></section><section class="auth-form-side"><div class="auth-form-wrap"><div class="auth-brand auth-mobile-brand"><span class="brand-symbol">${icon('server')}</span>CP-Panel <span style="font-size:12px;opacity:0.75;font-weight:400;margin-left:6px;">by CyberPross</span></div>${step?`<div class="auth-step"><i>1</i>${step}</div>`:''}<h2>${title}</h2><p class="auth-description">${description}</p>${body}<div class="auth-caption">CP-Panel · Developed by CyberPross</div></div></section></div>`;
+ setShell('auth');content.innerHTML=`<div class="auth-layout"><section class="auth-story"><div class="auth-brand"><span class="brand-symbol">${icon('server')}</span>CP-Panel <span class="u-brand-sub">by CyberPross</span></div><div class="auth-story-copy"><h1>Your server.<br>One control panel.</h1><p>Monitor resources. Manage applications. Stay in control of your infrastructure.</p></div><div class="auth-illustration" aria-hidden="true">${['server','docker','disk'].map(i=>`<div class="rack">${icon(i)}<div class="rack-lines"><i></i><i></i></div><span class="rack-led"></span><span class="rack-led"></span></div>`).join('')}<div class="rack-label"><i class="status-dot"></i>Your server. Your control.</div></div><div class="auth-bottom">${icon('lock')} CP-Panel · Developed by CyberPross</div></section><section class="auth-form-side"><div class="auth-form-wrap"><div class="auth-brand auth-mobile-brand"><span class="brand-symbol">${icon('server')}</span>CP-Panel <span class="u-brand-sub">by CyberPross</span></div>${step?`<div class="auth-step"><i>1</i>${step}</div>`:''}<h2>${title}</h2><p class="auth-description">${description}</p>${body}<div class="auth-caption">CP-Panel · Developed by CyberPross</div></div></section></div>`;
 }
 function togglePassword(id){bind(id+'-toggle',()=>{const field=document.getElementById(id),b=document.getElementById(id+'-toggle');if(!field||!b)return;field.type=field.type==='password'?'text':'password';const show=field.type==='password';b.innerHTML=icon(show?'eye':'eyeOff');b.setAttribute('aria-label',show?'Show password':'Hide password');b.setAttribute('title',show?'Show password':'Hide password');});}
 function passwordField(id,label,autocomplete='new-password',minimum=false){return `<label>${label}<div class="password-field"><input id="${id}" type="password" autocomplete="${autocomplete}" ${minimum?'minlength="9" maxlength="256"':''} required><button id="${id}-toggle" class="icon-button password-toggle" type="button" aria-label="Show password" title="Show password">${icon('eye')}</button></div>${minimum?'<span class="field-help">At least 9 characters. Spaces are welcome.</span>':''}</label>`;}
@@ -58,7 +58,7 @@ function restoreRouteState(){
   const d=h[1];
   if(view==='system'&&['firewall','terminal','files','backups','cron','notifications','tunnel','wireguard','readiness','ai','access'].includes(d))sub=d;
   if(view==='monitoring'&&['console','setup','metrics','health'].includes(d))monitoringCategory=d;
-  if(view==='ai-engine'&&['overview','models','knowledge','hardware','workers','api','mapping','performance','monitoring','services','logs','settings','updates'].includes(d))aiEngineTab=d;
+  if(view==='ai-engine'&&['overview','models','knowledge','sandbox','hardware','workers','api','mapping','performance','monitoring','services','logs','settings','updates'].includes(d))aiEngineTab=d;
   if(view==='ftp'&&['accounts','settings','service'].includes(d))ftpTab=d;
   if(view==='docker'&&['containers','apps','compose','networks','images','registry','volumes','cleanup'].includes(d))dockerTab=d;
   if(view==='databases'&&['all','mysql','postgresql','redis','mariadb'].includes(d))databaseCategory=d;
@@ -94,7 +94,7 @@ function confirmOperation(title,description,label='Continue'){return new Promise
 function metricCard(name,title,tone){return `<div class="card metric"><div class="metric-top"><span>${title}</span><span class="metric-icon ${tone}">${icon(name)}</span></div><div class="metric-value" id="${name}-value">—</div><div class="meter"><div class="meter-fill ${tone}" id="${name}-bar"></div></div><div class="metric-foot" id="${name}-detail">Reading host data…</div></div>`;}
 function chartMarkup(){const width=Math.max(300,Math.floor($('#resource-chart')?.clientWidth||720)),height=225,left=38,right=width-16,top=20,bottom=191;const line=key=>samples.map((m,i)=>`${i?'L':'M'}${left+(right-left)*i/Math.max(59,samples.length-1)},${bottom-(bottom-top)*percent(m[key])/100}`).join(' ');const cpu=line('cpu'),ram=line('ram');const last=samples.at(-1);return `<svg class="chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="CPU and RAM usage from measurements collected while this page is open">${[0,25,50,75,100].map(p=>`<path class="chart-grid" d="M${left} ${bottom-(bottom-top)*p/100}H${right}"/><text class="chart-label" x="5" y="${bottom-(bottom-top)*p/100+3}">${p}%</text>`).join('')}${samples.length>1?`<path class="chart-area" d="${cpu} L${left+(right-left)*(samples.length-1)/Math.max(59,samples.length-1)},${bottom}H${left}Z"/><path class="chart-cpu" d="${cpu}"/><path class="chart-ram" d="${ram}"/>`:''}${samples.length===1?`<circle cx="${left}" cy="${bottom-(bottom-top)*last.cpu/100}" r="3" fill="#5278ed"/>`:''}<text class="chart-label" x="${left}" y="219">${samples.length?new Date(samples[0].time).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}):''}</text><text class="chart-label" text-anchor="end" x="${right}" y="219">${samples.length>1?new Date(last.time).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}):'Collecting live samples'}</text></svg>`;}
 async function overview(id){return hostOverview(id);}
-function simpleContainerTable(containers,stats,actions=false){return `<div class="table-wrap"><table class="container-table"><thead><tr><th>CONTAINER</th><th>STATUS</th><th>PUBLISHED PORTS</th><th>NETWORKS</th><th>CPU / RAM</th>${actions?'<th>ACTIONS</th>':''}</tr></thead><tbody>${containers.map(c=>{const s=stats.find(x=>x.Name===c.Names),running=c.State==='running';return `<tr><td data-label="Container"><div class="table-name"><span class="table-icon">${icon('docker')}</span><span>${me.role==='admin'?`<button class="container-details-link text-button" title="${esc(c.Names)}" data-id="${c.ID}">${esc(c.Names)}</button>`:`<strong>${esc(c.Names)}</strong>`}<small title="${esc(c.Image)}">${esc(c.Image)}</small>${c.Project?`<small>${esc(c.Project)} / ${esc(c.Service)}</small>`:''}</span></div></td><td data-label="Status">${pill(running?'Running':c.State||'Stopped',running?'green':'')}<small>${esc(c.Status)}</small></td><td data-label="Published ports">${portsMarkup(c)}</td><td data-label="Networks">${networksMarkup(c.Networks)}</td><td data-label="CPU / Memory">${s?esc(s.CPUPerc):'—'}<small>${s?esc(s.MemUsage.split(' / ')[0]):'—'}</small></td>${actions?`<td data-label="Actions"><div class="row-actions">${[[running?'stop':'start',running?'stop':'play',running?'Stop':'Start'],['restart','refresh','Restart']].map(([a,i,t])=>`<button class="icon-button container-action ${a==='stop'?'danger':''}" data-id="${esc(c.ID)}" data-action="${a}" data-name="${esc(c.Names)}" title="${t} container" aria-label="${t} ${esc(c.Names)}" ${me.role==='viewer'?'disabled':''}>${icon(i)}</button>`).join('')}${me.role==='admin'?`<button class="icon-button container-details-link" data-id="${c.ID}" title="Details, logs and settings" aria-label="Details for ${esc(c.Names)}">${icon('info')}</button>`:''}</div></td>`:''}</tr>`;}).join('')}</tbody></table></div>`;}
+function simpleContainerTable(containers,stats,actions=false){return `<div class="table-wrap"><table class="container-table"><thead><tr><th>CONTAINER</th><th>STATUS</th><th>PUBLISHED PORTS</th><th>NETWORKS</th><th>CPU / RAM</th>${actions?'<th>ACTIONS</th>':''}</tr></thead><tbody>${containers.map(c=>{const s=stats.find(x=>x.Name===c.Names),running=c.State==='running';return `<tr><td data-label="Container"><div class="table-name"><span class="table-icon">${icon('docker')}</span><span>${me.role==='admin'?`<button class="container-details-link text-button" title="${esc(c.Names)}" data-id="${c.ID}">${esc(c.Names)}</button>`:`<strong>${esc(c.Names)}</strong>`}<small title="${esc(c.Image)}">${esc(c.Image)}</small>${c.Project?`<small>${esc(c.Project)} / ${esc(c.Service)}</small>`:''}</span></div></td><td data-label="Status">${pill(running?'Running':c.State||'Stopped',running?'green':'')}<small>${esc(c.Status)}</small></td><td data-label="Published ports">${portsMarkup(c)}</td><td data-label="Networks">${networksMarkup(c.Networks)}</td><td data-label="CPU / Memory">${s?esc(s.CPUPerc):'—'}<small>${s?esc(s.MemUsage.split(' / ')[0]):'—'}</small></td>${actions?`<td data-label="Actions"><div class="row-actions">${[[running?'stop':'start',running?'stop':'play',running?'Stop':'Start'],['restart','refresh','Restart']].map(([a,i,t])=>`<button class="icon-button container-action ${a==='stop'?'danger':''}" data-id="${esc(c.ID)}" data-action="${a}" data-name="${esc(c.Names)}" title="${t} container" aria-label="${t} ${esc(c.Names)}" ${me.role==='viewer'?'disabled':''}>${icon(i)}</button>`).join('')}${me.role==='admin'?`<button class="icon-button container-asset-inspect" data-name="${esc(c.Names)}" title="Inspect asset security &amp; backup verdict" aria-label="Inspect asset ${esc(c.Names)}">${icon('shield')}</button><button class="icon-button container-details-link" data-id="${c.ID}" title="Details, logs and settings" aria-label="Details for ${esc(c.Names)}">${icon('info')}</button>`:''}</div></td>`:''}</tr>`;}).join('')}</tbody></table></div>`;}
 async function watch(job,target=null,onComplete=null){activeJob=job.id;const id=generation;const output=target||$('#job-output');if(!target){openModal(job.title,`<div class="modal-body"><div id="job-state">${pill('Running','blue')}</div><pre id="job-output"></pre></div><div class="form-actions">${button('job-close','Close',null)}</div>`);bind('job-close',()=>modal.close());}const tick=async()=>{if(id!==generation)return;try{const j=await api('/api/jobs?id='+encodeURIComponent(job.id));const el=target||$('#job-output');if(el)el.textContent=j.output||'Waiting for output…';if($('#job-state'))$('#job-state').innerHTML=pill(j.state,j.state==='succeeded'?'green':j.state==='failed'?'red':'blue');if(['queued','running'].includes(j.state))setTimeout(tick,1000);else{activeJob=null;if(onComplete)await onComplete(j);notify(j.state==='succeeded'?'Operation completed.':'Operation failed. Check the output for details.');}}catch(e){notify(e.message);}};tick();}
 function dockerNavTabs(){
  return '';
@@ -160,7 +160,7 @@ async function render(){if(!canLeaveWebsite())return;disposeSecurityCenter();dis
  const dockerTitles={containers:['Containers','Live container state, published ports and resource consumption','Docker / Containers'],apps:['1-Click App Store','Curated open-source Docker application catalog with 1-click deployment','Docker / 1-Click App Store'],compose:['Compose projects','Multi-container stacks, environment files and image updates','Docker / Compose projects'],networks:['Container networks','Bridge, host and custom overlay networks','Docker / Networks'],images:['Container images','Cached images, tags and registry pulls','Docker / Images'],volumes:['Persistent volumes','Named volumes and mount points','Docker / Volumes'],cleanup:['Storage & cleanup','Reclaim unused images and build cache safely','Docker / Storage & cleanup']};
  const websiteTitles={all:['Websites','Virtual hosts, reverse proxies, Go/Rust tracing and isolated application runtimes','Websites / All websites'],proxy:['Reverse proxy sites','Upstream forwarding and TLS termination','Websites / Reverse proxy'],static:['Static websites','Atomic directory deployments with Nginx and Coraza validation','Websites / Static websites'],node:['Node.js applications','Isolated Node.js container runtimes','Websites / Node.js'],php:['PHP applications','Isolated PHP-FPM container runtimes','Websites / PHP'],python:['Python applications','Isolated Python container runtimes','Websites / Python'],go:['Go applications','Traced Go services, compiled binaries and isolated Go container runtimes','Websites / Go'],rust:['Rust applications','Traced Rust/Cargo services, compiled binaries and isolated Rust container runtimes','Websites / Rust'],runtimes:['Application runtimes','Official container images for Node.js, Python, PHP, Go and Rust','Websites / Runtimes'],engine:['Web engine','Native Nginx / OpenResty routing engine and recovery','Websites / Web engine']};
  const monitoringTitles={console:['Monitoring Console','Inbuilt real-time host telemetry, live resource charts & AI Copilot','Monitoring / Inbuilt Console'],setup:['AI & Settings','Configure AI API keys, local telemetry and panel load polling','Monitoring / AI & Settings'],metrics:['Metrics & Graphify','Prometheus exposition and Graphify 35x–77x token-optimized knowledge graph','Monitoring / Metrics & Graphify'],health:['Health & Repairs','Autonomous service, container, HTTP and storage health monitor','Monitoring / Health & Repairs']};
- const aiEngineTitles={overview:['AI Engine · Overview','CyberPross Legacy GPU Bridge (CP-LGB) live health, workers, models and hardware telemetry','AI Engine / Overview'],models:['AI Engine · Models','Local GGUF registry, header validation, resumable downloads and worker allocation','AI Engine / Models'],knowledge:['AI Engine · Knowledge Base','Local Ubuntu, TLDR, Kali Linux, OWASP & custom RAG knowledge index (<5ms FTS5 retrieval)','AI Engine / Knowledge Base'],hardware:['AI Engine · Hardware','CPU AVX2/FMA, Vulkan physical vs software GPUs, FP16 compatibility and thermal profiles','AI Engine / Hardware'],workers:['AI Engine · Workers','Isolated CPU and Vulkan GPU llama-server worker process supervision','AI Engine / Workers'],api:['AI Engine · API Management','Hashed inference API keys, rate limiting and live OpenAI-compatible Playground','AI Engine / API Management'],mapping:['AI Engine · API Mapping','External model aliases, execution policies, fallbacks and Docker/n8n/Open WebUI configs','AI Engine / API Mapping'],performance:['AI Engine · Performance','Controlled llama-bench comparisons and measured scheduler recommendations','AI Engine / Performance'],monitoring:['AI Engine · Monitoring','5-second sampled telemetry, P50/P95/P99 latency, TTFT and Prometheus /metrics','AI Engine / Monitoring'],services:['AI Engine · Services','Scoped systemd lifecycle management for cp-lgb.service','AI Engine / Services'],logs:['AI Engine · Logs','Redacted systemd, gateway, worker logs and management audit trail','AI Engine / Logs'],settings:['AI Engine · Settings','Validated /etc/cp-lgb/config.toml editor with atomic writes and rollback','AI Engine / Settings'],updates:['AI Engine · Updates','Binary SHA-256 verification, staged Rust build/test upgrade and rollback','AI Engine / Updates']};
+ const aiEngineTitles={overview:['AI Engine · Overview','CyberPross Legacy GPU Bridge (CP-LGB) live health, workers, models and hardware telemetry','AI Engine / Overview'],models:['AI Engine · Models','Local GGUF registry, header validation, resumable downloads and worker allocation','AI Engine / Models'],knowledge:['AI Engine · Knowledge Base','Local Ubuntu, TLDR, Kali Linux, OWASP & custom RAG knowledge index (<5ms FTS5 retrieval)','AI Engine / Knowledge Base'],sandbox:['AI Engine · Sandbox & Micro-VM','Isolated Rust Virtual Browser, Firejail execution sandbox, KVM Micro-VM & audit trail','AI Engine / Sandbox & VM'],hardware:['AI Engine · Hardware','CPU AVX2/FMA, Vulkan physical vs software GPUs, FP16 compatibility and thermal profiles','AI Engine / Hardware'],workers:['AI Engine · Workers','Isolated CPU and Vulkan GPU llama-server worker process supervision','AI Engine / Workers'],api:['AI Engine · API Management','Hashed inference API keys, rate limiting and live OpenAI-compatible Playground','AI Engine / API Management'],mapping:['AI Engine · API Mapping','External model aliases, execution policies, fallbacks and Docker/n8n/Open WebUI configs','AI Engine / API Mapping'],performance:['AI Engine · Performance','Controlled llama-bench comparisons and measured scheduler recommendations','AI Engine / Performance'],monitoring:['AI Engine · Monitoring','5-second sampled telemetry, P50/P95/P99 latency, TTFT and Prometheus /metrics','AI Engine / Monitoring'],services:['AI Engine · Services','Scoped systemd lifecycle management for cp-lgb.service','AI Engine / Services'],logs:['AI Engine · Logs','Redacted systemd, gateway, worker logs and management audit trail','AI Engine / Logs'],settings:['AI Engine · Settings','Validated /etc/cp-lgb/config.toml editor with atomic writes and rollback','AI Engine / Settings'],updates:['AI Engine · Updates','Binary SHA-256 verification, staged Rust build/test upgrade and rollback','AI Engine / Updates']};
  const systemTitles={firewall:['Firewall','UFW host packet filtering and port rules','System / Firewall'],terminal:['Terminal','Interactive root PTY shell, quick diagnostics and session logging','System / Terminal'],files:['File manager','Browse, edit, upload and atomically manage server files','System / File manager'],git:['Git Repositories','Local Git server, GitHub backup mirrors & offline disaster recovery','System / Git Repositories'],backups:['Cloud Backups & S3','Automated multi-target S3/R2 cloud backups with AES-256 encryption','System / Backups'],cron:['Crontab Tasks','Autonomous task scheduler, periodic maintenance and command execution','System / Crontab'],notifications:['Alert Notifications','Multi-channel dispatches (Telegram, Discord, Slack, SMTP)','System / Notifications'],tunnel:['Cloudflare Tunnel','Outbound edge connectors and public hostname routing','System / Cloudflare Tunnel'],wireguard:['WireGuard VPN','Private encrypted mesh interfaces and split-tunnel client profiles','System / WireGuard'],readiness:['Production readiness','Automated verification checks and release integrity','System / Readiness'],ai:['AI connections','Remote MCP server access, OAuth clients and Graphify tools','System / AI connections'],access:['Panel address','Trusted HTTPS origin for authentication, cookies and WebSockets','System / Panel address']};
  const dbNames={all:'All databases',mysql:'MySQL',postgresql:'PostgreSQL',redis:'Redis',mariadb:'MariaDB'};
  const ftpTitles={accounts:['FTP · Accounts & Folder Mapping','Create native Pure-FTPd accounts, map host directories and manage credentials','FTP / Accounts & Mapping'],settings:['FTP · Reverse Proxy & Security','Configure Nginx FTP/FTPS stream proxy, HTTPS endpoint, passive ports and TLS certificates','FTP / Proxy & Security'],service:['FTP · Service & Logs','Pure-FTPd lifecycle controls, active sessions and transfer audit logs','FTP / Service & Logs']};
@@ -240,7 +240,7 @@ async function appearancePage(){
    <div class="appearance-accent-grid">
     ${ACCENT_PRESETS.map(p=>`
      <div class="appearance-accent-card ${s.accent===p.id?'active':''}" data-accent="${p.id}" tabindex="0" role="button" aria-pressed="${s.accent===p.id}">
-      <div class="accent-swatch" style="background:${p.gradient}"></div>
+      <div class="appearance-swatch swatch-${esc(p.id)}"></div>
       <div class="accent-info">
        <div class="accent-title-row">
         <strong>${esc(p.name)}</strong>
@@ -463,7 +463,7 @@ function openDeployAppModal(app){
         <label>Host Port<input name="port" type="number" min="1024" max="65535" value="${app.suggestedPort||app.defaultPort}" required></label>
         <label class="span-2">Custom Subdomain / Proxy (optional)<input name="domain" placeholder="e.g. ${esc(app.id)}.yourdomain.com"><span class="field-help">Automatically configures Nginx reverse proxy for this domain.</span></label>
       </div>
-      ${(app.envSchema||[]).length?`<h4 style="margin:14px 0 6px">Environment Configuration</h4>
+      ${(app.envSchema||[]).length?`<h4 class="u-mt-14 u-mb-8">Environment Configuration</h4>
         <div class="form-grid">
           ${app.envSchema.map(f=>`<label class="${f.secret?'span-2':''}">
             ${esc(f.label||f.key)}
@@ -847,94 +847,109 @@ async function registryPanel(){
     const totalTags = repos.reduce((sum, r) => sum + (r.tags?.length || 0), 0);
 
     $('#docker-panel').innerHTML = `
-      <div class="card-header">
-        <div>
-          <h2>Self-Hosted Container Registry</h2>
-          <p>Local private Docker registry exposed securely via <code class="mono">${esc(reg.registryHost)}</code> (Cloudflare Tunnel &amp; Nginx proxy).</p>
+      <div class="ops-page u-p-16">
+        <div class="ops-header-bar">
+          <div class="ops-header-meta">
+            ${pill(reg.active ? 'Online · OCI/v2' : 'Offline', reg.active ? 'green' : 'amber')}
+            <code class="mono u-text-sm">${esc(reg.registryHost)}</code>
+          </div>
+          <div class="ops-header-actions">
+            ${button('registry-self-refresh','Refresh','refresh','secondary small')}
+            ${button('registry-gc-btn','Run Garbage Collect','trash','secondary small')}
+          </div>
         </div>
-        <div class="toolbar-group">
-          ${button('registry-self-refresh','Refresh','refresh','secondary small')}
-          ${button('registry-gc-btn','Run Garbage Collect','trash','secondary small')}
+
+        <div class="ops-stats-grid">
+          <div class="ops-stat-card">
+            <span class="ops-stat-label">Hosted Images</span>
+            <span class="ops-stat-value">${repos.length} repos · ${totalTags} tags</span>
+            <span class="ops-stat-sub">Private OCI/v2 container registry</span>
+          </div>
+          <div class="ops-stat-card">
+            <span class="ops-stat-label">Push Endpoint</span>
+            <span class="ops-stat-value mono">${esc(reg.registryHost)}</span>
+            <span class="ops-stat-sub">Cloudflare Tunnel &amp; Nginx authenticated proxy</span>
+          </div>
+          <div class="ops-stat-card">
+            <span class="ops-stat-label">Storage Directory</span>
+            <span class="ops-stat-value mono">${esc(reg.storageDir)}</span>
+            <span class="ops-stat-sub">Run GC after deleting tags to reclaim blobs</span>
+          </div>
         </div>
-      </div>
 
-      <div class="system-status-strip" style="margin-top:0">
-        <div><span>Registry Status</span><strong>${pill(reg.active ? 'Online · OCI/v2' : 'Offline', reg.active ? 'green' : 'amber')}</strong></div>
-        <div><span>Hosted Images</span><strong>${repos.length} repos / ${totalTags} tags</strong></div>
-        <div><span>Push Endpoint</span><strong class="mono" style="font-size:0.8rem">${esc(reg.registryHost)}</strong></div>
-        <div><span>Storage Directory</span><strong class="mono" style="font-size:0.8rem">${esc(reg.storageDir)}</strong></div>
-      </div>
-
-      <details class="card" style="margin:16px 0;border:1px solid var(--border)">
-        <summary style="padding:12px 16px;cursor:pointer;font-weight:600;display:flex;align-items:center;justify-content:space-between;user-select:none">
-          <span style="display:inline-flex;align-items:center;gap:8px">${icon('terminal')} Quick Push &amp; Pull Guide</span>
-          <span class="muted tiny">Click to toggle commands</span>
-        </summary>
-        <div style="padding:0 16px 16px;font-size:0.85rem;line-height:1.6;border-top:1px solid var(--border);padding-top:12px">
-          <p><strong>Pushing images to your private registry:</strong></p>
-          <pre style="background:var(--bg-subtle,#111827);padding:8px 12px;border-radius:6px;overflow-x:auto;font-size:0.8rem;margin:6px 0">docker tag my-app:latest ${esc(reg.registryHost)}/my-project/my-app:latest
-docker push ${esc(reg.registryHost)}/my-project/my-app:latest</pre>
-          <p style="margin-top:10px"><strong>Pulling images:</strong></p>
-          <pre style="background:var(--bg-subtle,#111827);padding:8px 12px;border-radius:6px;overflow-x:auto;font-size:0.8rem;margin:6px 0">docker pull ${esc(reg.registryHost)}/my-project/my-app:latest</pre>
-        </div>
-      </details>
-
-      <div class="table-wrap">
-        <table class="management-table">
-          <thead>
-            <tr>
-              <th>REPOSITORY</th>
-              <th>TAGS &amp; DIGEST</th>
-              <th>IMAGE SIZE</th>
-              <th>PULL COMMAND</th>
-              <th class="actions-column">ACTIONS</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${repos.length ? repos.map(r => `
+        <div class="table-wrap">
+          <table class="management-table">
+            <thead>
               <tr>
-                <td>
-                  <div class="table-name">
-                    <span class="table-icon">${icon('docker')}</span>
-                    <div>
-                      <strong>${esc(r.name)}</strong>
-                      <small class="mono muted" style="display:block;font-size:11px">${esc(r.pushUrl)}</small>
-                    </div>
-                  </div>
-                </td>
-                <td>
-                  ${r.tagsDetails?.length ? r.tagsDetails.map(t => `
-                    <div style="margin:2px 0;display:inline-flex;align-items:center;gap:6px">
-                      ${pill(t.tag, 'blue')}
-                      ${t.digest ? `<small class="mono muted" title="${esc(t.digest)}">${esc(t.digest.slice(0, 19))}…</small>` : ''}
-                      <button type="button" class="text-button registry-delete-tag" data-repo="${esc(r.name)}" data-tag="${esc(t.tag)}" style="color:var(--danger,#ef4444);padding:0 4px;font-size:11px" title="Delete tag">Delete</button>
-                    </div>
-                  `).join('<br>') : '<span class="muted">No active tags</span>'}
-                </td>
-                <td>
-                  ${r.tagsDetails?.length ? r.tagsDetails.map(t => `
-                    <div style="margin:2px 0"><span class="mono">${fmtBytes(t.size)}</span></div>
-                  `).join('') : '<span class="muted">—</span>'}
-                </td>
-                <td>
-                  <div style="display:inline-flex;align-items:center;gap:6px">
-                    <code class="mono" style="font-size:11px">${esc(r.pullCommand)}</code>
-                    <button type="button" class="icon-button registry-copy-pull" data-cmd="${esc(r.pullCommand)}" title="Copy pull command">${icon('copy')}</button>
-                  </div>
-                </td>
-                <td class="actions-column">
-                  <div class="row-actions">
-                    <button type="button" class="button secondary small registry-pull-btn" data-image="${esc(r.pushUrl + ':' + (r.tags[0] || 'latest'))}">
-                      ${icon('download')} Pull to Host
-                    </button>
-                  </div>
-                </td>
+                <th>REPOSITORY</th>
+                <th>TAGS &amp; DIGEST</th>
+                <th>IMAGE SIZE</th>
+                <th>PULL COMMAND</th>
+                <th class="actions-column">ACTIONS</th>
               </tr>
-            `).join('') : `
-              <tr><td colspan="5" style="text-align:center;padding:32px" class="muted">No container images in self-hosted registry yet. Push your first image to <code class="mono">${esc(reg.registryHost)}/&lt;name&gt;:latest</code>!</td></tr>
-            `}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              ${repos.length ? repos.map(r => `
+                <tr>
+                  <td>
+                    <div class="table-name">
+                      <span class="table-icon">${icon('docker')}</span>
+                      <div>
+                        <strong>${esc(r.name)}</strong>
+                        <small class="mono muted">${esc(r.pushUrl)}</small>
+                      </div>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="u-flex-col">
+                      ${r.tagsDetails?.length ? r.tagsDetails.map(t => `
+                        <div class="u-flex-wrap">
+                          ${pill(t.tag, 'blue')}
+                          ${t.digest ? `<small class="mono muted" title="${esc(t.digest)}">${esc(t.digest.slice(0, 19))}…</small>` : ''}
+                          <button type="button" class="text-button u-text-red registry-delete-tag" data-repo="${esc(r.name)}" data-tag="${esc(t.tag)}" title="Delete tag">Delete</button>
+                        </div>
+                      `).join('') : '<span class="muted">No active tags</span>'}
+                    </div>
+                  </td>
+                  <td>
+                    <div class="u-flex-col">
+                      ${r.tagsDetails?.length ? r.tagsDetails.map(t => `<span class="mono">${fmtBytes(t.size)}</span>`).join('') : '<span class="muted">—</span>'}
+                    </div>
+                  </td>
+                  <td>
+                    <div class="u-flex">
+                      <code class="mono u-text-xs">${esc(r.pullCommand)}</code>
+                      <button type="button" class="icon-button registry-copy-pull" data-cmd="${esc(r.pullCommand)}" title="Copy pull command" aria-label="Copy pull command">${icon('copy')}</button>
+                    </div>
+                  </td>
+                  <td class="actions-column">
+                    <div class="ops-row-actions">
+                      <button type="button" class="button secondary small registry-pull-btn" data-image="${esc(r.pushUrl + ':' + (r.tags[0] || 'latest'))}">
+                        ${icon('download')} Pull to Host
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              `).join('') : `
+                <tr><td colspan="5" class="u-empty-cell">No container images in self-hosted registry yet. Push your first image to <code class="mono">${esc(reg.registryHost)}/&lt;name&gt;:latest</code>.</td></tr>
+              `}
+            </tbody>
+          </table>
+        </div>
+
+        <details class="git-guide-box">
+          <summary class="git-guide-summary">
+            <span class="git-guide-title">${icon('terminal')} Quick Push &amp; Pull Guide</span>
+            <span class="muted">Expand</span>
+          </summary>
+          <div class="git-guide-body">
+            <p><strong>Pushing images to your private registry:</strong></p>
+            <pre class="git-code-pre">docker tag my-app:latest ${esc(reg.registryHost)}/my-project/my-app:latest
+docker push ${esc(reg.registryHost)}/my-project/my-app:latest</pre>
+            <p class="u-mt-10"><strong>Pulling images:</strong></p>
+            <pre class="git-code-pre">docker pull ${esc(reg.registryHost)}/my-project/my-app:latest</pre>
+          </div>
+        </details>
       </div>
     `;
 
@@ -988,67 +1003,191 @@ docker push ${esc(reg.registryHost)}/my-project/my-app:latest</pre>
   }
 }
 
+let lastCloudBackupOutcome=null;
+
 async function backupsPage(){
-  $('#system-content').innerHTML='<div class="loading-state">Reading S3 cloud backup status…</div>';
+  $('#system-content').innerHTML='<div class="loading-state">Reading local &amp; S3 backup status…</div>';
   try{
-    const [cfg,list]=await Promise.all([
+    const [cfg,list,local]=await Promise.all([
       api('/api/backup/cloud/config').catch(()=>({})),
-      api('/api/backup/cloud/list').catch(()=>({configured:false,items:[]}))
+      api('/api/backup/cloud/list').catch(()=>({configured:false,items:[]})),
+      api('/api/backup/local').catch(()=>({available:false,archives:[],coveredAssets:[],verifiedSqliteDbs:[],missingComponents:[]}))
     ]);
 
-    $('#system-content').innerHTML=`<div class="card management-card">
-      <div class="toolbar">
-        <div class="section-table-heading">
-          <h2>S3 Cloud Storage Backups &amp; Disaster Recovery</h2>
-          <span class="count-inline">${list.configured?`${list.items?.length||0} snapshot(s) in S3`:'Not configured'}</span>
+    const fmtMB=b=>b>=1073741824?(b/1073741824).toFixed(2)+' GB':(b/1048576).toFixed(2)+' MB';
+    const localTotalBytes=(local.archives||[]).reduce((sum,a)=>sum+(Number(a.sizeBytes)||0),0);
+    const outcomeTone=st=>st==='completed'?'green':st==='partial'||st==='skipped'?'amber':'red';
+
+    $('#system-content').innerHTML=`<div class="ops-page">
+      <div class="ops-header-bar">
+        <div class="ops-header-meta">
+          ${pill(local.available?`Nightly Local: ${local.latestDate}`:'No Local Nightly Manifest',local.available?'green':'amber')}
+          ${pill(list.configured?`S3 Connected (${list.items?.length||0} snapshots)`:'S3 Not Configured',list.configured?'blue':'amber')}
+          ${pill(cfg.encryptionPassword?'AES-256-GCM Ready':'No Encryption Password',cfg.encryptionPassword?'green':'amber')}
         </div>
-        <div class="table-toolbar-actions">
-          ${button('backup-now-btn','Run Backup Now','disk','primary')}
+        <div class="ops-header-actions">
+          ${button('backup-run-modal-btn','Run Cloud Backup','disk','primary small')}
+          ${button('backup-refresh-btn','Refresh','refresh','secondary small')}
         </div>
       </div>
 
-      <div style="padding:16px 20px;border-bottom:1px solid var(--border)">
-        <h3 style="margin-bottom:10px">S3 Storage Settings</h3>
-        <form id="backup-config-form" class="form-grid">
-          <label>Provider
-            <select name="provider">
-              <option value="r2" ${cfg.provider==='r2'?'selected':''}>Cloudflare R2</option>
-              <option value="s3" ${cfg.provider==='s3'?'selected':''}>Amazon Web Services (AWS S3)</option>
-              <option value="minio" ${cfg.provider==='minio'?'selected':''}>MinIO (Self-hosted S3)</option>
-              <option value="b2" ${cfg.provider==='b2'?'selected':''}>Backblaze B2</option>
-              <option value="custom" ${cfg.provider==='custom'?'selected':''}>Custom S3-compatible</option>
-            </select>
-          </label>
-          <label>S3 Endpoint URL<input name="endpoint" placeholder="https://<account-id>.r2.cloudflarestorage.com" value="${esc(cfg.endpoint||'')}"></label>
-          <label>Bucket Name<input name="bucket" placeholder="cyberpross-backups" value="${esc(cfg.bucket||'')}"></label>
-          <label>Region<input name="region" placeholder="auto or us-east-1" value="${esc(cfg.region||'auto')}"></label>
-          <label>Access Key ID<input name="accessKeyId" value="${esc(cfg.accessKeyId||'')}"></label>
-          <label>Secret Access Key<input name="secretAccessKey" type="password" placeholder="${cfg.secretAccessKey?'(Configured)':''}"></label>
-          <label>Client-side AES-256 Encryption Password<input name="encryptionPassword" type="password" placeholder="${cfg.encryptionPassword?'(Configured)':''}"></label>
-          <label>Retention Policy (Keep Last N Backups)<input name="retentionCount" type="number" min="1" max="100" value="${cfg.retentionCount||7}"></label>
-          <div class="span-2" style="margin-top:8px">
-            <button type="submit" class="button primary small">Save S3 Settings</button>
+      <div class="ops-stats-grid">
+        <div class="ops-stat-card">
+          <span class="ops-stat-label">Latest Nightly Local Backup</span>
+          <span class="ops-stat-value">${esc(local.latestDate||'None')}</span>
+          <span class="ops-stat-sub">${local.archives?.length||0} archive(s) · ${fmtMB(localTotalBytes)}</span>
+        </div>
+        <div class="ops-stat-card">
+          <span class="ops-stat-label">Last Verified Restore Check</span>
+          <span class="ops-stat-value">${local.lastRestoreCheck?pill('Verified','green'):pill('Not recorded','amber')}</span>
+          <span class="ops-stat-sub mono">${esc(local.lastRestoreCheck||'Run nightly backup script to verify')}</span>
+        </div>
+        <div class="ops-stat-card">
+          <span class="ops-stat-label">S3 Cloud Snapshots</span>
+          <span class="ops-stat-value">${list.items?.length||0}</span>
+          <span class="ops-stat-sub">${list.configured?`Bucket ${esc(cfg.bucket||'—')} · Keep ${cfg.retentionCount||7}`:'Configure S3 / R2 credentials below'}</span>
+        </div>
+      </div>
+
+      ${lastCloudBackupOutcome?`
+      <div class="card management-card">
+        <div class="toolbar">
+          <div class="section-table-heading">
+            <h2>Last S3 Cloud Backup Run</h2>
+            ${pill(lastCloudBackupOutcome.status||'completed',outcomeTone(lastCloudBackupOutcome.status))}
+          </div>
+          <button type="button" id="backup-dismiss-outcome" class="button secondary small">Dismiss</button>
+        </div>
+        <div class="card-pad">
+          <div class="ops-outcome-list">
+            ${(lastCloudBackupOutcome.results||[]).map(r=>`
+              <div class="ops-outcome-row">
+                <div><strong>${esc(r.target)}</strong>${r.key?` · <code class="mono">${esc(r.key)}</code>`:''}${r.reason?` <span class="muted">(${esc(r.reason)})</span>`:''}</div>
+                <div class="ops-pill-list">
+                  ${r.engines?Object.entries(r.engines).map(([eng,er])=>pill(`${eng}: ${er.status||er}`,outcomeTone(er.status||er))).join(''):''}
+                  ${pill(r.status||'unknown',outcomeTone(r.status))}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>`:''}
+
+      <div class="card management-card">
+        <div class="toolbar">
+          <div class="section-table-heading">
+            <h2>Nightly Local Backup &amp; Manifest</h2>
+            <span class="count-inline mono">${esc(local.root||'/mnt/Main1/Backups/daily')}</span>
+          </div>
+        </div>
+        <div class="card-pad u-flex-col">
+          <div class="ops-section-box">
+            <div>
+              <strong class="u-text-sm">Covered Assets (${(local.coveredAssets||[]).length})</strong>
+              <div class="ops-pill-list u-mt-6">
+                ${(local.coveredAssets||[]).length?local.coveredAssets.map(a=>`<code class="ftp-path-code">${esc(a)}</code>`).join(''):'<span class="muted u-text-sm">No manifest entries recorded yet.</span>'}
+              </div>
+            </div>
+            <div>
+              <strong class="u-text-sm">Verified SQLite Integrity Snapshots (${(local.verifiedSqliteDbs||[]).length})</strong>
+              <div class="ops-pill-list u-mt-6">
+                ${(local.verifiedSqliteDbs||[]).length?local.verifiedSqliteDbs.map(db=>pill(db,'green')).join(''):'<span class="muted u-text-sm">None recorded</span>'}
+              </div>
+            </div>
+            ${(local.missingComponents||[]).length?`<div><strong class="u-text-sm u-text-amber">Missing Components</strong><div class="ops-pill-list u-mt-6">${local.missingComponents.map(m=>pill(m,'amber')).join('')}</div></div>`:''}
+          </div>
+          <div class="table-wrap u-mt-8">
+            <table class="management-table">
+              <thead><tr><th>LOCAL ARCHIVE</th><th>SIZE</th><th>MODIFIED</th></tr></thead>
+              <tbody>
+                ${(local.archives||[]).length?local.archives.map(a=>`
+                  <tr>
+                    <td><strong class="mono">${esc(a.name)}</strong></td>
+                    <td class="mono">${fmtMB(a.sizeBytes)}</td>
+                    <td class="muted">${esc(new Date(a.mtime).toLocaleString())}</td>
+                  </tr>
+                `).join(''):'<tr><td colspan="3" class="u-empty-cell">No local nightly backup archives found yet.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card management-card">
+        <div class="toolbar">
+          <div class="section-table-heading">
+            <h2>S3 Cloud Storage Settings &amp; Snapshots</h2>
+            <span class="count-inline">${list.configured?`${list.items?.length||0} snapshot(s) in S3`:'Not configured'}</span>
+          </div>
+        </div>
+        <form id="backup-config-form" class="card-pad">
+          <div class="ops-form-grid">
+            <div class="ops-field">
+              <label for="bk-provider">Provider</label>
+              <select id="bk-provider" name="provider">
+                <option value="r2" ${cfg.provider==='r2'?'selected':''}>Cloudflare R2</option>
+                <option value="s3" ${cfg.provider==='s3'?'selected':''}>Amazon Web Services (AWS S3)</option>
+                <option value="minio" ${cfg.provider==='minio'?'selected':''}>MinIO (Self-hosted S3)</option>
+                <option value="b2" ${cfg.provider==='b2'?'selected':''}>Backblaze B2</option>
+                <option value="custom" ${cfg.provider==='custom'?'selected':''}>Custom S3-compatible</option>
+              </select>
+            </div>
+            <div class="ops-field">
+              <label for="bk-endpoint">S3 Endpoint URL</label>
+              <input id="bk-endpoint" name="endpoint" placeholder="https://<account-id>.r2.cloudflarestorage.com" value="${esc(cfg.endpoint||'')}">
+            </div>
+            <div class="ops-field">
+              <label for="bk-bucket">Bucket Name</label>
+              <input id="bk-bucket" name="bucket" placeholder="cyberpross-backups" value="${esc(cfg.bucket||'')}">
+            </div>
+            <div class="ops-field">
+              <label for="bk-region">Region</label>
+              <input id="bk-region" name="region" placeholder="auto or us-east-1" value="${esc(cfg.region||'auto')}">
+            </div>
+            <div class="ops-field">
+              <label for="bk-ak">Access Key ID</label>
+              <input id="bk-ak" name="accessKeyId" value="${esc(cfg.accessKeyId||'')}">
+            </div>
+            <div class="ops-field">
+              <label for="bk-sk">Secret Access Key</label>
+              <input id="bk-sk" name="secretAccessKey" type="password" placeholder="${cfg.secretAccessKey?'•••••••• (Configured)':'Enter secret key'}" autocomplete="off">
+            </div>
+            <div class="ops-field">
+              <label for="bk-enc">Client-side AES-256 Encryption Password</label>
+              <input id="bk-enc" name="encryptionPassword" type="password" placeholder="${cfg.encryptionPassword?'•••••••• (Configured)':'Required for encrypted uploads'}" autocomplete="off">
+            </div>
+            <div class="ops-field">
+              <label for="bk-ret">Retention Policy (Keep Last N Backups)</label>
+              <input id="bk-ret" name="retentionCount" type="number" min="1" max="100" value="${cfg.retentionCount||7}">
+            </div>
+          </div>
+          <p class="form-error" role="alert"></p>
+          <div class="form-actions u-mt-16">
+            <button type="submit" class="button primary small">${icon('check')} Save S3 Settings</button>
           </div>
         </form>
-      </div>
 
-      <div class="table-wrap">
-        <table class="management-table">
-          <thead><tr><th>BACKUP SNAPSHOT</th><th>TARGET</th><th>SIZE</th><th>LAST MODIFIED</th><th>ENCRYPTION</th></tr></thead>
-          <tbody>
-            ${(list.items||[]).length?list.items.map(b=>`
-              <tr>
-                <td><strong>${esc(b.key)}</strong></td>
-                <td>${pill(b.target,'blue')}</td>
-                <td>${(b.sizeBytes/(1024*1024)).toFixed(2)} MB</td>
-                <td>${esc(b.lastModified)}</td>
-                <td>${b.isEncrypted?pill('AES-256-GCM','green'):pill('Unencrypted','amber')}</td>
-              </tr>
-            `).join(''):`<tr><td colspan="5">${empty('No cloud backups stored yet','Run an instant backup above or save S3 credentials.','disk')}</td></tr>`}
-          </tbody>
-        </table>
+        <div class="table-wrap">
+          <table class="management-table">
+            <thead><tr><th>BACKUP SNAPSHOT</th><th>TARGET</th><th>SIZE</th><th>LAST MODIFIED</th><th>ENCRYPTION</th></tr></thead>
+            <tbody>
+              ${(list.items||[]).length?list.items.map(b=>`
+                <tr>
+                  <td><strong class="mono">${esc(b.key)}</strong></td>
+                  <td>${pill(b.target,'blue')}</td>
+                  <td class="mono">${fmtMB(b.sizeBytes)}</td>
+                  <td class="muted">${esc(b.lastModified)}</td>
+                  <td>${b.isEncrypted?pill('AES-256-GCM','green'):pill('Unencrypted','amber')}</td>
+                </tr>
+              `).join(''):`<tr><td colspan="5" class="u-empty-cell">No S3 cloud snapshots stored yet. Save S3 credentials above and click “Run Cloud Backup”.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>`;
+
+    bind('backup-refresh-btn',backupsPage);
+    if($('#backup-dismiss-outcome'))bind('backup-dismiss-outcome',()=>{lastCloudBackupOutcome=null;backupsPage();});
 
     form('backup-config-form',async e=>{
       const f=Object.fromEntries(new FormData(e));
@@ -1057,12 +1196,38 @@ async function backupsPage(){
       await backupsPage();
     });
 
-    bind('backup-now-btn',async()=>{
-      if(!confirm('Execute immediate S3 Cloud Backup for panel, databases, and websites?')) return;
-      const job=await post('/api/backup/cloud/run',{targets:['panel','databases','websites'],encrypt:true,confirm:true});
-      watch(job,null,async()=>{
-        notify('Cloud backup finished and uploaded to S3!');
-        await backupsPage();
+    bind('backup-run-modal-btn',()=>{
+      openModal('Run S3 Cloud Backup',`
+        <form id="backup-run-form" class="modal-form">
+          <div class="modal-body ftp-modal-form">
+            <p class="field-help">Select the targets to archive and upload to S3. Each target and database engine (PostgreSQL / MariaDB) reports an independent status.</p>
+            <div class="ops-check-row">
+              <label class="ops-check-label"><input type="checkbox" name="t_panel" checked><span>CP-Panel State</span></label>
+              <label class="ops-check-label"><input type="checkbox" name="t_databases" checked><span>Databases (PostgreSQL &amp; MariaDB)</span></label>
+              <label class="ops-check-label"><input type="checkbox" name="t_websites" checked><span>Websites</span></label>
+            </div>
+            <label class="ops-check-label"><input type="checkbox" name="encrypt" ${cfg.encryptionPassword?'checked':''}><span>Encrypt archives with AES-256-GCM${cfg.encryptionPassword?'':' (requires encryption password saved first)'}</span></label>
+            <p class="form-error" role="alert"></p>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="button secondary" data-modal-close>Cancel</button>
+            <button type="submit" class="button primary">${icon('disk')} Start Backup</button>
+          </div>
+        </form>
+      `);
+      form('backup-run-form',async el=>{
+        const fd=new FormData(el);
+        const targets=['panel','databases','websites'].filter(t=>fd.get('t_'+t)!==null);
+        if(!targets.length)throw Error('Select at least one backup target.');
+        const encrypt=fd.get('encrypt')!==null;
+        modal.close();
+        const job=await post('/api/backup/cloud/run',{targets,encrypt,confirm:true});
+        watch(job,null,async doneJob=>{
+          if(doneJob?.result)lastCloudBackupOutcome=doneJob.result;
+          const st=doneJob?.result?.status||'completed';
+          notify(`Cloud backup finished with status: ${st}.`);
+          await backupsPage();
+        });
       });
     });
   }catch(e){
@@ -1074,71 +1239,166 @@ async function cronPage(){
   $('#system-content').innerHTML='<div class="loading-state">Reading crontab schedule…</div>';
   try{
     const tasks=await api('/api/cron/tasks');
-    $('#system-content').innerHTML=`<div class="card management-card">
-      <div class="toolbar">
-        <div class="section-table-heading">
-          <h2>Crontab Scheduled Tasks</h2>
-          <span class="count-inline">${tasks.length} active scheduled task(s)</span>
-        </div>
-        <div class="table-toolbar-actions">
-          ${button('add-cron-btn','Add Scheduled Task','plus','primary')}
-        </div>
-      </div>
-      <div class="table-wrap">
-        <table class="management-table">
-          <thead><tr><th>TASK NAME</th><th>SCHEDULE</th><th>TYPE</th><th>STATUS</th><th>LAST RUN</th><th>ACTIONS</th></tr></thead>
-          <tbody>
-            ${tasks.length?tasks.map(t=>`
-              <tr>
-                <td><strong>${esc(t.name)}</strong>${t.command?`<br><small class="mono muted">${esc(t.command.slice(0,50))}</small>`:''}</td>
-                <td><code>${esc(t.schedule)}</code></td>
-                <td>${pill(t.type,'blue')}</td>
-                <td>${pill(t.enabled?'Active':'Paused',t.enabled?'green':'amber')}${t.lastExitCode!==null?`<br><small>${t.lastExitCode===0?'✓ Exit 0':'⚠ Exit '+t.lastExitCode}</small>`:''}</td>
-                <td>${t.lastRun?new Date(t.lastRun).toLocaleString():'Never'}</td>
-                <td class="actions-column">
-                  <button type="button" class="button secondary small cron-run-btn" data-id="${esc(t.id)}">Run Now</button>
-                  <button type="button" class="text-button cron-delete-btn" data-id="${esc(t.id)}">Delete</button>
-                </td>
-              </tr>
-            `).join(''):`<tr><td colspan="6">${empty('No scheduled crontab tasks','Add a task to schedule automatic commands or backups.','clock')}</td></tr>`}
-          </tbody>
-        </table>
-      </div>
-    </div>`;
+    const activeCount=tasks.filter(t=>t.enabled).length;
+    const failedCount=tasks.filter(t=>t.lastExitCode!==null&&t.lastExitCode!==0).length;
 
-    bind('add-cron-btn',()=>{
-      openModal('Add Scheduled Task',`<form id="add-cron-form">
-        <div class="modal-body">
-          <label>Task Name<input name="name" placeholder="e.g. Nightly Log Compression" required></label>
-          <label>Cron Expression<input name="schedule" placeholder="0 2 * * * or @daily" value="0 2 * * *" required><span class="field-help">Standard 5-field cron syntax (min hour dom mon dow) or aliases like @daily, @hourly.</span></label>
-          <label>Task Type
-            <select name="type" id="cron-type-select">
-              <option value="shell">Shell Command</option>
-              <option value="backup">S3 Cloud Backup</option>
-              <option value="docker_cleanup">Docker Prune & Cache Reclaim</option>
-              <option value="ssl_renew">Check ACME SSL Expiry</option>
-            </select>
-          </label>
-          <label id="cron-cmd-label">Shell Command<textarea name="command" rows="3" placeholder="/usr/bin/find /var/log -type f -name '*.log' -mtime +7 -delete"></textarea></label>
+    function openCronModal(existing=null){
+      const isEdit=Boolean(existing);
+      const tzDefault=existing?.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
+      openModal(isEdit?`Edit Scheduled Task · ${existing.name}`:'Add Scheduled Task',`<form id="cron-task-form" class="modal-form">
+        <div class="modal-body ftp-modal-form">
+          <div class="ops-form-grid">
+            <div class="ops-field span-2">
+              <label for="cron-name">Task Name</label>
+              <input id="cron-name" name="name" value="${esc(existing?.name||'')}" placeholder="e.g. Nightly Log Compression" required>
+            </div>
+            <div class="ops-field">
+              <label for="cron-sched">Cron Expression</label>
+              <input id="cron-sched" name="schedule" value="${esc(existing?.schedule||'0 2 * * *')}" placeholder="0 2 * * * or @daily" required>
+              <span class="ops-field-help">5-field cron (min hour dom mon dow) or @daily, @hourly.</span>
+            </div>
+            <div class="ops-field">
+              <label for="cron-tz">Timezone (IANA)</label>
+              <input id="cron-tz" name="timezone" value="${esc(tzDefault)}" placeholder="Asia/Kolkata or UTC" required>
+            </div>
+            <div class="ops-field span-2">
+              <label for="cron-type-select">Task Type</label>
+              <select name="type" id="cron-type-select">
+                <option value="shell" ${(existing?.type||'shell')==='shell'?'selected':''}>Shell Command</option>
+                <option value="backup" ${existing?.type==='backup'?'selected':''}>S3 Cloud Backup</option>
+                <option value="docker_cleanup" ${existing?.type==='docker_cleanup'?'selected':''}>Docker Prune &amp; Cache Reclaim</option>
+                <option value="ssl_renew" ${existing?.type==='ssl_renew'?'selected':''}>Check ACME SSL Expiry</option>
+              </select>
+            </div>
+            <div class="ops-field span-2" id="cron-cmd-wrap" ${(existing?.type||'shell')==='shell'?'':'hidden'}>
+              <label for="cron-cmd">Shell Command</label>
+              <textarea id="cron-cmd" name="command" rows="3" placeholder="/usr/bin/find /var/log -type f -name '*.log' -mtime +7 -delete">${esc(existing?.command||'')}</textarea>
+            </div>
+          </div>
+          <label class="ops-check-label"><input type="checkbox" name="enabled" ${existing?.enabled!==false?'checked':''}><span>Task enabled</span></label>
           <p class="form-error" role="alert"></p>
         </div>
         <div class="form-actions">
-          <button type="button" class="button secondary" data-modal-close="true">Cancel</button>
-          <button type="submit" class="button primary">Create Task</button>
+          <button type="button" class="button secondary" data-modal-close>Cancel</button>
+          <button type="submit" class="button primary">${isEdit?'Save Changes':'Create Task'}</button>
         </div>
       </form>`);
 
       $('#cron-type-select').onchange=()=>{
-        $('#cron-cmd-label').style.display=$('#cron-type-select').value==='shell'?'block':'none';
+        $('#cron-cmd-wrap').hidden=$('#cron-type-select').value!=='shell';
       };
 
-      form('add-cron-form',async e=>{
-        const f=Object.fromEntries(new FormData(e));
+      form('cron-task-form',async e=>{
+        const fd=new FormData(e);
+        const payload={
+          ...(isEdit?{id:existing.id}:{}),
+          name:String(fd.get('name')||'').trim(),
+          schedule:String(fd.get('schedule')||'').trim(),
+          timezone:String(fd.get('timezone')||'UTC').trim(),
+          type:String(fd.get('type')||'shell'),
+          command:String(fd.get('command')||''),
+          enabled:fd.get('enabled')!==null
+        };
+        await post('/api/cron/tasks',payload);
         modal.close();
-        await post('/api/cron/tasks',f);
-        notify('Scheduled task created.');
+        notify(isEdit?'Scheduled task updated.':'Scheduled task created.');
         await cronPage();
       });
+    }
+
+    $('#system-content').innerHTML=`<div class="ops-page">
+      <div class="ops-header-bar">
+        <div class="ops-header-meta">
+          ${pill(`${activeCount} Active`,'green')}
+          ${pill(`${tasks.length-activeCount} Paused`,'amber')}
+          ${failedCount?pill(`${failedCount} Last Run Failed`,'red'):''}
+        </div>
+        <div class="ops-header-actions">
+          ${button('add-cron-btn','Add Scheduled Task','plus','primary small')}
+          ${button('cron-refresh-btn','Refresh','refresh','secondary small')}
+        </div>
+      </div>
+
+      <div class="card management-card">
+        <div class="toolbar">
+          <div class="section-table-heading">
+            <h2>Crontab Scheduled Tasks</h2>
+            <span class="count-inline">${tasks.length} scheduled task(s)</span>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="management-table">
+            <thead><tr><th>TASK NAME</th><th>SCHEDULE &amp; TZ</th><th>TYPE</th><th>STATUS</th><th>LAST RUN</th><th class="actions-column">ACTIONS</th></tr></thead>
+            <tbody>
+              ${tasks.length?tasks.map(t=>`
+                <tr>
+                  <td><strong>${esc(t.name)}</strong>${t.command?`<small class="mono muted">${esc(t.command.slice(0,60))}</small>`:''}</td>
+                  <td><code class="ftp-path-code">${esc(t.schedule)}</code><small class="muted">${esc(t.timezone||'UTC')}</small></td>
+                  <td>${pill(t.type,'blue')}</td>
+                  <td>
+                    ${t.running?pill('Running…','blue'):pill(t.enabled?'Active':'Paused',t.enabled?'green':'amber')}
+                    ${t.lastExitCode!==null&&t.lastExitCode!==undefined?`<small class="${t.lastExitCode===0?'u-text-green':'u-text-red'}">${t.lastExitCode===0?'✓ Exit 0':'✗ Exit '+t.lastExitCode}${t.lastDurationMs?` · ${t.lastDurationMs}ms`:''}</small>`:''}
+                  </td>
+                  <td class="muted">${t.lastRun?esc(new Date(t.lastRun).toLocaleString()):'Never'}</td>
+                  <td class="actions-column">
+                    <div class="ops-row-actions">
+                      <button type="button" class="button secondary small cron-run-btn" data-id="${esc(t.id)}" ${t.running?'disabled':''}>Run</button>
+                      <button type="button" class="button secondary small cron-history-btn" data-id="${esc(t.id)}">History (${(t.history||[]).length})</button>
+                      <button type="button" class="button secondary small cron-edit-btn" data-id="${esc(t.id)}">Edit</button>
+                      <button type="button" class="button secondary small cron-toggle-btn" data-id="${esc(t.id)}" data-enabled="${t.enabled?'1':'0'}">${t.enabled?'Pause':'Resume'}</button>
+                      <button type="button" class="button danger small cron-delete-btn" data-id="${esc(t.id)}" title="Delete task" aria-label="Delete task ${esc(t.name)}">${icon('trash')}</button>
+                    </div>
+                  </td>
+                </tr>
+              `).join(''):`<tr><td colspan="6" class="u-empty-cell">No scheduled crontab tasks yet. Click “Add Scheduled Task” above to create one.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>`;
+
+    bind('add-cron-btn',()=>openCronModal(null));
+    bind('cron-refresh-btn',cronPage);
+
+    $$('.cron-edit-btn').forEach(b=>{
+      b.onclick=()=>{
+        const t=tasks.find(x=>x.id===b.dataset.id);
+        if(t)openCronModal(t);
+      };
+    });
+
+    $$('.cron-toggle-btn').forEach(b=>{
+      b.onclick=action(async()=>{
+        const enable=b.dataset.enabled!=='1';
+        await post('/api/cron/tasks',{id:b.dataset.id,enabled:enable});
+        notify(enable?'Task resumed.':'Task paused.');
+        await cronPage();
+      });
+    });
+
+    $$('.cron-history-btn').forEach(b=>{
+      b.onclick=()=>{
+        const t=tasks.find(x=>x.id===b.dataset.id);
+        if(!t)return;
+        const hist=[...(t.history||[])].reverse();
+        openModal(`Execution History · ${t.name}`,`
+          <div class="modal-body asset-modal-stack">
+            ${hist.length?hist.map(h=>`
+              <div class="ops-section-box">
+                <div class="u-flex-between">
+                  <strong>${esc(new Date(h.at||h.startedAt||Date.now()).toLocaleString())}</strong>
+                  <div class="ops-pill-list">
+                    ${pill(h.exitCode===0?'Exit 0':'Exit '+(h.exitCode??'?'),h.exitCode===0?'green':'red')}
+                    ${h.durationMs!=null?pill(`${h.durationMs} ms`,''):''}
+                  </div>
+                </div>
+                <pre class="ops-log-pre">${esc(h.output||h.error||'(no output)')}</pre>
+              </div>
+            `).join(''):'<p class="muted u-text-center">No execution history recorded for this task yet.</p>'}
+          </div>
+          <div class="form-actions"><button type="button" class="button secondary" data-modal-close>Close</button></div>
+        `,'editor');
+      };
     });
 
     $$('.cron-run-btn').forEach(b=>{
@@ -1154,7 +1414,8 @@ async function cronPage(){
 
     $$('.cron-delete-btn').forEach(b=>{
       b.onclick=action(async()=>{
-        if(!confirm('Delete this scheduled task?')) return;
+        const t=tasks.find(x=>x.id===b.dataset.id);
+        if(!await confirmOperation(`Delete scheduled task "${t?.name||b.dataset.id}"?`,'This removes the task from the CP-Panel scheduler and discards its run history.','Delete Task')) return;
         await post('/api/cron/tasks/delete',{id:b.dataset.id,confirm:true});
         notify('Task deleted.');
         await cronPage();
@@ -1169,308 +1430,198 @@ let notifActiveTab='channels';
 
 async function notificationsPage(tab=notifActiveTab){
   notifActiveTab=tab;
-  $('#system-content').innerHTML='<div class="loading-state">Reading notification configurations &amp; incident logs…</div>';
+  $('#system-content').innerHTML='<div class="loading-state">Reading notification configurations &amp; delivery history…</div>';
   try{
-    const [cfg,auditLogs]=await Promise.all([
+    const [cfg,histRes]=await Promise.all([
       api('/api/notifications/config').catch(()=>({})),
-      api('/api/audit').catch(()=>[])
+      api('/api/notifications/history?limit=60').catch(()=>({items:[]}))
     ]);
 
+    const history=Array.isArray(histRes?.items)?histRes.items:[];
     const tgConfigured=Boolean(cfg.telegram?.botToken&&cfg.telegram?.chatId);
     const dcConfigured=Boolean(cfg.discord?.webhookUrl);
     const slConfigured=Boolean(cfg.slack?.webhookUrl);
     const whConfigured=Boolean(cfg.webhook?.url);
+    const smConfigured=Boolean(cfg.smtp?.host&&cfg.smtp?.to);
     const activeCount=[
       cfg.telegram?.enabled&&tgConfigured,
       cfg.discord?.enabled&&dcConfigured,
       cfg.slack?.enabled&&slConfigured,
-      cfg.webhook?.enabled&&whConfigured
+      cfg.webhook?.enabled&&whConfigured,
+      cfg.smtp?.enabled&&smConfigured
     ].filter(Boolean).length;
-    const configuredCount=[tgConfigured,dcConfigured,slConfigured,whConfigured].filter(Boolean).length;
-    const activeEvents=Object.values(cfg.events||{}).filter(v=>v!==false).length;
-
-    const notifLogs=(Array.isArray(auditLogs)?auditLogs:[]).filter(a=>
-      a.action?.startsWith('notifications.')||
-      a.action?.startsWith('waf.')||
-      a.action?.startsWith('backup.')||
-      a.action?.startsWith('docker.')||
-      a.action?.includes('error')||
-      a.action?.includes('alert')
-    ).reverse();
+    const configuredCount=[tgConfigured,dcConfigured,slConfigured,whConfigured,smConfigured].filter(Boolean).length;
+    const ruleDefs=[
+      ['container_down','Container Failure','CRITICAL','red','Fires when a Docker container crashes, exits unexpectedly, or fails health checks.'],
+      ['storage_alert','Storage Exhaustion','CRITICAL','red','Fires when disk utilization exceeds threshold or available inodes drop critically low.'],
+      ['backup_failed','Backup Failure','WARNING','amber','Fires when an S3 cloud backup or scheduled backup run fails or finishes partial.'],
+      ['cron_failed','Scheduled Task Failure','WARNING','amber','Fires when a scheduled crontab task exits with a non-zero exit code.'],
+      ['ssl_expiry','SSL/TLS Certificate Expiry','INFO','blue','Fires when a managed website TLS certificate approaches expiration.'],
+      ['waf_surge','Security Event Surge','WARNING','amber','Fires when anomalous request bursts or high-severity security findings occur.']
+    ];
+    const activeEvents=ruleDefs.filter(([k])=>cfg.events?.[k]!==false).length;
 
     let tabBody='';
 
     if(notifActiveTab==='channels'){
       tabBody=`
-        <form id="notif-channels-form">
-          <!-- Telegram -->
-          <div class="notif-channel-card">
-            <div class="notif-channel-header">
-              <div class="notif-channel-brand">
-                <span class="notif-brand-emoji">✈️</span>
-                <div>
-                  <h3 style="margin:0;font-size:14px;font-weight:600">Telegram Bot</h3>
-                  <small class="muted">Instant push messages and group notifications</small>
-                </div>
+        <form id="notif-channels-form" class="ops-page">
+          <div class="ops-channel-card">
+            <div class="ops-channel-head">
+              <div class="ops-channel-title">
+                <div><h3>Telegram Bot</h3><p>Instant push alerts to a personal chat or operations group</p></div>
               </div>
-              <div class="notif-channel-actions">
+              <div class="ops-header-actions">
                 ${pill(tgConfigured?(cfg.telegram?.enabled?'Active':'Disabled'):'Not Configured',tgConfigured?(cfg.telegram?.enabled?'green':'amber'):'')}
                 ${button('test-tg-btn','Test Telegram','play','secondary small')}
               </div>
             </div>
-            <div class="notif-channel-body">
-              <div class="notif-enable-row">
-                <label class="checkbox-label" style="font-weight:600">
-                  <input type="checkbox" name="tg_enabled" ${cfg.telegram?.enabled?'checked':''}>
-                  <span>Enable Telegram channel</span>
-                </label>
+            <label class="ops-check-label"><input type="checkbox" name="tg_enabled" ${cfg.telegram?.enabled?'checked':''}><span>Enable Telegram channel</span></label>
+            <div class="ops-form-grid">
+              <div class="ops-field">
+                <label for="nt-tg-tok">Bot Token</label>
+                <input id="nt-tg-tok" name="tg_botToken" type="password" placeholder="${cfg.telegram?.botToken?'•••••••••••• (Configured)':'e.g. 123456789:ABCdefGHIjklMNO'}" autocomplete="off">
+                <span class="ops-field-help">Obtain from <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer">@BotFather</a></span>
               </div>
-              <div class="form-grid">
-                <label>Bot Token
-                  <input name="tg_botToken" type="password" placeholder="${cfg.telegram?.botToken?'•••••••••••• (Configured)':'e.g. 123456789:ABCdefGHIjklMNO'}" autocomplete="off">
-                  <span class="field-help">Obtain from <a href="https://t.me/BotFather" target="_blank" rel="noopener">@BotFather</a></span>
-                </label>
-                <label>Chat ID / Channel ID
-                  <input name="tg_chatId" value="${esc(cfg.telegram?.chatId||'')}" placeholder="e.g. 987654321 or -100123456789">
-                  <span class="field-help">Your Telegram user ID or group chat ID</span>
-                </label>
+              <div class="ops-field">
+                <label for="nt-tg-chat">Chat ID / Channel ID</label>
+                <input id="nt-tg-chat" name="tg_chatId" value="${esc(cfg.telegram?.chatId||'')}" placeholder="e.g. 987654321 or -100123456789">
               </div>
             </div>
           </div>
 
-          <!-- Discord -->
-          <div class="notif-channel-card">
-            <div class="notif-channel-header">
-              <div class="notif-channel-brand">
-                <span class="notif-brand-emoji">🎮</span>
-                <div>
-                  <h3 style="margin:0;font-size:14px;font-weight:600">Discord Webhook</h3>
-                  <small class="muted">Color-coded rich embed cards delivered to a channel</small>
-                </div>
+          <div class="ops-channel-card">
+            <div class="ops-channel-head">
+              <div class="ops-channel-title">
+                <div><h3>Discord Webhook</h3><p>Color-coded rich embed cards delivered to a Discord channel</p></div>
               </div>
-              <div class="notif-channel-actions">
+              <div class="ops-header-actions">
                 ${pill(dcConfigured?(cfg.discord?.enabled?'Active':'Disabled'):'Not Configured',dcConfigured?(cfg.discord?.enabled?'green':'amber'):'')}
                 ${button('test-dc-btn','Test Discord','play','secondary small')}
               </div>
             </div>
-            <div class="notif-channel-body">
-              <div class="notif-enable-row">
-                <label class="checkbox-label" style="font-weight:600">
-                  <input type="checkbox" name="dc_enabled" ${cfg.discord?.enabled?'checked':''}>
-                  <span>Enable Discord channel</span>
-                </label>
-              </div>
-              <div>
-                <label>Discord Webhook URL
-                  <input name="dc_webhookUrl" type="password" placeholder="${cfg.discord?.webhookUrl?'•••••••••••• (Configured)':'https://discord.com/api/webhooks/...'}" autocomplete="off">
-                  <span class="field-help">Channel Settings → Integrations → Webhooks</span>
-                </label>
-              </div>
+            <label class="ops-check-label"><input type="checkbox" name="dc_enabled" ${cfg.discord?.enabled?'checked':''}><span>Enable Discord channel</span></label>
+            <div class="ops-field">
+              <label for="nt-dc-url">Discord Webhook URL</label>
+              <input id="nt-dc-url" name="dc_webhookUrl" type="password" placeholder="${cfg.discord?.webhookUrl?'•••••••••••• (Configured)':'https://discord.com/api/webhooks/...'}" autocomplete="off">
             </div>
           </div>
 
-          <!-- Slack -->
-          <div class="notif-channel-card">
-            <div class="notif-channel-header">
-              <div class="notif-channel-brand">
-                <span class="notif-brand-emoji">💬</span>
-                <div>
-                  <h3 style="margin:0;font-size:14px;font-weight:600">Slack Incoming Webhook</h3>
-                  <small class="muted">Real-time alerts posted directly into your Slack workspace</small>
-                </div>
+          <div class="ops-channel-card">
+            <div class="ops-channel-head">
+              <div class="ops-channel-title">
+                <div><h3>Slack Incoming Webhook</h3><p>Real-time alerts posted into your Slack workspace</p></div>
               </div>
-              <div class="notif-channel-actions">
+              <div class="ops-header-actions">
                 ${pill(slConfigured?(cfg.slack?.enabled?'Active':'Disabled'):'Not Configured',slConfigured?(cfg.slack?.enabled?'green':'amber'):'')}
                 ${button('test-sl-btn','Test Slack','play','secondary small')}
               </div>
             </div>
-            <div class="notif-channel-body">
-              <div class="notif-enable-row">
-                <label class="checkbox-label" style="font-weight:600">
-                  <input type="checkbox" name="sl_enabled" ${cfg.slack?.enabled?'checked':''}>
-                  <span>Enable Slack channel</span>
-                </label>
-              </div>
-              <div>
-                <label>Incoming Webhook URL
-                  <input name="sl_webhookUrl" type="password" placeholder="${cfg.slack?.webhookUrl?'•••••••••••• (Configured)':'https://hooks.slack.com/services/...'}" autocomplete="off">
-                  <span class="field-help">Slack App Directory → Incoming WebHooks</span>
-                </label>
-              </div>
+            <label class="ops-check-label"><input type="checkbox" name="sl_enabled" ${cfg.slack?.enabled?'checked':''}><span>Enable Slack channel</span></label>
+            <div class="ops-field">
+              <label for="nt-sl-url">Incoming Webhook URL</label>
+              <input id="nt-sl-url" name="sl_webhookUrl" type="password" placeholder="${cfg.slack?.webhookUrl?'•••••••••••• (Configured)':'https://hooks.slack.com/services/...'}" autocomplete="off">
             </div>
           </div>
 
-          <!-- Custom Webhook -->
-          <div class="notif-channel-card">
-            <div class="notif-channel-header">
-              <div class="notif-channel-brand">
-                <span class="notif-brand-emoji">⚡</span>
-                <div>
-                  <h3 style="margin:0;font-size:14px;font-weight:600">Custom HTTP Webhook</h3>
-                  <small class="muted">Dispatches standard JSON payloads to n8n, PagerDuty, or custom SIEM</small>
-                </div>
+          <div class="ops-channel-card">
+            <div class="ops-channel-head">
+              <div class="ops-channel-title">
+                <div><h3>SMTP Email (Native Verified TLS)</h3><p>Direct email alerts via STARTTLS or SMTPS (refuses credentials without verified TLS)</p></div>
               </div>
-              <div class="notif-channel-actions">
+              <div class="ops-header-actions">
+                ${pill(smConfigured?(cfg.smtp?.enabled?'Active':'Disabled'):'Not Configured',smConfigured?(cfg.smtp?.enabled?'green':'amber'):'')}
+                ${button('test-smtp-btn','Test SMTP','play','secondary small')}
+              </div>
+            </div>
+            <label class="ops-check-label"><input type="checkbox" name="sm_enabled" ${cfg.smtp?.enabled?'checked':''}><span>Enable SMTP Email channel</span></label>
+            <div class="ops-form-grid">
+              <div class="ops-field">
+                <label for="nt-sm-host">SMTP Host</label>
+                <input id="nt-sm-host" name="sm_host" value="${esc(cfg.smtp?.host||'')}" placeholder="smtp.gmail.com or smtp.resend.com">
+              </div>
+              <div class="ops-field">
+                <label for="nt-sm-port">Port</label>
+                <input id="nt-sm-port" name="sm_port" type="number" min="1" max="65535" value="${esc(cfg.smtp?.port||587)}">
+              </div>
+              <div class="ops-field">
+                <label for="nt-sm-user">SMTP Username</label>
+                <input id="nt-sm-user" name="sm_user" value="${esc(cfg.smtp?.user||'')}" placeholder="alerts@cyberpross.cc" autocomplete="off">
+              </div>
+              <div class="ops-field">
+                <label for="nt-sm-pass">SMTP Password / App Password</label>
+                <input id="nt-sm-pass" name="sm_pass" type="password" placeholder="${cfg.smtp?.pass?'•••••••••••• (Configured)':'App password'}" autocomplete="off">
+              </div>
+              <div class="ops-field">
+                <label for="nt-sm-from">From Address</label>
+                <input id="nt-sm-from" name="sm_from" value="${esc(cfg.smtp?.from||'')}" placeholder="cp-panel@cyberpross.cc">
+              </div>
+              <div class="ops-field">
+                <label for="nt-sm-to">Recipient (To)</label>
+                <input id="nt-sm-to" name="sm_to" value="${esc(cfg.smtp?.to||'')}" placeholder="admin@cyberpross.cc">
+              </div>
+            </div>
+            <label class="ops-check-label"><input type="checkbox" name="sm_secure" ${cfg.smtp?.secure?'checked':''}><span>Use implicit TLS (port 465 SMTPS) instead of STARTTLS (port 587)</span></label>
+          </div>
+
+          <div class="ops-channel-card">
+            <div class="ops-channel-head">
+              <div class="ops-channel-title">
+                <div><h3>Custom HTTP Webhook</h3><p>Standard JSON payloads for n8n, PagerDuty, or custom SIEM</p></div>
+              </div>
+              <div class="ops-header-actions">
                 ${pill(whConfigured?(cfg.webhook?.enabled?'Active':'Disabled'):'Not Configured',whConfigured?(cfg.webhook?.enabled?'green':'amber'):'')}
                 ${button('test-wh-btn','Test Webhook','play','secondary small')}
               </div>
             </div>
-            <div class="notif-channel-body">
-              <div class="notif-enable-row">
-                <label class="checkbox-label" style="font-weight:600">
-                  <input type="checkbox" name="wh_enabled" ${cfg.webhook?.enabled?'checked':''}>
-                  <span>Enable Custom Webhook</span>
-                </label>
+            <label class="ops-check-label"><input type="checkbox" name="wh_enabled" ${cfg.webhook?.enabled?'checked':''}><span>Enable Custom Webhook</span></label>
+            <div class="ops-form-grid">
+              <div class="ops-field">
+                <label for="nt-wh-url">Target Webhook URL</label>
+                <input id="nt-wh-url" name="wh_url" value="${esc(cfg.webhook?.url||'')}" placeholder="https://api.example.com/alerts">
               </div>
-              <div class="form-grid">
-                <label>Target Webhook URL
-                  <input name="wh_url" placeholder="${cfg.webhook?.url?'(Configured)':'https://api.example.com/alerts'}" value="${esc(cfg.webhook?.url||'')}">
-                  <span class="field-help">HTTP POST target that receives JSON alert payload with severity and event metadata</span>
-                </label>
-                <label>Secret Token Header (X-Panel-Secret)
-                  <input name="wh_secret" type="password" placeholder="${cfg.webhook?.secretHeader?'•••••••••••• (Configured)':'Optional verification secret'}" autocomplete="off">
-                  <span class="field-help">Sent in X-Panel-Secret header for authentication</span>
-                </label>
+              <div class="ops-field">
+                <label for="nt-wh-sec">Secret Header (X-Panel-Secret)</label>
+                <input id="nt-wh-sec" name="wh_secret" type="password" placeholder="${cfg.webhook?.secretHeader?'•••••••••••• (Configured)':'Optional verification secret'}" autocomplete="off">
               </div>
             </div>
           </div>
 
-          <div style="display:flex;align-items:center;gap:14px;padding:8px 0 20px">
+          <p class="form-error" role="alert"></p>
+          <div class="u-flex-wrap">
             <button type="submit" class="button primary">${icon('check')} Save Channel Settings</button>
-            <span class="muted tiny">Tokens and secrets are stored in encrypted mode (0600 root-only).</span>
+            <span class="muted u-text-xs">Credentials are stored with 0600 root-only permissions.</span>
           </div>
         </form>
       `;
     }else if(notifActiveTab==='rules'){
       tabBody=`
-        <form id="notif-rules-form">
-          <div class="card management-card" style="margin-bottom:20px">
+        <form id="notif-rules-form" class="ops-page">
+          <div class="card management-card">
             <div class="toolbar">
               <div class="section-table-heading">
                 <h2>Autonomous Incident Trigger Rules</h2>
-                <span class="count-inline">Select which system occurrences automatically dispatch alert notifications</span>
+                <span class="count-inline">${activeEvents} of ${ruleDefs.length} triggers enabled</span>
               </div>
             </div>
-            <div class="table-wrap">
-              <table class="management-table">
-                <thead>
-                  <tr>
-                    <th>INCIDENT / EVENT</th>
-                    <th>SEVERITY</th>
-                    <th>TRIGGER CONDITION</th>
-                    <th>DELIVERY</th>
-                    <th class="actions-column">STATUS</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>
-                      <div style="display:flex;align-items:center;gap:10px">
-                        <span style="font-size:20px">🚨</span>
-                        <div>
-                          <strong>Container Failure</strong>
-                          <small class="muted" style="display:block">event: <code>container_down</code></small>
-                        </div>
-                      </div>
-                    </td>
-                    <td>${pill('CRITICAL','red')}</td>
-                    <td>Fires immediately when any Docker container crashes, exits unexpectedly, or fails health checks.</td>
-                    <td><span class="badge">All active channels</span></td>
-                    <td class="actions-column">
-                      <label class="checkbox-label" style="justify-content:flex-end">
-                        <input type="checkbox" name="ev_container_down" ${cfg.events?.container_down!==false?'checked':''}>
-                        <span>Subscribed</span>
-                      </label>
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <div style="display:flex;align-items:center;gap:10px">
-                        <span style="font-size:20px">💾</span>
-                        <div>
-                          <strong>Storage Exhaustion</strong>
-                          <small class="muted" style="display:block">event: <code>storage_alert</code></small>
-                        </div>
-                      </div>
-                    </td>
-                    <td>${pill('CRITICAL','red')}</td>
-                    <td>Fires when root filesystem (/) disk utilization exceeds 85% or available inodes fall below 10%.</td>
-                    <td><span class="badge">All active channels</span></td>
-                    <td class="actions-column">
-                      <label class="checkbox-label" style="justify-content:flex-end">
-                        <input type="checkbox" name="ev_storage_alert" ${cfg.events?.storage_alert!==false?'checked':''}>
-                        <span>Subscribed</span>
-                      </label>
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <div style="display:flex;align-items:center;gap:10px">
-                        <span style="font-size:20px">🛡️</span>
-                        <div>
-                          <strong>WAF Threat Surge</strong>
-                          <small class="muted" style="display:block">event: <code>waf_surge</code></small>
-                        </div>
-                      </div>
-                    </td>
-                    <td>${pill('WARNING','amber')}</td>
-                    <td>Fires when Coraza WAF or CrowdSec blocks an aggressive attack burst (&gt; 20 blocks within 60s).</td>
-                    <td><span class="badge">All active channels</span></td>
-                    <td class="actions-column">
-                      <label class="checkbox-label" style="justify-content:flex-end">
-                        <input type="checkbox" name="ev_waf_surge" ${cfg.events?.waf_surge!==false?'checked':''}>
-                        <span>Subscribed</span>
-                      </label>
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <div style="display:flex;align-items:center;gap:10px">
-                        <span style="font-size:20px">📦</span>
-                        <div>
-                          <strong>Cloud Backup Failure</strong>
-                          <small class="muted" style="display:block">event: <code>backup_failed</code></small>
-                        </div>
-                      </div>
-                    </td>
-                    <td>${pill('WARNING','amber')}</td>
-                    <td>Fires if scheduled automated S3 / Cloudflare R2 snapshot upload fails or times out.</td>
-                    <td><span class="badge">All active channels</span></td>
-                    <td class="actions-column">
-                      <label class="checkbox-label" style="justify-content:flex-end">
-                        <input type="checkbox" name="ev_backup_failed" ${cfg.events?.backup_failed!==false?'checked':''}>
-                        <span>Subscribed</span>
-                      </label>
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>
-                      <div style="display:flex;align-items:center;gap:10px">
-                        <span style="font-size:20px">🔒</span>
-                        <div>
-                          <strong>SSL/TLS Certificate Expiration</strong>
-                          <small class="muted" style="display:block">event: <code>ssl_expiry</code></small>
-                        </div>
-                      </div>
-                    </td>
-                    <td>${pill('INFO','blue')}</td>
-                    <td>Fires when any website origin SSL/TLS certificate has fewer than 14 days remaining.</td>
-                    <td><span class="badge">All active channels</span></td>
-                    <td class="actions-column">
-                      <label class="checkbox-label" style="justify-content:flex-end">
-                        <input type="checkbox" name="ev_ssl_expiry" ${cfg.events?.ssl_expiry!==false?'checked':''}>
-                        <span>Subscribed</span>
-                      </label>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+            <div class="card-pad">
+              <div class="ops-events-grid">
+                ${ruleDefs.map(([key,title,sev,tone,desc])=>`
+                  <label class="ops-event-card">
+                    <input type="checkbox" name="ev_${esc(key)}" ${cfg.events?.[key]!==false?'checked':''}>
+                    <span class="ops-event-copy">
+                      <span class="u-flex-wrap"><strong>${esc(title)}</strong> ${pill(sev,tone)}</span>
+                      <span>${esc(desc)}</span>
+                      <code class="mono u-text-xs">event: ${esc(key)}</code>
+                    </span>
+                  </label>
+                `).join('')}
+              </div>
             </div>
           </div>
-
-          <div style="display:flex;align-items:center;gap:14px;padding:8px 0 20px">
+          <div class="u-flex-wrap">
             <button type="submit" class="button primary">${icon('check')} Save Rule Subscriptions</button>
-            <span class="muted tiny">Rules apply immediately to incoming system occurrences.</span>
+            <span class="muted u-text-xs">Per-channel deduplication suppresses repeat deliveries only for channels that succeeded.</span>
           </div>
         </form>
       `;
@@ -1479,11 +1630,12 @@ async function notificationsPage(tab=notifActiveTab){
         <div class="card management-card">
           <div class="toolbar">
             <div class="section-table-heading">
-              <h2>Recent Alert &amp; Incident Dispatch Log</h2>
-              <span class="count-inline">${notifLogs.length} logged event${notifLogs.length===1?'':'s'}</span>
+              <h2>Per-Channel Delivery History</h2>
+              <span class="count-inline">${history.length} recent dispatch(es)</span>
             </div>
-            <div class="table-toolbar-actions">
+            <div class="ops-header-actions">
               ${button('notif-log-test-btn','Send Test Alert','play','secondary small')}
+              ${button('notif-log-refresh','Refresh','refresh','secondary small')}
             </div>
           </div>
           <div class="table-wrap">
@@ -1491,28 +1643,24 @@ async function notificationsPage(tab=notifActiveTab){
               <thead>
                 <tr>
                   <th>TIMESTAMP</th>
-                  <th>ACTION / EVENT</th>
-                  <th>ACTOR</th>
-                  <th>OUTCOME</th>
-                  <th>DETAILS</th>
+                  <th>EVENT &amp; TITLE</th>
+                  <th>SEVERITY</th>
+                  <th>CHANNEL OUTCOMES</th>
                 </tr>
               </thead>
               <tbody>
-                ${notifLogs.length?notifLogs.slice(0,50).map(a=>`
+                ${history.length?history.map(h=>`
                   <tr>
-                    <td><small class="muted">${esc(new Date(a.time).toLocaleString())}</small></td>
-                    <td><strong><code>${esc(a.action)}</code></strong></td>
-                    <td><span class="badge">${esc(a.actor||'system')}</span></td>
-                    <td>${pill(a.outcome||'recorded',a.outcome==='failed'?'red':'green')}</td>
-                    <td><small class="muted">${esc(a.target||(a.requestId?`req: ${a.requestId.slice(0,8)}`:'—'))}</small></td>
-                  </tr>
-                `).join(''):`
-                  <tr>
-                    <td colspan="5">
-                      ${empty('No incident dispatches logged yet','When trigger events occur or test alerts are dispatched, delivery logs appear here.','clock')}
+                    <td class="muted u-nowrap">${esc(new Date(h.at||h.timestamp||Date.now()).toLocaleString())}</td>
+                    <td><strong>${esc(h.title||h.event||'Alert')}</strong><small class="mono muted">${esc(h.event||'')}</small></td>
+                    <td>${pill((h.severity||'info').toUpperCase(),h.severity==='critical'?'red':h.severity==='warning'?'amber':'blue')}</td>
+                    <td>
+                      <div class="ops-pill-list">
+                        ${(h.dispatches||[]).length?h.dispatches.map(d=>pill(`${d.channel}: ${d.ok?'sent':(d.skipped?'deduped':d.error||'failed')}`,d.ok?'green':d.skipped?'amber':'red')).join(''):pill(h.skipped?'deduplicated':'no active channels','amber')}
+                      </div>
                     </td>
                   </tr>
-                `}
+                `).join(''):`<tr><td colspan="4" class="u-empty-cell">No alert deliveries recorded yet. Send a test alert above to verify channel delivery.</td></tr>`}
               </tbody>
             </table>
           </div>
@@ -1520,53 +1668,29 @@ async function notificationsPage(tab=notifActiveTab){
       `;
     }
 
-    $('#system-content').innerHTML=`
-      <div class="card management-card" style="margin-bottom:16px">
-        <div class="toolbar">
-          <div class="section-table-heading">
-            <h2>Alert Notifications &amp; Incident Dispatcher</h2>
-            <span class="count-inline">${activeCount} active channel${activeCount===1?'':'s'} · ${activeEvents} of 5 rules subscribed</span>
-          </div>
-          <div class="table-toolbar-actions">
-            ${button('notif-test-all','Broadcast test alert','play','secondary')}
-            ${button('notif-help','Setup guide','info','ghost')}
-          </div>
+    $('#system-content').innerHTML=`<div class="ops-page">
+      <div class="ops-header-bar">
+        <div class="ops-header-meta">
+          ${activeCount>0?pill(`${activeCount} of 5 Channels Active`,'green'):pill('0 Active Channels','amber')}
+          ${pill(`${configuredCount} of 5 Configured`,'blue')}
+          ${pill(`${activeEvents} of ${ruleDefs.length} Rules Subscribed`,'')}
         </div>
-
-        <div class="system-status-strip">
-          <div>
-            <span>Active Channels</span>
-            <strong>${activeCount>0?pill(`${activeCount} of 4 Active`,'green'):pill('0 Active','amber')}</strong>
-          </div>
-          <div>
-            <span>Configured Integrations</span>
-            <strong>${configuredCount} of 4 Ready</strong>
-          </div>
-          <div>
-            <span>Subscribed Triggers</span>
-            <strong>${activeEvents} of 5 Enabled</strong>
-          </div>
-          <div>
-            <span>Transport Security</span>
-            <strong>${pill('HTTPS Egress','blue')}</strong>
-          </div>
+        <div class="ops-header-actions">
+          ${button('notif-test-all','Broadcast Test Alert','play','primary small')}
+          ${button('notif-help','Setup Guide','info','secondary small')}
         </div>
       </div>
 
-      <div class="tabs" style="margin-bottom:16px">
-        <button class="tab ${notifActiveTab==='channels'?'active':''}" data-notif-tab="channels">
-          ${icon('network')} Delivery Channels (${configuredCount}/4)
-        </button>
-        <button class="tab ${notifActiveTab==='rules'?'active':''}" data-notif-tab="rules">
-          ${icon('shield')} Alert Rules &amp; Triggers (${activeEvents}/5)
-        </button>
-        <button class="tab ${notifActiveTab==='logs'?'active':''}" data-notif-tab="logs">
-          ${icon('clock')} Incident &amp; Dispatch Log (${notifLogs.length})
-        </button>
+      <div class="ops-tab-bar card">
+        <div class="ops-tab-pills" role="tablist" aria-label="Notification sections">
+          <button type="button" role="tab" aria-selected="${notifActiveTab==='channels'?'true':'false'}" class="ops-tab-btn ${notifActiveTab==='channels'?'active':''}" data-notif-tab="channels">Channels (${configuredCount}/5)</button>
+          <button type="button" role="tab" aria-selected="${notifActiveTab==='rules'?'true':'false'}" class="ops-tab-btn ${notifActiveTab==='rules'?'active':''}" data-notif-tab="rules">Alert Rules (${activeEvents}/${ruleDefs.length})</button>
+          <button type="button" role="tab" aria-selected="${notifActiveTab==='logs'?'true':'false'}" class="ops-tab-btn ${notifActiveTab==='logs'?'active':''}" data-notif-tab="logs">Delivery History (${history.length})</button>
+        </div>
       </div>
 
       ${tabBody}
-    `;
+    </div>`;
 
     $$('[data-notif-tab]').forEach(b=>{
       b.onclick=action(()=>notificationsPage(b.dataset.notifTab));
@@ -1589,6 +1713,16 @@ async function notificationsPage(tab=notifActiveTab){
             enabled:f.get('sl_enabled')!==null,
             webhookUrl:f.get('sl_webhookUrl')?.trim()||undefined
           },
+          smtp:{
+            enabled:f.get('sm_enabled')!==null,
+            host:f.get('sm_host')?.trim()||undefined,
+            port:Number(f.get('sm_port')||587),
+            secure:f.get('sm_secure')!==null,
+            user:f.get('sm_user')?.trim()||undefined,
+            pass:f.get('sm_pass')?.trim()||undefined,
+            from:f.get('sm_from')?.trim()||undefined,
+            to:f.get('sm_to')?.trim()||undefined
+          },
           webhook:{
             enabled:f.get('wh_enabled')!==null,
             url:f.get('wh_url')?.trim()||undefined,
@@ -1596,86 +1730,55 @@ async function notificationsPage(tab=notifActiveTab){
           }
         };
         await post('/api/notifications/config',payload);
-        notify('Delivery channel settings saved successfully.');
+        notify('Delivery channel settings saved.');
         await notificationsPage('channels');
       });
 
-      bind('test-tg-btn',async()=>{
-        const r=await post('/api/notifications/test',{channel:'telegram'});
-        notify(r.dispatches?.[0]?.ok?'✓ Telegram test message sent! Check your chat.':'✗ Telegram dispatch failed. Check token/chat ID.');
+      const wireTest=(btnId,channel,label)=>bind(btnId,async()=>{
+        const r=await post('/api/notifications/test',{channel});
+        const d=r.dispatches?.[0];
+        notify(d?.ok?`✓ ${label} test delivered successfully!`:`✗ ${label} dispatch failed: ${d?.error||'check configuration'}`);
       });
-      bind('test-dc-btn',async()=>{
-        const r=await post('/api/notifications/test',{channel:'discord'});
-        notify(r.dispatches?.[0]?.ok?'✓ Discord test embed sent! Check your channel.':'✗ Discord dispatch failed. Check webhook URL.');
-      });
-      bind('test-sl-btn',async()=>{
-        const r=await post('/api/notifications/test',{channel:'slack'});
-        notify(r.dispatches?.[0]?.ok?'✓ Slack test message sent! Check your channel.':'✗ Slack dispatch failed. Check webhook URL.');
-      });
-      bind('test-wh-btn',async()=>{
-        const r=await post('/api/notifications/test',{channel:'webhook'});
-        notify(r.dispatches?.[0]?.ok?'✓ Webhook test payload sent successfully!':'✗ Webhook dispatch failed. Check target URL.');
-      });
+      wireTest('test-tg-btn','telegram','Telegram');
+      wireTest('test-dc-btn','discord','Discord');
+      wireTest('test-sl-btn','slack','Slack');
+      wireTest('test-smtp-btn','smtp','SMTP');
+      wireTest('test-wh-btn','webhook','Webhook');
     }
 
     if(notifActiveTab==='rules'){
       form('notif-rules-form',async e=>{
         const f=new FormData(e);
-        const payload={
-          events:{
-            container_down:f.get('ev_container_down')!==null,
-            storage_alert:f.get('ev_storage_alert')!==null,
-            waf_surge:f.get('ev_waf_surge')!==null,
-            backup_failed:f.get('ev_backup_failed')!==null,
-            ssl_expiry:f.get('ev_ssl_expiry')!==null
-          }
-        };
-        await post('/api/notifications/config',payload);
-        notify('Alert rule subscriptions saved successfully.');
+        const events={};
+        for(const [k] of ruleDefs)events[k]=f.get('ev_'+k)!==null;
+        await post('/api/notifications/config',{events});
+        notify('Alert rule subscriptions saved.');
         await notificationsPage('rules');
       });
     }
 
-    if(notifActiveTab==='logs'){
-      bind('notif-log-test-btn',async()=>{
-        for(const ch of ['telegram','discord','slack','webhook']){
-          try{await post('/api/notifications/test',{channel:ch});}catch{}
-        }
-        notify('Test alert dispatched to all channels.');
-        await notificationsPage('logs');
-      });
-    }
-
-    bind('notif-test-all',async()=>{
-      for(const ch of ['telegram','discord','slack','webhook']){
-        try{await post('/api/notifications/test',{channel:ch});}catch{}
-      }
-      notify('Broadcast test dispatched to all enabled channels.');
+    const broadcastTest=async()=>{
+      const r=await post('/api/notifications/test',{channel:'all'});
+      const okCount=(r.dispatches||[]).filter(d=>d.ok).length;
+      const total=(r.dispatches||[]).length;
+      notify(total?`Test alert delivered to ${okCount} of ${total} active channel(s).`:'No active notification channels are enabled yet.');
       if(notifActiveTab==='logs')await notificationsPage('logs');
-    });
+    };
+    if(notifActiveTab==='logs'){
+      bind('notif-log-test-btn',broadcastTest);
+      bind('notif-log-refresh',()=>notificationsPage('logs'));
+    }
+    bind('notif-test-all',broadcastTest);
 
     bind('notif-help',()=>openModal('Alert Notifications Setup Guide',`
-      <div class="modal-body" style="line-height:1.6">
-        <h3 style="margin-top:0">1. Telegram Bot Integration</h3>
-        <ol style="padding-left:18px;margin-bottom:16px">
-          <li>Open Telegram and message <strong>@BotFather</strong> to create a bot with <code>/newbot</code>. Copy the HTTP API token into <em>Bot Token</em>.</li>
-          <li>Start a conversation with your bot, then message <strong>@userinfobot</strong> to obtain your numeric <em>Chat ID</em>.</li>
-        </ol>
-        <h3>2. Discord Webhook</h3>
-        <ol style="padding-left:18px;margin-bottom:16px">
-          <li>In your Discord server, open <strong>Channel Settings → Integrations → Webhooks</strong>.</li>
-          <li>Click <em>New Webhook</em> and copy the Webhook URL into CP-Panel.</li>
-        </ol>
-        <h3>3. Slack Incoming Webhook</h3>
-        <ol style="padding-left:18px;margin-bottom:16px">
-          <li>Navigate to the Slack App Directory and enable <strong>Incoming WebHooks</strong>.</li>
-          <li>Pick your destination channel and paste the provided Webhook URL.</li>
-        </ol>
-        <h3>4. Custom HTTP Webhook (SIEM / n8n / PagerDuty)</h3>
-        <p class="field-help">Payloads are dispatched via HTTP POST in JSON format with <code>event</code>, <code>title</code>, <code>message</code>, <code>severity</code>, and <code>timestamp</code> fields. If a Secret Header is configured, it is transmitted in the <code>X-Panel-Secret</code> header.</p>
+      <div class="modal-body asset-modal-stack">
+        <div><strong>1. Telegram Bot</strong><p class="field-help">Create a bot via <strong>@BotFather</strong> (<code>/newbot</code>) and copy the token + numeric Chat ID.</p></div>
+        <div><strong>2. Discord / Slack Webhooks</strong><p class="field-help">Generate an incoming webhook URL in your server/workspace settings and paste it directly.</p></div>
+        <div><strong>3. SMTP Email (Native TLS)</strong><p class="field-help">Use port <code>587</code> (STARTTLS) or <code>465</code> (implicit SMTPS) with an app password. CP-Panel refuses sending SMTP credentials over unencrypted connections.</p></div>
+        <div><strong>4. Custom HTTP Webhook</strong><p class="field-help">Receives JSON payloads with <code>event</code>, <code>title</code>, <code>message</code>, <code>severity</code>, and optional <code>X-Panel-Secret</code> header.</p></div>
       </div>
       <div class="form-actions">
-        <button class="button secondary" type="button" data-modal-close="true">Close</button>
+        <button class="button secondary" type="button" data-modal-close>Close</button>
       </div>
     `));
   }catch(e){
@@ -1691,6 +1794,27 @@ function initAiAssistant(){
   const inputEl=$('#ai-drawer-input');
   const messagesEl=$('#ai-drawer-messages');
   if(!toggle||!drawer) return;
+  let copilotHistory=[];
+
+  const headerActions=drawer.querySelector('.ai-drawer-header .row-actions')||closeBtn?.parentElement;
+  if(headerActions&&!$('#ai-drawer-clear')){
+    const clearBtn=document.createElement('button');
+    clearBtn.id='ai-drawer-clear';
+    clearBtn.type='button';
+    clearBtn.className='button secondary small ai-drawer-clear-btn';
+    clearBtn.textContent='Clear';
+    clearBtn.title='Clear Copilot chat history';
+    clearBtn.onclick=()=>{
+      copilotHistory=[];
+      if(messagesEl){
+        const welcome=messagesEl.firstElementChild?.outerHTML||'';
+        messagesEl.innerHTML=welcome;
+      }
+      notify('Copilot conversation cleared.');
+    };
+    if(closeBtn&&closeBtn.parentElement===headerActions)headerActions.insertBefore(clearBtn,closeBtn);
+    else headerActions.appendChild(clearBtn);
+  }
 
   function toggleDrawer(){
     if(!me||!me.username||document.body.classList.contains('auth-mode')) return;
@@ -1747,15 +1871,17 @@ function initAiAssistant(){
 
     const botMsg=document.createElement('div');
     botMsg.className='ai-msg bot';
-    botMsg.innerHTML=`<div class="ai-msg-bubble"><i class="status-dot"></i> Analyzing request & server context…</div>`;
+    botMsg.innerHTML=`<div class="ai-msg-bubble"><i class="status-dot"></i> Analyzing request &amp; server context…</div>`;
     messagesEl.appendChild(botMsg);
     messagesEl.scrollTop=messagesEl.scrollHeight;
 
     try{
       let replyText='';
+      let plainAnswer='';
       const lowPrompt=prompt.toLowerCase();
       const forceLocalAi=/^\/(coder|fast|gpu|parallel|1\.5b|0\.5b|3b|hybrid|auto)\b/i.test(prompt);
 
+      // Only exact preset quick-chips trigger instant telemetry shortcuts; all natural user queries go to CP-LGB with multi-turn memory.
       if(!forceLocalAi&&(lowPrompt==='check server health and load'||lowPrompt==='check gpu temperature and vram usage')){
         const m=await api('/api/metrics').catch(()=>null);
         if(m){
@@ -1769,66 +1895,32 @@ function initAiAssistant(){
             `• Disk Free: <strong>${(m.disk?.available/(1024**3)).toFixed(1)} GB</strong> (${diskPct}% used)<br>`+
             `${gpuLines}<br>`+
             `• Host Uptime: <strong>${Math.round((m.uptime||0)/3600)} hours</strong>`;
+          plainAnswer=`Host CPU ${m.cpu?.toFixed(1)}%, RAM ${(m.memory?.used/(1024**3)).toFixed(2)}/${(m.memory?.total/(1024**3)).toFixed(2)} GB, Disk Free ${(m.disk?.available/(1024**3)).toFixed(1)} GB.`;
         } else {
           replyText='Unable to read metrics at this moment.';
+          plainAnswer=replyText;
         }
-      } else if(!forceLocalAi&&(lowPrompt.includes('security')||lowPrompt.includes('block')||lowPrompt.includes('ban')||lowPrompt.includes('threat')||lowPrompt.includes('waf'))){
-        replyText=`<div class="ai-reply-title">Security &amp; Ingress</div>`+
-          `Direct ingress enabled with minimal latency. Heavy security interception suites (Coraza WAF, CrowdSec, Suricata) have been retired as requested.`;
       } else if(!forceLocalAi&&lowPrompt==='list running docker containers and status'){
         const d=await api('/api/docker').catch(()=>null);
         if(d?.containers){
           const running=d.containers.filter(c=>c.State==='running');
           replyText=`<div class="ai-reply-title">Docker Containers (${running.length} running / ${d.containers.length} total)</div>`+
-            d.containers.slice(0,6).map(c=>`• <code>${esc(c.Names)}</code>: ${c.State==='running'?'<span style="color:var(--green)">running</span>':'<span style="color:var(--muted)">stopped</span>'} (${esc(c.Status)})`).join('<br>')+
-            (d.containers.length>6?`<br><em>...and ${d.containers.length-6} more</em>`:'')+
-            `<br><button class="button secondary small" style="margin-top:6px" data-ai-action="docker-containers">Manage Containers</button>`;
+            d.containers.slice(0,6).map(c=>`• <code>${esc(c.Names)}</code>: <span class="${c.State==='running'?'u-text-green':'u-text-muted'}">${esc(c.State)}</span> (${esc(c.Status)})`).join('<br>')+
+            (d.containers.length>6?`<br><em>…and ${d.containers.length-6} more</em>`:'')+
+            `<div class="u-mt-8"><button type="button" class="button secondary small" data-ai-action="docker-containers">Manage Containers</button></div>`;
+          plainAnswer=`${running.length} of ${d.containers.length} Docker containers are running: ${running.slice(0,6).map(c=>c.Names).join(', ')}.`;
         } else {
           replyText='Docker Engine is not running or accessible.';
+          plainAnswer=replyText;
         }
-      } else if(!forceLocalAi&&lowPrompt.includes('registry')){
-        replyText=`<div class="ai-reply-title">Self-Hosted Docker Registry</div>`+
-          `• Registry Endpoint: <code>doc.cyberpross.cc</code> (Proxy: <code>127.0.0.1:5001</code>)<br>`+
-          `• Authentication: Basic Auth (htpasswd protected)<br>`+
-          `• Push Command: <code>docker tag my-image doc.cyberpross.cc/my-image:latest && docker push doc.cyberpross.cc/my-image:latest</code><br>`+
-          `<button class="button secondary small" style="margin-top:6px" data-ai-action="docker-registry">Open Docker Registry</button>`;
-      } else if(!forceLocalAi&&(lowPrompt.includes('git')||lowPrompt.includes('mirror')||lowPrompt.includes('repo'))){
-        const g=await api('/api/git/status').catch(()=>null);
-        if(g){
-          const mirrors=(g.repos||[]).filter(r=>r.mirror);
-          replyText=`<div class="ai-reply-title">Git Server &amp; GitHub Mirrors</div>`+
-            `• Status: ${g.active?pill('Local Git Online','green'):pill('Offline','amber')}<br>`+
-            `• Repositories: <strong>${g.repos?.length||0}</strong> (${mirrors.length} GitHub auto-mirrors)<br>`+
-            `• Domain Hostname: <code>${esc(g.domain||'git.cyberpross.cc')}</code><br>`+
-            (mirrors.length?`• Active Mirrors: ${mirrors.slice(0,4).map(m=>`<code>${esc(m.name)}</code>`).join(', ')}<br>`:'')+
-            `<button class="button secondary small" style="margin-top:6px" data-ai-action="git-page">Open Git Server</button>`;
-        } else {
-          replyText='Git server is not reachable.';
-        }
-      } else if(!forceLocalAi&&(lowPrompt.includes('app')||lowPrompt.includes('store')||lowPrompt.includes('catalog'))){
-        const apps=await api('/api/apps/catalog').catch(()=>[]);
-        replyText=`<div class="ai-reply-title">1-Click Open-Source App Store</div>`+
-          apps.slice(0,5).map(a=>`• <strong>${a.name}</strong> (${a.category}) - ${a.installed?'<span style="color:var(--green)">Installed</span>':'Available'}`).join('<br>')+
-          `<br><button class="button primary small" style="margin-top:6px" data-ai-action="docker-apps">Open App Store</button>`;
-      } else if(!forceLocalAi&&(lowPrompt.includes('backup')||lowPrompt.includes('s3'))){
-        const b=await api('/api/backup/cloud/list').catch(()=>null);
-        replyText=`<div class="ai-reply-title">S3 Cloud Backups</div>`+
-          (b?.configured?`• Storage Bucket: <code>${esc(b.bucket)}</code><br>• Stored Snapshots: <strong>${b.items?.length||0}</strong>`:`• S3 storage is not yet configured.<br><button class="button secondary small" style="margin-top:6px" data-ai-action="system-backups">Configure S3</button>`);
-      } else if(!forceLocalAi&&(lowPrompt.includes('ssl')||lowPrompt.includes('cert')||lowPrompt.includes('https')||lowPrompt.includes('tls')||lowPrompt.includes('tunnel')||lowPrompt.includes('cloudflare'))){
-        const cf=await api('/api/cloudflare/summary').catch(()=>({health:'Connected',connections:4}));
-        replyText=`<div class="ai-reply-title">Cloudflare Zero-Trust Ingress</div>`+
-          `• <strong>Status:</strong> ${pill(cf.health||'Connected','green')} (${cf.connections||4} edge connections)<br>`+
-          `• <strong>Edge HTTPS:</strong> Automatically provided and renewed by Cloudflare for all subdomains.<br>`+
-          `• <strong>Origin Transport:</strong> Encrypted WireGuard/QUIC tunnel to loopback HTTP (<code>127.0.0.1</code>).<br>`+
-          `• <strong>No Local SSL Needed:</strong> Because Cloudflare terminates SSL at the edge, no Let's Encrypt / Certbot or open firewall ports (80/443) are required.<br>`+
-          `• <strong>Subdomains:</strong> Just route your subdomain in Cloudflare Zero Trust to <code>http://127.0.0.1:&lt;port&gt;</code>!`;
       } else {
         const selectedModel=$('#ai-drawer-model')?.value||'cp-lgb';
-        const aiRes=await post('/api/grafana/ai',{prompt,model:selectedModel,confirm:true}).catch(async()=>{
+        const aiRes=await post('/api/grafana/ai',{prompt,model:selectedModel,history:copilotHistory.slice(-8),confirm:true}).catch(async()=>{
           const g=await api('/api/ai/graph?action=digest').catch(()=>null);
           return {answer:`Server telemetry digest: ${g?.containers?.length||0} containers, ${g?.websites?.length||0} websites. Inbuilt zero-load telemetry active.`,provider:'local',model:'graphify-digest'};
         });
         if(aiRes&&aiRes.answer){
+          plainAnswer=aiRes.answer;
           const speedTag=aiRes.tokensPerSec?`${aiRes.tokensPerSec} tok/s`:(aiRes.latencyMs?`${(aiRes.latencyMs/1000).toFixed(1)}s`:'');
           const provLabel=aiRes.provider==='cp-lgb'?`CP-LGB · ${aiRes.model||'cp-lgb'}${speedTag?' · '+speedTag:''}`:`${aiRes.provider||'local'} · ${aiRes.model||'AI'}`;
           const ragTag=Array.isArray(aiRes.ragHits)&&aiRes.ragHits.length?pill('RAG: '+aiRes.ragHits.slice(0,2).join(', '),'blue'):'';
@@ -1840,7 +1932,14 @@ function initAiAssistant(){
           }
         } else {
           replyText='No response received from AI assistant.';
+          plainAnswer=replyText;
         }
+      }
+
+      if(plainAnswer){
+        copilotHistory.push({role:'user',content:prompt.slice(0,1200)});
+        copilotHistory.push({role:'assistant',content:plainAnswer.slice(0,1200)});
+        if(copilotHistory.length>16)copilotHistory=copilotHistory.slice(-16);
       }
 
       botMsg.querySelector('.ai-msg-bubble').innerHTML=replyText;
