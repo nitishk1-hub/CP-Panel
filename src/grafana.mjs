@@ -688,7 +688,7 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
   // Parse optional in-chat model switcher (/fast, /gpu, /coder, /parallel) or explicit b.model
   let cleanPrompt=prompt;
   let localAlias=typeof b.model==='string'&&b.model.trim()?b.model.trim():'cp-lgb';
-  const slashMatch=prompt.match(/^\/(fast|1\.5b|hybrid|gpu|0\.5b|coder|3b|deep|7b|uncensored|dolphin|parallel|auto)(?:\s+([\s\S]*))?$/i);
+  const slashMatch=prompt.match(/^\/(fast|1\.5b|hybrid|gpu|0\.5b|coder|3b|deep|7b|uncensored-fast|dolphin-fast|uncensored|dolphin|parallel|auto)(?:\s+([\s\S]*))?$/i);
   if(slashMatch){
    const cmd=slashMatch[1].toLowerCase();
    cleanPrompt=(slashMatch[2]||'').trim()||'Confirm active local model and server status.';
@@ -696,6 +696,7 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
    else if(['gpu','0.5b'].includes(cmd))localAlias='cp-lgb-gpu';
    else if(['coder','3b'].includes(cmd))localAlias='cp-lgb-coder';
    else if(['deep','7b'].includes(cmd))localAlias='cp-lgb-deep';
+   else if(['uncensored-fast','dolphin-fast'].includes(cmd))localAlias='cp-lgb-uncensored-fast';
    else if(['uncensored','dolphin'].includes(cmd))localAlias='cp-lgb-uncensored';
    else if(cmd==='parallel')localAlias='cp-lgb-parallel';
    else localAlias='cp-lgb';
@@ -915,7 +916,7 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
 
    let cleanPrompt=prompt;
    let localAlias=typeof b.model==='string'&&b.model.trim()?b.model.trim():'cp-lgb';
-   const slashMatch=prompt.match(/^\/(fast|1\.5b|hybrid|gpu|0\.5b|coder|3b|deep|7b|uncensored|dolphin|parallel|auto)(?:\s+([\s\S]*))?$/i);
+   const slashMatch=prompt.match(/^\/(fast|1\.5b|hybrid|gpu|0\.5b|coder|3b|deep|7b|uncensored-fast|dolphin-fast|uncensored|dolphin|parallel|auto)(?:\s+([\s\S]*))?$/i);
    if(slashMatch){
     const cmd=slashMatch[1].toLowerCase();
     cleanPrompt=(slashMatch[2]||'').trim()||'Confirm active local model and server status.';
@@ -923,6 +924,7 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
     else if(['gpu','0.5b'].includes(cmd))localAlias='cp-lgb-gpu';
     else if(['coder','3b'].includes(cmd))localAlias='cp-lgb-coder';
     else if(['deep','7b'].includes(cmd))localAlias='cp-lgb-deep';
+    else if(['uncensored-fast','dolphin-fast'].includes(cmd))localAlias='cp-lgb-uncensored-fast';
     else if(['uncensored','dolphin'].includes(cmd))localAlias='cp-lgb-uncensored';
     else if(cmd==='parallel')localAlias='cp-lgb-parallel';
     else localAlias='cp-lgb';

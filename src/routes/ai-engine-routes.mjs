@@ -187,7 +187,7 @@ export async function handleAiEngineRoutes({
     let model = String(b.model || 'cp-lgb').trim() || 'cp-lgb';
     const lastMsg = rawMsgs[rawMsgs.length - 1];
     let queryText = lastMsg.role === 'user' ? lastMsg.content.trim() : '';
-    const slashMatch = queryText.match(/^\/(fast|1\.5b|hybrid|gpu|0\.5b|coder|3b|deep|7b|uncensored|dolphin|parallel|auto)(?:\s+([\s\S]*))?$/i);
+    const slashMatch = queryText.match(/^\/(fast|1\.5b|hybrid|gpu|0\.5b|coder|3b|deep|7b|uncensored-fast|dolphin-fast|uncensored|dolphin|parallel|auto)(?:\s+([\s\S]*))?$/i);
     if (slashMatch) {
       const cmd = slashMatch[1].toLowerCase();
       const rest = (slashMatch[2] || '').trim() || 'Confirm which model and worker lane you are running on.';
@@ -195,6 +195,7 @@ export async function handleAiEngineRoutes({
       else if (cmd === 'gpu' || cmd === '0.5b') model = 'cp-lgb-gpu';
       else if (cmd === 'coder' || cmd === '3b') model = 'cp-lgb-coder';
       else if (cmd === 'deep' || cmd === '7b') model = 'cp-lgb-deep';
+      else if (cmd === 'uncensored-fast' || cmd === 'dolphin-fast') model = 'cp-lgb-uncensored-fast';
       else if (cmd === 'uncensored' || cmd === 'dolphin') model = 'cp-lgb-uncensored';
       else if (cmd === 'parallel') model = 'cp-lgb-parallel';
       else model = 'cp-lgb';
