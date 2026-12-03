@@ -349,7 +349,8 @@
   function renderMarkdown(md) {
     const src = String(md || '').replace(/\r\n/g, '\n');
     const blocks = [];
-    const fenceRe = /```([a-zA-Z0-9_+-]*)\n([\s\S]*?)```/g;
+    // Match both closed ```lang ... ``` blocks and an unclosed trailing ```lang ... block while streaming
+    const fenceRe = /```([a-zA-Z0-9_+-]*)[ \t]*\n([\s\S]*?)(?:```|$)/g;
     let last = 0;
     let m;
     while ((m = fenceRe.exec(src)) !== null) {
@@ -358,6 +359,12 @@
       last = m.index + m[0].length;
     }
     if (last < src.length) blocks.push({type: 'text', value: src.slice(last)});
+
+    const nextNonBlankIdx = (lines, start) => {
+      let k = start;
+      while (k < lines.length && !lines[k].trim()) k++;
+      return k;
+    };
 
     const htmlParts = [];
     for (const blk of blocks) {
@@ -374,11 +381,25 @@
       while (i < lines.length) {
         const line = lines[i];
         if (!line.trim()) { i++; continue; }
+        if (/^\s*(?:---+|___+|\*\*\*+)\s*$/.test(line)) {
+          htmlParts.push('<hr>');
+          i++;
+          continue;
+        }
         const hm = line.match(/^(#{1,4})\s+(.+)$/);
         if (hm) {
           const lvl = hm[1].length;
           htmlParts.push(`<h${lvl}>${renderInline(hm[2])}</h${lvl}>`);
           i++;
+          continue;
+        }
+        if (/^\s*>\s?/.test(line)) {
+          const quoteLines = [];
+          while (i < lines.length && /^\s*>\s?/.test(lines[i])) {
+            quoteLines.push(renderInline(lines[i].replace(/^\s*>\s?/, '')));
+            i++;
+          }
+          htmlParts.push(`<blockquote>${quoteLines.join('<br>')}</blockquote>`);
           continue;
         }
         // Markdown table
@@ -396,26 +417,57 @@
           htmlParts.push(`<table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`);
           continue;
         }
-        if (/^\s*[-*]\s+/.test(line)) {
+        // Unordered list (supports loose lists with blank lines between bullets)
+        if (/^\s*[-*+]\s+/.test(line)) {
           const items = [];
-          while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
-            items.push(`<li>${renderInline(lines[i].replace(/^\s*[-*]\s+/, ''))}</li>`);
-            i++;
+          while (i < lines.length) {
+            if (/^\s*[-*+]\s+/.test(lines[i])) {
+              items.push(`<li>${renderInline(lines[i].replace(/^\s*[-*+]\s+/, ''))}</li>`);
+              i++;
+              continue;
+            }
+            if (!lines[i].trim()) {
+              const next = nextNonBlankIdx(lines, i);
+              if (next < lines.length && /^\s*[-*+]\s+/.test(lines[next])) {
+                i = next;
+                continue;
+              }
+            }
+            break;
           }
           htmlParts.push(`<ul>${items.join('')}</ul>`);
           continue;
         }
-        if (/^\s*\d+\.\s+/.test(line)) {
+        // Ordered list (supports loose lists with blank lines & preserves start="N")
+        const olMatch = line.match(/^\s*(\d+)[.)]\s+/);
+        if (olMatch) {
+          const startNum = Number(olMatch[1]) || 1;
           const items = [];
-          while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
-            items.push(`<li>${renderInline(lines[i].replace(/^\s*\d+\.\s+/, ''))}</li>`);
-            i++;
+          while (i < lines.length) {
+            if (/^\s*\d+[.)]\s+/.test(lines[i])) {
+              items.push(`<li>${renderInline(lines[i].replace(/^\s*\d+[.)]\s+/, ''))}</li>`);
+              i++;
+              continue;
+            }
+            if (!lines[i].trim()) {
+              const next = nextNonBlankIdx(lines, i);
+              if (next < lines.length && /^\s*\d+[.)]\s+/.test(lines[next])) {
+                i = next;
+                continue;
+              }
+            }
+            break;
           }
-          htmlParts.push(`<ol>${items.join('')}</ol>`);
+          const startAttr = startNum > 1 ? ` start="${startNum}"` : '';
+          htmlParts.push(`<ol${startAttr}>${items.join('')}</ol>`);
           continue;
         }
         const para = [];
-        while (i < lines.length && lines[i].trim() && !/^(#{1,4}\s|\s*[-*]\s|\s*\d+\.\s)/.test(lines[i])) {
+        while (
+          i < lines.length &&
+          lines[i].trim() &&
+          !/^(#{1,4}\s|\s*[-*+]\s|\s*\d+[.)]\s|\s*>\s?|\s*(?:---+|___+|\*\*\*+)\s*$)/.test(lines[i])
+        ) {
           para.push(renderInline(lines[i]));
           i++;
         }
@@ -902,11 +954,25 @@
       const decoder = new TextDecoder();
       let buf = '';
       let renderScheduled = false;
-      const scheduleRender = () => {
+      let pendingFullRender = false;
+      const scheduleRender = (bodyOnly = false) => {
+        if (!bodyOnly) pendingFullRender = true;
         if (renderScheduled) return;
         renderScheduled = true;
         requestAnimationFrame(() => {
+          const doFull = pendingFullRender;
           renderScheduled = false;
+          pendingFullRender = false;
+          if (!doFull) {
+            const lastBody = el.messages.querySelector('article.msg-assistant:last-of-type .msg-body');
+            if (lastBody) {
+              lastBody.innerHTML = renderMarkdown(assistantMsg.content || '…');
+              wireCodeCopyButtons(lastBody);
+              if (userNearBottom) el.messagesScroll.scrollTop = el.messagesScroll.scrollHeight;
+              updateScrollCue();
+              return;
+            }
+          }
           renderMessages();
         });
       };
@@ -944,7 +1010,7 @@
           if (typeof delta === 'string' && delta.length) {
             assistantMsg.content += delta;
             tokenCount++;
-            scheduleRender();
+            scheduleRender(true);
           }
           if (ev.error) {
             assistantMsg.error = typeof ev.error === 'string' ? ev.error : (ev.error.message || 'Generation error');
