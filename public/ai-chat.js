@@ -51,6 +51,7 @@
 
     // Capability Switches
     agentToggle: document.getElementById('agent-toggle'),
+    planToggle: document.getElementById('plan-toggle'),
     conciseToggle: document.getElementById('concise-toggle'),
     ragToggle: document.getElementById('rag-toggle'),
     sandboxToggle: document.getElementById('sandbox-toggle'),
@@ -163,7 +164,7 @@
         includeTelemetry: p.includeTelemetry === true
       };
     } catch {
-      return {model: 'cp-lgb-coder', useRag: true, useSandbox: true, agentMode: false, concise: true, includeTelemetry: false};
+      return {model: 'cp-lgb-coder', useRag: true, useSandbox: true, agentMode: false, concise: true, includeTelemetry: false, planMode: false};
     }
   }
 
@@ -278,6 +279,7 @@
       node.setAttribute('aria-checked', String(on));
     };
     setSwitch(el.agentToggle, prefs.agentMode);
+    if (el.planToggle) setSwitch(el.planToggle, prefs.planMode === true);
     setSwitch(el.conciseToggle, prefs.concise);
     setSwitch(el.ragToggle, prefs.useRag);
     setSwitch(el.sandboxToggle, prefs.useSandbox);
@@ -702,6 +704,39 @@
             }));
           }
         }
+        if (m.plan && Array.isArray(m.plan.calls) && m.plan.calls.length) {
+          const planCard = document.createElement('div');
+          planCard.className = 'agent-plan-card';
+          const heading = document.createElement('div');
+          heading.className = 'agent-plan-heading';
+          heading.innerHTML = `<strong>Plan preview</strong><span>${m.plan.steps} step(s) — nothing was executed</span>`;
+          planCard.appendChild(heading);
+          const listEl = document.createElement('ol');
+          listEl.className = 'agent-plan-list';
+          for (const call of m.plan.calls) {
+            const li = document.createElement('li');
+            const code = document.createElement('code');
+            code.textContent = call.tool === 'vm_exec' ? String(call.command || '') : String(call.url || call.query || call.tool);
+            li.appendChild(code);
+            listEl.appendChild(li);
+          }
+          planCard.appendChild(listEl);
+          const runBtn = document.createElement('button');
+          runBtn.type = 'button';
+          runBtn.className = 'button small agent-plan-run';
+          runBtn.textContent = 'Run for real';
+          runBtn.onclick = () => {
+            const userMsgs = (thread.messages || []).filter(x => x.role === 'user');
+            const promptText = userMsgs.at(-1)?.content || '';
+            if (!promptText) return;
+            prefs.planMode = false;
+            savePrefs();
+            el.promptInput.value = promptText;
+            sendMessage();
+          };
+          planCard.appendChild(runBtn);
+          activity.appendChild(planCard);
+        }
         if (m.toolMeta) {
           activity.appendChild(buildToolDrawer({
             label: m.toolMeta.label || 'Tool output',
@@ -922,6 +957,7 @@
           autoExecute: !useAgent,
           useSandbox: prefs.useSandbox,
           includeTelemetry: prefs.includeTelemetry && currentUser?.role === 'admin',
+          dryRun: useAgent && prefs.planMode === true,
           attachments: attached,
           messages: thread.messages.slice(0, -1).map(m => ({role: m.role, content: m.content}))
         })
@@ -990,6 +1026,11 @@
             if (idx >= 0) assistantMsg.agentSteps[idx] = ev.agent_step;
             else assistantMsg.agentSteps.push(ev.agent_step);
             el.streamBarText.textContent = ev.agent_step.label || 'Running agent step…';
+            scheduleRender();
+          }
+          if (ev.agent_plan) {
+            assistantMsg.plan = ev.agent_plan;
+            el.streamBarText.textContent = `Plan ready: ${ev.agent_plan.steps} step(s) — review before running`;
             scheduleRender();
           }
           const delta = ev.choices?.[0]?.delta?.content;
@@ -1156,6 +1197,11 @@
 
   el.agentToggle.addEventListener('click', () => {
     prefs.agentMode = !prefs.agentMode;
+    savePrefs();
+    syncControls();
+  });
+  el.planToggle?.addEventListener('click', () => {
+    prefs.planMode = !prefs.planMode;
     savePrefs();
     syncControls();
   });

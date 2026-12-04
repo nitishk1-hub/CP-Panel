@@ -3905,3 +3905,30 @@ html[data-theme=dark] .chart-gpu-mem {
     display: none;
   }
 }
+/* Pre-JS theme resolution: match the OS preference before app.js sets data-theme,
+   eliminating the light flash for dark-mode users (theme FOUC fix). */
+@media(prefers-color-scheme:dark){
+html:not([data-theme=light]){color-scheme:dark;--bg:#111722;--surface:#192231;--surface-alt:#161f2d;--text:#dce4f2;--muted:#8594aa;--line:#2a3547;--blue-soft:#263653;--green-soft:#183b32;--red-soft:#3d252e;--shadow:none}
+html:not([data-theme=light]) input,html:not([data-theme=light]) select,html:not([data-theme=light]) textarea{border-color:#36445b}
+html:not([data-theme=light]) .auth-mode{background:var(--surface)}
+html:not([data-theme=light]) .pill.blue{border-color:#344c77}
+html:not([data-theme=light]) .pill.green{border-color:#295344}
+html:not([data-theme=light]) .notice{border-color:#364c77}
+html:not([data-theme=light]) .notice.warning{background:#352e21;border-color:#514332;color:#c1a264}
+html:not([data-theme=light]) .notice.success{border-color:#295344}
+html:not([data-theme=light]) .metric-icon.green{background:#203c36}
+html:not([data-theme=light]) .metric-icon.violet{background:#352e45}
+html:not([data-theme=light]) .metric-icon.amber{background:#3b3429}
+html:not([data-theme=light]) .auth-story{background:#101827}
+}
+/* Mobile table readability: allow cell content to wrap instead of forcing
+   horizontal overflow on narrow screens (nowrap remains for desktop density). */
+@media(max-width:700px){
+ table{white-space:normal;font-size:11px}
+ td{padding:12px 13px;overflow-wrap:anywhere}
+ th{padding:10px 13px;position:sticky;top:0}
+ td small{max-width:none}
+ .table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+ .table-name{flex-wrap:wrap}
+ .row-actions{flex-wrap:wrap}
+}

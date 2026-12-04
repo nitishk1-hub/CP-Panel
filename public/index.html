@@ -4,7 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#0d0f12">
+  <meta name="description" content="CP-Panel — zero-trust Linux server management and autonomous AI control plane by CyberPross.">
   <title>CP-Panel · by CyberPross</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/panel-icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/panel-icon.svg">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/xterm.css">
 </head>
@@ -286,7 +290,7 @@
   <div class="cmdk-box">
     <div class="cmdk-input-row">
       <span data-icon="search"></span>
-      <input id="cmdk-input" type="search" placeholder="Jump to any view, website, container, Gitea repo, or action…" autocomplete="off">
+      <input id="cmdk-input" type="search" placeholder="Jump to any view, website, container, Gitea repo, or action…" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="cmdk-list" aria-autocomplete="list" aria-label="Search views, assets, and actions">
       <kbd class="cmdk-kbd">Esc</kbd>
     </div>
     <div id="cmdk-list" class="cmdk-list" role="listbox"></div>

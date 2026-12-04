@@ -2272,28 +2272,31 @@ function initCommandPalette(){
     const all=[...staticCommands(),...(liveCache||[])];
     items=q?all.filter(it=>(it.title+' '+it.sub+' '+it.group).toLowerCase().includes(q)).slice(0,24):all.slice(0,18);
     if(activeIdx>=items.length)activeIdx=0;
-    if(!items.length){listEl.innerHTML='<div class="cmdk-empty">No matching views, assets, or actions.</div>';return;}
+    if(!items.length){listEl.innerHTML='<div class="cmdk-empty" role="status">No matching views, assets, or actions.</div>';input.removeAttribute('aria-activedescendant');return;}
     let lastGroup='',html='';
     items.forEach((it,idx)=>{
       if(it.group!==lastGroup){lastGroup=it.group;html+=`<div class="cmdk-group-label">${esc(it.group)}</div>`;}
-      html+=`<button type="button" class="cmdk-item ${idx===activeIdx?'active':''}" data-cmdk-idx="${idx}" role="option" aria-selected="${idx===activeIdx?'true':'false'}"><span class="cmdk-item-copy"><strong>${esc(it.title)}</strong><small>${esc(it.sub)}</small></span><span class="muted tiny">${esc(it.group)}</span></button>`;
+      html+=`<button type="button" class="cmdk-item ${idx===activeIdx?'active':''}" data-cmdk-idx="${idx}" id="cmdk-opt-${idx}" role="option" aria-selected="${idx===activeIdx?'true':'false'}"><span class="cmdk-item-copy"><strong>${esc(it.title)}</strong><small>${esc(it.sub)}</small></span><span class="muted tiny">${esc(it.group)}</span></button>`;
     });
     listEl.innerHTML=html;
     listEl.querySelectorAll('[data-cmdk-idx]').forEach(btn=>{
       btn.onclick=()=>{const i=Number(btn.dataset.cmdkIdx);close();items[i]?.run();};
     });
+    const active=listEl.querySelector('.cmdk-item.active');
+    if(active)input.setAttribute('aria-activedescendant',active.id);else input.removeAttribute('aria-activedescendant');
   }
 
   function open(){
     if(!me||!me.username||document.body.classList.contains('auth-mode'))return;
     overlay.hidden=false;
+    input.setAttribute('aria-expanded','true');
     input.value='';
     activeIdx=0;
     renderList();
     input.focus();
     loadLiveEntities().then(()=>{if(!overlay.hidden)renderList();}).catch(()=>{});
   }
-  function close(){overlay.hidden=true;}
+  function close(){overlay.hidden=true;input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');}
 
   if(trigger)trigger.onclick=open;
   overlay.addEventListener('click',e=>{if(e.target===overlay)close();});

@@ -1,0 +1,25 @@
+{
+  "name": "CP-Panel — Server Control Plane",
+  "short_name": "CP-Panel",
+  "description": "Zero-trust Linux server management and autonomous AI control plane by CyberPross.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#111722",
+  "theme_color": "#0d0f12",
+  "icons": [
+    {
+      "src": "/panel-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/panel-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

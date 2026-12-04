@@ -85,6 +85,8 @@ export async function runAgentStream({
   const actionRequest = lastMsg.role === 'user' && isActionRequest(lastMsg.content);
   const maxSteps = Math.max(1, Math.min(6, Number(body.maxSteps) || 5));
   const concise = body.concise !== false;
+  // Plan preview mode: tools report intended actions without executing them.
+  const dryRun = body.dryRun === true;
 
   // Give the agent the same attachment text that the chat path accepts.
   const attachments = Array.isArray(body.attachments) ? body.attachments.slice(0, 3) : [];
@@ -119,7 +121,7 @@ export async function runAgentStream({
     'Cache-Control': 'no-cache',
     'X-Content-Type-Options': 'nosniff',
     'X-CP-LGB-Model': model,
-    'X-CP-LGB-Backend': 'agent'
+    'X-CP-LGB-Backend': dryRun ? 'agent-plan' : 'agent'
   });
 
   const emit = obj => {
@@ -152,6 +154,7 @@ HOW TO WORK:
 - If the user asks a pure question that needs no execution, answer directly without a tool.
 - Never claim a command ran unless a tool result confirms it.
 - Stay inside the isolated VM and sandbox. Do not attempt to access the panel host.
+${dryRun ? '- PLAN PREVIEW MODE: tools will NOT execute. Each call returns what WOULD run. Emit the complete, ordered sequence of tool calls for the task so the operator can review it, then summarize the plan.' : ''}
 - ${concise ? 'Report observed results or errors directly. Omit proposed tool calls.' : 'Provide a clear, structured final answer based strictly on observed tool outputs.'}${telemetryBlock}`;
 
   const scratchMessages = [
@@ -213,6 +216,28 @@ HOW TO WORK:
 
   async function runTool(call) {
     const tool = String(call.tool || '').trim().toLowerCase();
+    // Dry-run (plan preview): mutating tools report what WOULD run without touching
+    // the VM or the web. Read-only knowledge search still executes.
+    if (dryRun && tool !== 'kb_search') {
+      const t0 = Date.now();
+      const described = tool === 'vm_exec'
+        ? `DRY-RUN (not executed): would run in the isolated VM — ${String(call.command || '').slice(0, 2000)}`
+        : tool === 'browse'
+          ? `DRY-RUN (not executed): would open in the virtual browser — ${String(call.url || '').slice(0, 500)}`
+          : tool === 'interact'
+            ? `DRY-RUN (not executed): would interact with ${String(call.url || '').slice(0, 500)} using ${(Array.isArray(call.actions) ? call.actions.length : 0)} action(s)`
+            : tool === 'fetch'
+              ? `DRY-RUN (not executed): would fetch — ${String(call.url || '').slice(0, 500)}`
+              : `DRY-RUN (not executed): ${tool}`;
+      return {
+        tool,
+        label: `[plan] ${tool}: ${String(call.command || call.url || call.query || '').slice(0, 60)}`,
+        ok: true,
+        elapsedMs: Date.now() - t0,
+        output: described,
+        observation: described + '\nThis was a plan preview. No command ran and nothing changed.'
+      };
+    }
     const t0 = Date.now();
     if (tool === 'vm_exec') {
       const cmd = String(call.command || '').trim();
@@ -288,6 +313,7 @@ HOW TO WORK:
     let finalAlreadySent = false;
     let nudged = false;
     const seenCalls = new Set();
+    const plannedCalls = [];
     for (let step = 1; step <= maxSteps; step++) {
       if (ac.signal.aborted) break;
       emit({agent_step: {step, status: 'thinking', tool: 'planner', label: `Step ${step}: Planning next action…`}});
@@ -331,6 +357,7 @@ HOW TO WORK:
         break;
       }
       seenCalls.add(callSig);
+      if (dryRun) plannedCalls.push(toolCall);
 
       const previewLabel = toolCall.command
         ? `${toolCall.tool}: ${String(toolCall.command).slice(0, 72)}`
@@ -379,6 +406,9 @@ HOW TO WORK:
 
     if (!finalAlreadySent && !ac.signal.aborted) {
       await callLlm(scratchMessages, {streamToClient: true, maxTokens: 1024});
+    }
+    if (dryRun && plannedCalls.length && !res.destroyed && !res.writableEnded) {
+      emit({agent_plan: {mode: 'dry-run', steps: plannedCalls.length, calls: plannedCalls, rerun: {dryRun: false}}});
     }
     if (!res.destroyed && !res.writableEnded) {
       res.write('data: [DONE]\n\n');

@@ -1532,3 +1532,11 @@ textarea:focus-visible {
 .execution-details > summary:focus-visible { outline: 2px solid var(--accent); }
 .starter-card { position: relative; padding-right: 2.75rem; text-align: left; }
 .starter-card::after { content: '▶'; position: absolute; right: 1rem; top: 50%; transform: translateY(-50%); color: var(--accent); font-size: .8rem; }
+/* Plan preview card (dry-run agent mode) */
+.agent-plan-card{border:1px solid var(--cp-line,#2a3547);border-radius:10px;padding:14px 16px;margin:10px 0;background:var(--cp-surface-alt,#161f2d)}
+.agent-plan-heading{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:10px}
+.agent-plan-heading strong{font-size:12px}
+.agent-plan-heading span{font-size:10px;color:var(--cp-muted,#8594aa)}
+.agent-plan-list{margin:0 0 12px;padding-left:20px;display:grid;gap:6px;font-size:11px}
+.agent-plan-list code{font-size:11px;overflow-wrap:anywhere;word-break:break-word;color:var(--cp-text,#dce4f2)}
+.agent-plan-run{align-self:flex-start}
