@@ -919,6 +919,7 @@
           model: prefs.model,
           concise: prefs.concise,
           useRag: prefs.useRag,
+          autoExecute: !useAgent,
           useSandbox: prefs.useSandbox,
           includeTelemetry: prefs.includeTelemetry && currentUser?.role === 'admin',
           attachments: attached,

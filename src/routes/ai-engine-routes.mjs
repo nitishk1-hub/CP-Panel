@@ -1,8 +1,13 @@
-import {runVmOperations} from '../vm-operations.mjs';
+import {automaticResult, runVmOperations} from '../vm-operations.mjs';
 import {isKaliInventoryQuestion, kaliInventory} from '../kali-inventory.mjs';
 import {bad} from '../management.mjs';
 import {runAgentStream} from '../ai-agent.mjs';
 import {ownerKeyForUser} from '../sandbox.mjs';
+
+function sendExecutionOutput(res, content) {
+  res.writeHead(200, {'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store'});
+  res.end('data: ' + JSON.stringify({choices: [{delta: {content}}]}) + '\n\ndata: [DONE]\n\n');
+}
 
 export async function handleAiEngineRoutes({
   req,
@@ -177,14 +182,28 @@ export async function handleAiEngineRoutes({
       if (/^is nmap installed (?:in|on) (?:the |my )?(?:kvm |ubuntu )?vm$/i.test(question)) vmDiagnostic = "if command -v nmap >/dev/null; then nmap --version | head -n 1; else echo 'Nmap is absent from this VM'; fi";
     }
     const prompt = typeof last?.content === 'string' ? last.content.trim() : '';
-    if (!vmDiagnostic && last?.role === 'user' && chatBody.useSandbox !== false &&
+    if (chatBody.autoExecute === true && chatBody.useSandbox !== false && prompt && !prompt.startsWith('/') && last.role === 'user' && !vmDiagnostic && !isKaliInventoryQuestion(prompt)) {
+      const privileged = user.role === 'admin';
+      const output = await automaticResult({question: prompt, model: chatBody.model, sandbox, actor: user.username, ownerKey,
+        attachments: Array.isArray(chatBody.attachments) ? chatBody.attachments : [],
+        host: privileged && metrics, docker: privileged && (async () => {
+          const snapshot = await dockerSnapshot({includeStats:false});
+          if (!snapshot.available) throw Error(snapshot.error || 'Docker unavailable');
+          return snapshot.containers.map(c => ({name:c.Names, state:c.State, status:c.Status}));
+        }), kali: privileged && kaliInventory, knowledge: chatBody.useRag !== false && (async q => (await knowledge.searchHybrid(q,{limit:3,maxChars:3000})).context || 'No matching documents'),
+        signal: AbortSignal.timeout(90000)});
+      if (output !== null) {
+        sendExecutionOutput(res, output);
+        return true;
+      }
+    }
+    if (chatBody.autoExecute !== true && !vmDiagnostic && last?.role === 'user' && chatBody.useSandbox !== false &&
         !chatBody.attachments?.length && !prompt.startsWith('/') &&
         /\b(vm|guest|sandbox|disk|memory|ram|uptime|cpu|kernel|failed services)\b/i.test(prompt) && !/\b(kali|host|docker|panel)\b/i.test(prompt)) {
       const output = await runVmOperations({question: prompt, model: chatBody.model, sandbox,
         actor: user.username, ownerKey, signal: AbortSignal.timeout(90000)});
       if (output !== null) {
-        res.writeHead(200, {'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store'});
-        res.end('data: ' + JSON.stringify({choices: [{delta: {content: output}}]}) + '\n\ndata: [DONE]\n\n');
+        sendExecutionOutput(res, output);
         return true;
       }
     }
@@ -213,8 +232,7 @@ export async function handleAiEngineRoutes({
       if (b.useSandbox === false) throw bad('Enable Sandbox to check the VM');
       const result = await sandbox.vmExec({command: vmDiagnostic, timeoutSecs: 20, actor: user.username, ownerKey});
       const message = result.ok ? result.stdout.trim() : 'VM check failed: ' + (result.stderr?.trim() || result.exit_code);
-      res.writeHead(200, {'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store'});
-      res.end('data: ' + JSON.stringify({choices: [{delta: {content: message}}]}) + '\n\ndata: [DONE]\n\n');
+      sendExecutionOutput(res, message);
       return true;
     }
     const rawMsgs = Array.isArray(b.messages) ? b.messages.filter(m => m && typeof m.content === 'string' && ['user', 'assistant'].includes(m.role)).slice(-16) : [];
@@ -229,16 +247,15 @@ export async function handleAiEngineRoutes({
       rawMsgs[rawMsgs.length - 1] = {role: 'user', content: queryText};
     }
     const runtimeInventory = autoInventory || (kali && /^inventory$/i.test(queryText));
-    let inventoryContext = '';
     if (runtimeInventory) {
       admin();
       if (b.useSandbox === false) throw bad('Enable Sandbox to inspect the local Kali image');
       const snapshot = await kaliInventory();
       const nmap = snapshot.packages.find(line => /^nmap(?::[^ ]+)? /.test(line));
-      inventoryContext = JSON.stringify({environment: 'local Kali container', os: snapshot.os,
-        checkedAt: snapshot.checkedAt, packageCount: snapshot.packages.length,
-        nmapPackage: nmap || 'absent from this image', sample: snapshot.packages.slice(0, 40)});
-      rawMsgs[rawMsgs.length - 1] = {role: 'user', content: 'Summarize the observed Kali inventory, including the nmap package status and timestamp.'};
+      sendExecutionOutput(res, /\bnmap\b/i.test(queryText)
+        ? (nmap || 'Nmap is absent from this Kali image.')
+        : [snapshot.os, snapshot.checkedAt, ...snapshot.packages].join('\n'));
+      return true;
     }
     const slashMatch = !kali && queryText.match(/^\/(fast|1\.5b|hybrid|gpu|0\.5b|coder|3b|deep|7b|uncensored-fast|dolphin-fast|uncensored|dolphin|parallel|auto)(?:\s+([\s\S]*))?$/i);
     if (slashMatch) {
@@ -349,7 +366,7 @@ export async function handleAiEngineRoutes({
     const styleRules = conciseMode
       ? `STRICT OUTPUT RULES:\n- Output exact, verified, copy-pasteable commands inside fenced bash code blocks.\n- Keep text minimal: 1 short header or inline comment per step. NO intro paragraphs, NO "To achieve this...", NO "Replace <x> with..." filler, NO closing summaries.\n- Use exact real syntax and flags from the Verified Local Knowledge Base Reference below whenever present. NEVER invent flags, commands, or Metasploit modules (e.g., use db_import / db_nmap, never load auxiliary/...).`
       : `Give clear, accurate explanations alongside exact verified commands in fenced code blocks. Follow the Verified Local Knowledge Base Reference when provided and never invent flags or modules.`;
-    const sysContent = `You are CyberPross Local AI, a precision Ubuntu Linux, Kali Linux, and systems engineering command assistant.\n${runtimeInventory ? 'Report observed inventory only. Package status applies only to this Kali image. ' + inventoryContext : toolBlock ? 'Report the observed tool result or error directly.' : styleRules + ' No execution result is available for this turn. Never present a tool plan as execution or print internal tool-call JSON.'}${telemetryBlock}${toolBlock}\n${ragContext ? '\nVerified Local Knowledge Base Reference:\n' + ragContext : ''}`;
+    const sysContent = `You are CyberPross Local AI, a precision Ubuntu Linux, Kali Linux, and systems engineering command assistant.\n${toolBlock ? 'Report the observed tool result or error directly.' : styleRules + ' No execution result is available for this turn. Never present a tool plan as execution or print internal tool-call JSON.'}${telemetryBlock}${toolBlock}\n${ragContext ? '\nVerified Local Knowledge Base Reference:\n' + ragContext : ''}`;
     const payload = {
       model,
       stream: b.stream !== false,
