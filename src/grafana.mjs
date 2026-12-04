@@ -367,7 +367,7 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
     }).catch(()=>{});
    }
    if(authProxyEnabled!==current.authProxyEnabled||grafanaPort!==current.grafanaPort){
-    await recreateContainer({port:grafanaPort}).catch(()=>{});
+    await recreateContainer({port:grafanaPort,adminUser,authProxyEnabled}).catch(()=>{});
    }
   }
   await writeSettings({pollMode,grafanaPort,scrapeEnabled,adminUser,authProxyEnabled,passwordConfigured,updatedAt:new Date().toISOString()});
@@ -413,6 +413,17 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
   return {provisioned:true,dashboardFile};
  }
 
+ // Recreate the container so env-file changes (auth proxy, port) take effect.
+ // Mirrors the control('reconfigure') sequence: force-remove, start, health-wait.
+ async function recreateContainer({port,adminUser,authProxyEnabled},log=()=>{}){
+  await execute('docker',['rm','--force','cyberpross-grafana']).catch(()=>{});
+  await startContainer(port,{adminUser,authProxyEnabled},log);
+  for(let i=0;i<healthRetries;i++){
+   if((await probeHealth(port)).ok)return {ok:true};
+   await new Promise(r=>setTimeout(r,healthRetryDelayMs));
+  }
+  return {ok:false};
+ }
  async function probeHealth(port){
   for(const p of [`/api/grafana/proxy/api/health`,`/api/health`]){
    try{

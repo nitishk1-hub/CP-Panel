@@ -12,6 +12,7 @@
     "release": "npm test && npm run build:tools && node scripts/build-release.mjs",
     "install:panel": "bash scripts/install.sh",
     "check": "node scripts/check-source.mjs",
+    "lint": "eslint src public scripts tests web",
     "publication:check": "node scripts/publication-check.mjs",
     "preflight": "node scripts/preflight.mjs",
     "workspace:status": "node scripts/workspace-status.mjs",
@@ -48,5 +49,8 @@
     "ws": "8.23.0",
     "yaml": "2.8.3"
   },
-  "author": "CyberPross"
+  "author": "CyberPross",
+  "devDependencies": {
+    "eslint": "^9.39.5"
+  }
 }

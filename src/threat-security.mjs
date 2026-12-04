@@ -47,7 +47,12 @@ export function createThreatSecurity({dataDir,webProvider,ids,response,edge,exec
     await restore('saved policy',()=>saveState(snapshot.policy));
    }
    lastError=error.message+(rollbackErrors.length?'; rollback needs attention: '+rollbackErrors.join(', '):'');
-   if(rollbackErrors.length)throw bad(lastError,503);
+   if(rollbackErrors.length){
+    // Persist the rollback attention flag so operators see the inconsistency in
+    // the security center even after the failing request returns.
+    try{const current=await state();await saveState({...current,rollbackAttention:{at:new Date().toISOString(),subsystems:rollbackErrors}});}catch{}
+    throw bad(lastError,503);
+   }
    throw error;
   }finally{busy=false;}
  }

@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import os from 'node:os';
 import net from 'node:net';
 import {bad} from './management.mjs';
 import {handleTestRunner, handleDockerBuild} from './ai-operations.mjs';

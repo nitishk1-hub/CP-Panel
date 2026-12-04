@@ -25,6 +25,7 @@ jobs:
             exit 1
           fi
       - run: npm run check
+      - run: npm run lint
       - run: npm test
       - run: npm run build:tools
       - run: npm run publication:check
