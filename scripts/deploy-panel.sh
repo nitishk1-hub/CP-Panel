@@ -10,6 +10,12 @@ if [[ "${1:-}" == "--skip-tests" ]]; then
   SKIP_TESTS=1
 fi
 
+# [4/6] Dirty-worktree guard — never deploy an uncommitted working tree.
+if [[ "${ALLOW_DIRTY:-0}" != "1" ]] && [[ -n "$(git status --porcelain 2>/dev/null)" ]]; then
+  echo "[4/6] WORKING TREE IS DIRTY (see git status above); aborting until committed or ALLOW_DIRTY=1." >&2
+  exit 1
+fi
+
 if [[ "$SKIP_TESTS" -eq 0 ]]; then
   echo "[1/6] Running CP-Panel test suite..."
   if [[ "$(id -u)" -eq 0 && -n "${SUDO_USER:-}" ]]; then
