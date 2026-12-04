@@ -58,14 +58,63 @@ export async function metrics(){
 }
 export async function gpuMetrics(){return hostResources.gpus();}
 const jsonLines=s=>s?s.split('\n').filter(Boolean).map(JSON.parse):[];
-export async function dockerSnapshot(){
- let version;try{version=await run('docker',['version','--format','{{json .}}']);}catch(e){let installed=false;try{await run('docker',['--version']);installed=true;}catch{}return {available:false,installed,error:e.message,containers:[],stats:[],projects:[]};}
- const results=await Promise.allSettled([run('docker',['ps','-a','--no-trunc','--format','{{json .}}']),run('docker',['stats','--no-stream','--format','{{json .}}']),run('docker',['compose','ls','--all','--format','json'])]);
- const containers=results[0].status==='fulfilled'?jsonLines(results[0].value):[],errors=results.flatMap(r=>r.status==='rejected'?[r.reason.message]:[]);
- if(containers.length){try{const details=[];for(let i=0;i<containers.length;i+=50)details.push(...jsonLines(await run('docker',['inspect','--format',summaryTemplate,...containers.slice(i,i+50).map(c=>c.ID)])));const byId=new Map(details.map(c=>[c.ID,c]));for(const c of containers){const info=byId.get(c.ID);if(info)Object.assign(c,portSummary(info,info.Running??(c.State==='running')));}}catch{errors.push('Port and network inspection failed. Refresh to retry.');}}
- const projects=results[2].status==='fulfilled'?JSON.parse(results[2].value):[];
- for(const p of projects){const members=containers.filter(c=>c.Project===p.Name);p.Containers=members.map(c=>c.ID);p.PortDetailsAvailable=members.length>0&&members.every(c=>c.PublishedPorts!==undefined);p.PublishedPorts=members.flatMap(c=>(c.PublishedPorts||[]).map(port=>({...port,service:c.Service||c.Names})));p.Networks=[...new Set(members.flatMap(c=>c.Networks||[]))];p.HostNetworking=members.some(c=>c.NetworkMode==='host');}
- return {available:true,installed:true,version:JSON.parse(version).Server?.Version,containers,stats:results[1].status==='fulfilled'?jsonLines(results[1].value):[],projects,errors};
+const DOCKER_SNAPSHOT_TTL_MS=3000;
+let dockerVersionCache=null;
+const dockerCache={
+ full:{data:null,at:0,inflight:null},
+ fast:{data:null,at:0,inflight:null}
+};
+export function invalidateDockerSnapshotCache(){
+ dockerCache.full={data:null,at:0,inflight:null};
+ dockerCache.fast={data:null,at:0,inflight:null};
+}
+export async function dockerSnapshot({includeStats=true,fresh=false}={}){
+ const key=includeStats?'full':'fast';
+ const slot=dockerCache[key];
+ const now=Date.now();
+ if(!fresh){
+  if(slot.inflight)return slot.inflight;
+  if(slot.data&&now-slot.at<DOCKER_SNAPSHOT_TTL_MS)return slot.data;
+ }
+ const pending=(async()=>{
+  let serverVersion=dockerVersionCache;
+  if(!serverVersion){
+   let version;
+   try{version=await run('docker',['version','--format','{{json .}}']);}
+   catch(e){
+    dockerVersionCache=null;
+    let installed=false;try{await run('docker',['--version']);installed=true;}catch{}
+    return {available:false,installed,error:e.message,containers:[],stats:[],projects:[]};
+   }
+   serverVersion=JSON.parse(version).Server?.Version||null;
+   dockerVersionCache=serverVersion;
+  }
+  const tasks=[
+   run('docker',['ps','-a','--no-trunc','--format','{{json .}}']),
+   includeStats?run('docker',['stats','--no-stream','--format','{{json .}}']):Promise.resolve(''),
+   run('docker',['compose','ls','--all','--format','json'])
+  ];
+  const results=await Promise.allSettled(tasks);
+  if(results[0].status==='rejected'&&/cannot connect|daemon|permission denied|no such file/i.test(results[0].reason?.message||'')){
+   dockerVersionCache=null;
+   let installed=false;try{await run('docker',['--version']);installed=true;}catch{}
+   return {available:false,installed,error:results[0].reason.message,containers:[],stats:[],projects:[]};
+  }
+  const containers=results[0].status==='fulfilled'?jsonLines(results[0].value):[],errors=results.flatMap(r=>r.status==='rejected'?[r.reason.message]:[]);
+  if(containers.length){try{const details=[];for(let i=0;i<containers.length;i+=50)details.push(...jsonLines(await run('docker',['inspect','--format',summaryTemplate,...containers.slice(i,i+50).map(c=>c.ID)])));const byId=new Map(details.map(c=>[c.ID,c]));for(const c of containers){const info=byId.get(c.ID);if(info)Object.assign(c,portSummary(info,info.Running??(c.State==='running')));}}catch{errors.push('Port and network inspection failed. Refresh to retry.');}}
+  const projects=results[2].status==='fulfilled'&&results[2].value?JSON.parse(results[2].value):[];
+  for(const p of projects){const members=containers.filter(c=>c.Project===p.Name);p.Containers=members.map(c=>c.ID);p.PortDetailsAvailable=members.length>0&&members.every(c=>c.PublishedPorts!==undefined);p.PublishedPorts=members.flatMap(c=>(c.PublishedPorts||[]).map(port=>({...port,service:c.Service||c.Names})));p.Networks=[...new Set(members.flatMap(c=>c.Networks||[]))];p.HostNetworking=members.some(c=>c.NetworkMode==='host');}
+  const snap={available:true,installed:true,version:serverVersion,containers,stats:includeStats&&results[1].status==='fulfilled'?jsonLines(results[1].value):[],projects,errors};
+  return snap;
+ })().then(snapshot=>{
+  if(slot.inflight===pending){
+   slot.data=snapshot;
+   slot.at=Date.now();
+  }
+  return snapshot;
+ }).finally(()=>{if(slot.inflight===pending)slot.inflight=null;});
+ slot.inflight=pending;
+ return pending;
 }
 export async function confined(root,relative='.'){
  if(typeof relative!=='string'||relative.includes('\0'))throw bad('Invalid file path');
@@ -93,5 +142,5 @@ export async function dockerPackages(action,log){
  log('Completed. Existing daemon access permissions have been preserved.');
 }
 export async function firewallStatus(){try{return {available:true,output:await privileged('ufw',['status','numbered'])};}catch(e){return {available:false,error:e.message};}}
-export async function composeFile(file){const snap=await dockerSnapshot();if(!snap.available)throw bad(snap.error);const paths=snap.projects.flatMap(p=>(p.ConfigFiles||'').split(',').filter(Boolean));for(const candidate of paths){try{if(await fs.realpath(candidate)===await fs.realpath(file))return await fs.realpath(file);}catch{}}throw bad('Only files discovered from Docker Compose projects are accessible',403);}
-export async function containerAction(id,action){if(!/^[a-f0-9]{12,64}$/.test(id)||!['start','stop','restart'].includes(action))throw bad('Invalid container operation');return run('docker',[action,id],{timeout:60000});}
+export async function composeFile(file){const snap=await dockerSnapshot({includeStats:false});if(!snap.available)throw bad(snap.error);const paths=snap.projects.flatMap(p=>(p.ConfigFiles||'').split(',').filter(Boolean));for(const candidate of paths){try{if(await fs.realpath(candidate)===await fs.realpath(file))return await fs.realpath(file);}catch{}}throw bad('Only files discovered from Docker Compose projects are accessible',403);}
+export async function containerAction(id,action){if(!/^[a-f0-9]{12,64}$/.test(id)||!['start','stop','restart'].includes(action))throw bad('Invalid container operation');const out=await run('docker',[action,id],{timeout:60000});invalidateDockerSnapshotCache();return out;}

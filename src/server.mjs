@@ -3,6 +3,7 @@ import {operationClientFromEnvironment} from './operation-client.mjs';
 import {ensureStateSchema} from './state-schema.mjs';
 import {createAudit} from './audit.mjs';
 import {createWebEngine} from './web-engine.mjs';
+import Negotiator from 'negotiator';
 import {panelBuild} from './panel-build.mjs';
 import {createMCPOAuth} from './mcp-oauth.mjs';
 import {createMCPHTTP} from './mcp-http.mjs';
@@ -28,9 +29,10 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { detect, deploymentPlan } from './detect.mjs';
-import {metrics,gpuMetrics,dockerSnapshot,confined,readText,saveText,dockerPackages,composeFile,containerAction,privileged,bad} from './management.mjs';
+import {metrics,gpuMetrics,dockerSnapshot,invalidateDockerSnapshotCache,confined,readText,saveText,dockerPackages,composeFile,containerAction,privileged,bad} from './management.mjs';
 import {identityStore} from './identity.mjs';
 import {createDockerMaintenance,cleanupCommand} from './docker-maintenance.mjs';
 import {createCloudflare} from './cloudflare.mjs';
@@ -151,7 +153,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
     getDigestContext:async()=>{
       const [m,d,w,g,s,gitStatus,regStatus,aiOv,kbSt,ftpSt]=await Promise.all([
         metrics().catch(()=>null),
-        dockerSnapshot().catch(()=>null),
+        dockerSnapshot({includeStats:false}).catch(()=>null),
         websites.inventory().catch(()=>null),
         grafana.status().catch(()=>null),
         securityCenter.overview().catch(()=>null),
@@ -182,6 +184,51 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
   if(publicURL&&(publicURL.protocol!=='https:'||publicURL.username||publicURL.password||publicURL.pathname!=='/'||publicURL.search||publicURL.hash))throw new Error('PANEL_PUBLIC_URL must be a clean HTTPS origin');
   const body=async(req)=>{const chunks=[];let bytes=0;for await(const chunk of req){bytes+=chunk.length;if(bytes>3*1024*1024)throw bad('Request too large',413);chunks.push(chunk);}try{const parsed=JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}');if(!parsed||Array.isArray(parsed)||typeof parsed!=='object')throw Error('object required');return parsed;}catch{throw bad('Provide a valid JSON object');}};
   const build=await panelBuild(root);
+  const staticAssetCache=new Map();
+  const compressibleMime=t=>/^(text\/|application\/javascript|application\/json|image\/svg\+xml)/i.test(t);
+  async function loadCachedStatic(file,type){
+    let entry=staticAssetCache.get(file);
+    if(entry)return entry;
+    const raw=await fs.readFile(path.join(root,'public',file));
+    const canCompress=compressibleMime(type)&&raw.length>=1024;
+    entry={
+      raw,
+      br:canCompress?zlib.brotliCompressSync(raw,{params:{[zlib.constants.BROTLI_PARAM_QUALITY]:4}}):null,
+      gz:canCompress?zlib.gzipSync(raw,{level:6}):null
+    };
+    staticAssetCache.set(file,entry);
+    return entry;
+  }
+  async function serveStaticFile(req,res,url,file,type,styleNonce){
+    if(file.endsWith('.html')){
+      const entry=await loadCachedStatic(file,type);
+      const html=entry.raw.toString('utf8').replace(/(src|href)="(\/[^"]+\.(?:js|css))"/g,`$1="$2?v=${build}"`).replace('</head>',`<meta name="style-nonce" content="${styleNonce}"></head>`);
+      const headers={'Content-Type':type,'Cache-Control':'no-store'};
+      const encoding=new Negotiator(req).encoding(['gzip','identity']);
+      if(encoding==='gzip'&&html.length>1024){
+        headers['Content-Encoding']='gzip';headers['Vary']='Accept-Encoding';
+        res.writeHead(200,headers);return res.end(zlib.gzipSync(html,{level:5}));
+      }
+      res.writeHead(200,headers);return res.end(html);
+    }
+    const entry=await loadCachedStatic(file,type);
+    const encoding=new Negotiator(req).encoding(entry.br?['br','gzip','identity']:['identity'],{preferred:['br','gzip','identity']});
+    const headers={'Content-Type':type,'Vary':'Accept-Encoding'};
+    if(!protectedChatAssets.has(url.pathname)&&url.searchParams.get('v')===build){
+      headers['Cache-Control']='public, max-age=31536000, immutable';
+    }else{
+      headers['Cache-Control']='no-store';
+    }
+    if(entry.br&&encoding==='br'){
+      headers['Content-Encoding']='br';
+      res.writeHead(200,headers);return res.end(entry.br);
+    }
+    if(entry.gz&&encoding==='gzip'){
+      headers['Content-Encoding']='gzip';
+      res.writeHead(200,headers);return res.end(entry.gz);
+    }
+    res.writeHead(200,headers);return res.end(entry.raw);
+  }
   const verification=readinessService||createReadinessAutomation({root,dataDir,expectedBuild:build,publicOrigin:()=>publicURL?.origin,onProgress:info=>jobs.observe(info)});
   let administrativeSetup=false;
   let latest, refreshed=0;
@@ -195,7 +242,17 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
     const requestId=crypto.randomUUID();let auditActor='anonymous',requestedPath='unknown';res.setHeader('X-Request-Id',requestId);
     res.setHeader('Content-Security-Policy',`default-src 'self'; script-src 'self'; style-src 'self' 'nonce-${styleNonce}'; connect-src 'self' data: blob:; img-src 'self' data: blob:; worker-src 'self' blob:; child-src 'self' blob:; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`);
     res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Cache-Control','no-store');
-    const send=(status,data)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(status>=400&&data&&typeof data==='object'&&!Array.isArray(data)?{...data,requestId}:data));};
+    const send=(status,data)=>{
+      const json=JSON.stringify(status>=400&&data&&typeof data==='object'&&!Array.isArray(data)?{...data,requestId}:data);
+      const encoding=new Negotiator(req).encoding(['gzip','identity']);
+      if(encoding==='gzip'&&Buffer.byteLength(json)>2048){
+        const gz=zlib.gzipSync(json,{level:5});
+        res.writeHead(status,{'Content-Type':'application/json','Content-Encoding':'gzip','Vary':'Accept-Encoding'});
+        return res.end(gz);
+      }
+      res.writeHead(status,{'Content-Type':'application/json'});
+      res.end(json);
+    };
     try {
       const proof=panelAccess.probe(req);if(proof)return send(200,proof);
       const allowed=new Set([`127.0.0.1:${server.address()?.port}`,`localhost:${server.address()?.port}`]);
@@ -225,9 +282,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
           res.writeHead(302,{Location:isDedicatedChatHost?'/':'/ai-chat/'});
           return res.end();
         }
-        const bytes=await fs.readFile(path.join(root,'public','ai-login.html'));
-        res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
-        return res.end(bytes.toString().replace(/(src|href)="(\/[^"]+\.(?:js|css))"/g,`$1="$2?v=${build}"`).replace('</head>',`<meta name="style-nonce" content="${styleNonce}"></head>`));
+        return await serveStaticFile(req,res,url,'ai-login.html','text/html; charset=utf-8',styleNonce);
       }
       if(req.method==='GET' && protectedChatAssets.has(url.pathname)) {
         const cookieTok=req.headers.authorization?.replace(/^Bearer /,'') || req.headers.cookie?.split(';').map(c=>c.trim()).find(c=>c.startsWith('panel_session='))?.slice('panel_session='.length)||'';
@@ -241,11 +296,9 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
           }
           return send(401,{error:'Authentication required'});
         }
-        res.writeHead(200,{'Content-Type':type});
-        const bytes=await fs.readFile(path.join(root,'public',file));
-        return res.end(file==='ai-chat.html'?bytes.toString().replace(/(src|href)="(\/[^"]+\.(?:js|css))"/g,`$1="$2?v=${build}"`).replace('</head>',`<meta name="style-nonce" content="${styleNonce}"></head>`):bytes);
+        return await serveStaticFile(req,res,url,file,type,styleNonce);
       }
-      if(req.method==='GET' && assets.has(url.pathname)) {const [file,type]=assets.get(url.pathname);res.writeHead(200,{'Content-Type':type});const bytes=await fs.readFile(path.join(root,'public',file));return res.end(file==='index.html'?bytes.toString().replace(/(src|href)="(\/[^"]+\.(?:js|css))"/g,`$1="$2?v=${build}"`).replace('</head>',`<meta name="style-nonce" content="${styleNonce}"></head>`):bytes);}
+      if(req.method==='GET' && assets.has(url.pathname)) {const [file,type]=assets.get(url.pathname);return await serveStaticFile(req,res,url,file,type,styleNonce);}
       if(url.pathname==='/ftp-portal'||url.pathname.startsWith('/ftp-portal/')){
         req.setTimeout(0);res.setTimeout(0);
         await ftp.handlePortal(req,res,url);
@@ -284,7 +337,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
         const token=await grafana.getPromToken();
         if(req.headers.authorization!=='Bearer '+token)return send(401,{error:'Invalid Prometheus datasource token'});
         const promData=await grafana.handlePromApi(url,async()=>{
-          const [m,d,s]=await Promise.all([metrics().catch(()=>null),dockerSnapshot().catch(()=>({containers:[]})),securityCenter.overview().catch(()=>({counts:[]}))]);
+          const [m,d,s]=await Promise.all([metrics().catch(()=>null),dockerSnapshot({includeStats:false}).catch(()=>({containers:[]})),securityCenter.overview().catch(()=>({counts:[]}))]);
           return {metrics:m,docker:d,security:s};
         });
         return send(200,promData);
@@ -352,7 +405,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
           const st=await grafana.status();if(!st.scrapeEnabled)throw bad('Prometheus scraping is disabled in Grafana & Load settings',403);
           const [m,d,s,lgbProm,sbProm]=await Promise.all([
             metrics(),
-            dockerSnapshot().catch(()=>({containers:[]})),
+            dockerSnapshot({includeStats:false}).catch(()=>({containers:[]})),
             securityCenter.overview().catch(()=>({counts:[]})),
             fetch('http://127.0.0.1:17400/metrics',{signal:AbortSignal.timeout(2500)}).then(r=>r.ok?r.text():'').catch(()=>''),
             fetch('http://127.0.0.1:17420/metrics',{signal:AbortSignal.timeout(2500)}).then(r=>r.ok?r.text():'').catch(()=>'')
@@ -367,7 +420,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
           if(endpoint==='/ai-settings'){const result=await grafana.saveAiSettings(b);await audit('grafana.ai.settings.updated');return send(200,result);}
           if(endpoint==='/ai'){
             const result=await grafana.askAi(b,async()=>{
-              const [m,d,s]=await Promise.all([metrics().catch(()=>null),dockerSnapshot().catch(()=>({containers:[]})),securityCenter.overview().catch(()=>({counts:[]}))]);
+              const [m,d,s]=await Promise.all([metrics().catch(()=>null),dockerSnapshot({includeStats:false}).catch(()=>({containers:[]})),securityCenter.overview().catch(()=>({counts:[]}))]);
               return {metrics:m,docker:d,security:s};
             });
             await audit('grafana.ai.query');
@@ -377,7 +430,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
             req.setTimeout(0);res.setTimeout(0);
             await audit('grafana.ai.stream');
             await grafana.streamAi(b,async()=>{
-              const [m,d,s]=await Promise.all([metrics().catch(()=>null),dockerSnapshot().catch(()=>({containers:[]})),securityCenter.overview().catch(()=>({counts:[]}))]);
+              const [m,d,s]=await Promise.all([metrics().catch(()=>null),dockerSnapshot({includeStats:false}).catch(()=>({containers:[]})),securityCenter.overview().catch(()=>({counts:[]}))]);
               return {metrics:m,docker:d,security:s};
             },res);
             return;
@@ -817,7 +870,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
           if(['install','connect','service'].includes(endpoint)){await audit('cloudflare.'+endpoint);return send(202,jobs.start('Cloudflare Tunnel '+endpoint,log=>endpoint==='install'?cloudflare.install(log):endpoint==='connect'?cloudflare.connect(b,log):cloudflare.service(b,log)));}
         }
       }
-      if(req.method==='GET'&&url.pathname==='/api/docker')return send(200,await dockerSnapshot());
+      if(req.method==='GET'&&url.pathname==='/api/docker')return send(200,await dockerSnapshot({includeStats:url.searchParams.get('fast')!=='1',fresh:url.searchParams.get('fresh')==='1'}));
       if(req.method==='GET'&&url.pathname==='/api/docker/isolation-audit'){admin();return send(200,await auditContainerIsolation());}
       if(req.method==='GET'&&url.pathname==='/api/docker/listeners'){admin();return send(200,await workspace.listeners());}
       if(req.method==='GET'&&url.pathname==='/api/docker/networks')return send(200,await workspace.networks());
@@ -842,13 +895,13 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
         '/api/docker/project/action':['Compose project operation',(b,log)=>workspace.projectAction(b,log)],
         '/api/docker/compose/deploy':['Deploy Compose project',(b,log)=>workspace.deployCompose(b,log)]
       };
-      if(req.method==='POST'&&workspaceJobs[url.pathname]){admin();const b=await body(req);if(b.confirm!==true)throw bad('Review and confirm this Docker operation');const [title,task]=workspaceJobs[url.pathname];await audit('docker.'+url.pathname.split('/').slice(3).join('.'));return send(202,jobs.start(title,log=>task(b,log)));}
-      if(req.method==='POST'&&url.pathname==='/api/docker/packages'){admin();const b=await body(req);if(!['install','update'].includes(b.action))throw bad('Invalid package operation');await audit('docker.packages.'+b.action);return send(202,jobs.start('Docker '+b.action,log=>dockerPackages(b.action,log)));}
+      if(req.method==='POST'&&workspaceJobs[url.pathname]){admin();const b=await body(req);if(b.confirm!==true)throw bad('Review and confirm this Docker operation');const [title,task]=workspaceJobs[url.pathname];await audit('docker.'+url.pathname.split('/').slice(3).join('.'));return send(202,jobs.start(title,async log=>{try{return await task(b,log);}finally{invalidateDockerSnapshotCache();}}));}
+      if(req.method==='POST'&&url.pathname==='/api/docker/packages'){admin();const b=await body(req);if(!['install','update'].includes(b.action))throw bad('Invalid package operation');await audit('docker.packages.'+b.action);return send(202,jobs.start('Docker '+b.action,async log=>{try{return await dockerPackages(b.action,log);}finally{invalidateDockerSnapshotCache();}}));}
       if(req.method==='POST'&&url.pathname==='/api/docker/action'){const b=await body(req);await audit('container.'+b.action);return send(200,{output:await containerAction(b.id,b.action)});}
       if(req.method==='GET'&&url.pathname==='/api/docker/disk-usage'){admin();return send(200,await dockerMaintenance.diskUsage());}
-      if(req.method==='POST'&&url.pathname==='/api/docker/cleanup'){admin();const b=await body(req);cleanupCommand(b.kind,b.olderThan);if(b.confirm!==true)throw bad('Confirm the cleanup scope before starting');await audit('docker.cleanup.'+b.kind);return send(202,jobs.start('Docker cleanup: '+b.kind,log=>dockerMaintenance.cleanup(b,log)));}
+      if(req.method==='POST'&&url.pathname==='/api/docker/cleanup'){admin();const b=await body(req);cleanupCommand(b.kind,b.olderThan);if(b.confirm!==true)throw bad('Confirm the cleanup scope before starting');await audit('docker.cleanup.'+b.kind);return send(202,jobs.start('Docker cleanup: '+b.kind,async log=>{try{return await dockerMaintenance.cleanup(b,log);}finally{invalidateDockerSnapshotCache();}}));}
       if(req.method==='POST'&&url.pathname==='/api/compose/update/preview'){admin();const b=await body(req);return send(200,await dockerMaintenance.preview(b.project));}
-      if(req.method==='POST'&&url.pathname==='/api/compose/update'){admin();const b=await body(req);if(!['pull','build',undefined].includes(b.mode)||typeof b.project!=='string'||!/^[a-z0-9][a-z0-9_-]{0,100}$/.test(b.project)||b.confirm!==true||typeof b.revision!=='string'||!/^[a-f0-9]{64}$/.test(b.revision))throw bad('Review and confirm the Compose update first');await audit('compose.project.update.requested');return send(202,jobs.start('Update Compose project: '+String(b.project).slice(0,100),log=>dockerMaintenance.update(b.project,b.revision,log,b.mode||'pull')));}
+      if(req.method==='POST'&&url.pathname==='/api/compose/update'){admin();const b=await body(req);if(!['pull','build',undefined].includes(b.mode)||typeof b.project!=='string'||!/^[a-z0-9][a-z0-9_-]{0,100}$/.test(b.project)||b.confirm!==true||typeof b.revision!=='string'||!/^[a-f0-9]{64}$/.test(b.revision))throw bad('Review and confirm the Compose update first');await audit('compose.project.update.requested');return send(202,jobs.start('Update Compose project: '+String(b.project).slice(0,100),async log=>{try{return await dockerMaintenance.update(b.project,b.revision,log,b.mode||'pull');}finally{invalidateDockerSnapshotCache();}}));}
       if(req.method==='GET'&&url.pathname==='/api/jobs'){admin();const id=url.searchParams.get('id');if(!process.env.PANEL_AGENT_SOCKET)return send(200,id?jobs.get(id):jobs.list());
         if(id){try{return send(200,jobs.get(id));}catch(e){if(e.status!==404)throw e;}const agent=await operationClientFromEnvironment({actor:auditActor});const job=await agent('GET','/job?id='+encodeURIComponent(id));const tail=Math.max(0,job.logBytes-48000),chunk=await agent('GET','/logs?id='+encodeURIComponent(id)+'&offset='+tail);return send(200,{...job,title:job.title||'Privileged operation',source:'agent',output:Buffer.from(chunk.data,'base64').toString('utf8')});}
         const local=jobs.list();try{const agent=await operationClientFromEnvironment({actor:auditActor}),remote=await agent('GET','/jobs');const combined=[...local.jobs,...remote.jobs.map(j=>({...j,title:j.title||'Privileged operation',source:'agent',outputAvailable:j.logBytes>0}))].sort((a,b)=>b.createdAt.localeCompare(a.createdAt));return send(200,{...local,agentConfigured:true,jobs:combined,active:combined.filter(j=>['queued','running'].includes(j.state)).length});}catch(e){return send(200,{...local,agentConfigured:true,agentError:e.message});}
@@ -859,7 +912,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
         admin();const endpoint=url.pathname.slice('/api/websites'.length),id=url.searchParams.get('id');const isExisting=v=>typeof v==='string'&&/^[a-f0-9]{16}$/.test(v);const siteService=isExisting(id)?websites.existing:websites;
         if(req.method==='GET'&&endpoint==='')return send(200,await websites.inventory(true));
         if(req.method==='GET'&&endpoint==='/traced'){
-          const [inv,dock]=await Promise.all([websites.inventory().catch(()=>({external:[],sites:[]})),dockerSnapshot().catch(()=>({containers:[]}))]);
+          const [inv,dock]=await Promise.all([websites.inventory().catch(()=>({external:[],sites:[]})),dockerSnapshot({includeStats:false}).catch(()=>({containers:[]}))]);
           const nginxRoutes=[];
           for(const s of inv.external||[]){
             const m=String(s.configuration||'').endsWith('.conf')?await fs.readFile(s.configuration,'utf8').catch(()=>''):'';

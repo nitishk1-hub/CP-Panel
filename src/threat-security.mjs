@@ -20,6 +20,7 @@ export function createThreatSecurity({dataDir,webProvider,ids,response,edge,exec
     let warning=null;
     try{await webProvider.mode('off',snapshot.web?.revision,log);}catch(e){warning='Ingress bypassed and capture stopped; provider policy update failed: '+e.message;}
     await saveState({mode:'off',changedAt:new Date().toISOString()});lastError=warning;
+    if(watching)syncWatchCadence('off');
     log('Protection off: local ingress bypasses inspection, capture and timed response are stopped.');return;
    }
    await webProvider.mode(requested,revision,log);
@@ -33,6 +34,7 @@ export function createThreatSecurity({dataDir,webProvider,ids,response,edge,exec
    }else await response.disable();
    await edge.apply(requested);
    await saveState({mode:requested,changedAt:new Date().toISOString()});lastError=null;
+   if(watching)syncWatchCadence(requested);
    log('Mode verified. Coverage includes only ingress routed through the configured local gateway.');
   }catch(error){
    const rollbackErrors=[];
@@ -56,6 +58,20 @@ export function createThreatSecurity({dataDir,webProvider,ids,response,edge,exec
   if(!web.ready){if(entry&&entry.mode!=='off')await edge.apply('off');lastError='Security provider is unavailable; the local ingress is temporarily bypassed to keep applications available.';return;}
   if(entry&&(!entry.active||entry.mode!==desired)){await webProvider.test(desired);if(!(await ids.status()).active)await ids.action('start',()=>{});await ids.test(()=>{});if(desired==='block')await response.enable();await edge.apply(desired);lastError=null;}
   if(desired!=='block')return;const s=await ids.status(),now=Date.now();for(const e of s.events){const id=e.time+':'+e.signatureId+':'+e.flowId;if(seen.has(id))continue;seen.add(id);if(Number(e.severity)!==1||e.direction!=='to_server'||!publicPeer(e.source)||protectedIPs.includes(e.source)||!Number.isFinite(Date.parse(e.time))||now-Date.parse(e.time)>300000||Date.parse(e.time)>now+5000)continue;const group=(flowGroups.get(e.source)||[]).filter(v=>now-v.at<300000);if(e.flowId&&!group.some(v=>v.flow===String(e.flowId)))group.push({flow:String(e.flowId),at:now});flowGroups.set(e.source,group);if(group.length>=3){await response.ban(e.source,'Repeated severity-1 inbound IDS alerts',{protectedIPs});flowGroups.delete(e.source);}}if(seen.size>2000)seen=new Set([...seen].slice(-500));for(const [ip,group]of flowGroups)if(group.every(v=>now-v.at>300000))flowGroups.delete(ip);}finally{busy=false;}}
- function watch(){ids.watch?.();if(!timer){timer=setInterval(()=>{if(!tickRun)tickRun=tick().catch(e=>{lastError=e.message;}).finally(()=>{tickRun=null;});},10000);timer.unref();}}
- function close(){if(timer)clearInterval(timer);ids.close?.();}
+ let watching=false,watchIntervalMs=0;
+ function syncWatchCadence(currentMode){
+  const active=currentMode&&currentMode!=='off';
+  const nextMs=active?10000:60000;
+  if(active)ids.watch?.();else ids.close?.();
+  if(timer&&watchIntervalMs===nextMs)return;
+  if(timer){clearInterval(timer);timer=null;}
+  watchIntervalMs=nextMs;
+  timer=setInterval(()=>{if(!tickRun)tickRun=tick().catch(e=>{lastError=e.message;}).finally(()=>{tickRun=null;});},nextMs);
+  timer.unref();
+ }
+ function watch(){
+  watching=true;
+  state().then(s=>{if(watching)syncWatchCadence(s?.mode||'off');}).catch(()=>{if(watching)syncWatchCadence('off');});
+ }
+ function close(){watching=false;watchIntervalMs=0;if(timer){clearInterval(timer);timer=null;}ids.close?.();}
  return {status,mode,watch,close,web:webProvider,ids,response,edge};}

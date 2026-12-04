@@ -1,3 +1,4 @@
+import {kaliInventory} from '../kali-inventory.mjs';
 import {bad} from '../management.mjs';
 import {runAgentStream} from '../ai-agent.mjs';
 import {ownerKeyForUser} from '../sandbox.mjs';
@@ -187,7 +188,24 @@ export async function handleAiEngineRoutes({
     let model = String(b.model || 'cp-lgb').trim() || 'cp-lgb';
     const lastMsg = rawMsgs[rawMsgs.length - 1];
     let queryText = lastMsg.role === 'user' ? lastMsg.content.trim() : '';
-    const slashMatch = queryText.match(/^\/(fast|1\.5b|hybrid|gpu|0\.5b|coder|3b|deep|7b|uncensored-fast|dolphin-fast|uncensored|dolphin|parallel|auto)(?:\s+([\s\S]*))?$/i);
+    const kali = /^\/kali(?:\s+|$)/i.test(queryText);
+    if (kali) {
+      queryText = queryText.replace(/^\/kali\s*/i, '').trim();
+      if (!queryText) throw bad('Add a Kali documentation question after /kali');
+      rawMsgs[rawMsgs.length - 1] = {role: 'user', content: queryText};
+    }
+    const runtimeInventory = kali && /^inventory$/i.test(queryText);
+    let inventoryContext = '';
+    if (runtimeInventory) {
+      admin();
+      const snapshot = await kaliInventory();
+      const nmap = snapshot.packages.find(line => /^nmap(?::[^ ]+)? /.test(line));
+      inventoryContext = JSON.stringify({environment: 'local Kali container', os: snapshot.os,
+        checkedAt: snapshot.checkedAt, packageCount: snapshot.packages.length,
+        nmapPackage: nmap || 'absent from this image', sample: snapshot.packages.slice(0, 40)});
+      rawMsgs[rawMsgs.length - 1] = {role: 'user', content: 'Summarize the observed Kali inventory, including the nmap package status and timestamp.'};
+    }
+    const slashMatch = !kali && queryText.match(/^\/(fast|1\.5b|hybrid|gpu|0\.5b|coder|3b|deep|7b|uncensored-fast|dolphin-fast|uncensored|dolphin|parallel|auto)(?:\s+([\s\S]*))?$/i);
     if (slashMatch) {
       const cmd = slashMatch[1].toLowerCase();
       const rest = (slashMatch[2] || '').trim() || 'Confirm which model and worker lane you are running on.';
@@ -206,7 +224,7 @@ export async function handleAiEngineRoutes({
     let toolMeta = null;
     let toolBlock = '';
     const useSandbox = b.useSandbox !== false;
-    if (useSandbox && queryText) {
+    if (!kali && useSandbox && queryText) {
       const vmCmd = queryText.match(/^\/vm\s+([\s\S]+)$/i);
       const browseCmd = queryText.match(/^\/browse\s+(https?:\/\/\S+)(?:\s+([\s\S]*))?$/i);
       const fetchCmd = queryText.match(/^\/fetch\s+(https?:\/\/\S+)(?:\s+([\s\S]*))?$/i);
@@ -271,9 +289,9 @@ export async function handleAiEngineRoutes({
 
     let ragContext = '';
     let ragMeta = {enabled: b.useRag !== false, hybrid: false, elapsedMs: 0, sources: []};
-    if (b.useRag !== false && queryText) {
+    if (!runtimeInventory && (kali || b.useRag !== false) && queryText) {
       try {
-        const hit = await knowledge.searchHybrid(queryText, {limit: 3, maxChars: 2200});
+        const hit = await knowledge.searchHybrid(queryText, {limit: 3, maxChars: 2200, ...(kali ? {category: 'kali-tools'} : {})});
         ragContext = hit.context || '';
         ragMeta = {enabled: true, hybrid: Boolean(hit.hybrid), elapsedMs: hit.elapsedMs || 0, sources: (hit.hits || []).map(h => ({source: h.category, title: h.title, matchType: h.matchType || 'bm25'}))};
       } catch {}
@@ -291,11 +309,12 @@ export async function handleAiEngineRoutes({
       } catch {}
     }
 
+    if (kali && !runtimeInventory && !ragContext) throw bad('No matching indexed Kali documentation was available', 404);
     const conciseMode = b.concise !== false;
     const styleRules = conciseMode
       ? `STRICT OUTPUT RULES:\n- Output exact, verified, copy-pasteable commands inside fenced bash code blocks.\n- Keep text minimal: 1 short header or inline comment per step. NO intro paragraphs, NO "To achieve this...", NO "Replace <x> with..." filler, NO closing summaries.\n- Use exact real syntax and flags from the Verified Local Knowledge Base Reference below whenever present. NEVER invent flags, commands, or Metasploit modules (e.g., use db_import / db_nmap, never load auxiliary/...).`
       : `Give clear, accurate explanations alongside exact verified commands in fenced code blocks. Follow the Verified Local Knowledge Base Reference when provided and never invent flags or modules.`;
-    const sysContent = `You are CyberPross Local AI, a precision Ubuntu Linux, Kali Linux, and systems engineering command assistant.\n${styleRules}${telemetryBlock}${toolBlock}\n${ragContext ? '\nVerified Local Knowledge Base Reference:\n' + ragContext : ''}`;
+    const sysContent = `You are CyberPross Local AI, a precision Ubuntu Linux, Kali Linux, and systems engineering command assistant.\n${runtimeInventory ? 'Report observed inventory only. Package status applies only to this Kali image. ' + inventoryContext : styleRules}${telemetryBlock}${toolBlock}\n${ragContext ? '\nVerified Local Knowledge Base Reference:\n' + ragContext : ''}`;
     const payload = {
       model,
       stream: b.stream !== false,

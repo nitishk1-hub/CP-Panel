@@ -916,7 +916,7 @@
     autoResize();
     renderMessages(true);
 
-    const useAgent = prefs.agentMode || /^\/agent\b/i.test(text);
+    const useAgent = !/^\/kali(?:\s|$)/i.test(text) && (prefs.agentMode || /^\/agent\b/i.test(text));
     const endpoint = useAgent ? '/api/ai-engine/agent' : '/api/ai-engine/chat';
     activeAbort = new AbortController();
     setStreamingUi(true, useAgent ? 'Agent planning and running tools…' : `Generating on ${MODEL_META[prefs.model]?.short || prefs.model}…`);
@@ -1146,7 +1146,7 @@
       const cmd = (btn.dataset.cmd || '').trim();
       const wantsUrl = btn.dataset.urlArg === '1';
       const existingArg = el.promptInput.value
-        .replace(/^\/(vm|browse|fetch|deep|gpu|fast|coder|parallel|auto|agent)\b\s*/i, '')
+        .replace(/^\/(kali|vm|browse|fetch|deep|gpu|fast|coder|parallel|auto|agent)\b\s*/i, '')
         .trimStart();
       let nextValue;
       if (wantsUrl) {
@@ -1160,7 +1160,7 @@
       } else {
         nextValue = existingArg ? `${cmd} ${existingArg}` : `${cmd} `;
       }
-      el.promptInput.value = nextValue;
+      el.promptInput.value = cmd === '/kali inventory' ? cmd : nextValue;
       autoResize();
       closeAllMenus();
       el.promptInput.focus();
@@ -1355,6 +1355,7 @@
     if (!ok) return;
     await migrateLocalThreadsOnce();
     await loadServerThreads(false);
-    setInterval(() => refreshEngineStatus(), 25000);
+    setInterval(() => { if (!document.hidden) refreshEngineStatus(); }, 25000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshEngineStatus(); });
   })();
 })();

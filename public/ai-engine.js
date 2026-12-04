@@ -159,7 +159,7 @@ async function aiEngineOverview(id) {
               <tbody>
                 ${workers.map(w => `<tr>
                   <td><strong>${esc(w.name.toUpperCase())}</strong><small>127.0.0.1:${w.port} · PID ${w.pid || '—'}</small></td>
-                  <td>${pill(w.state, w.healthy && !w.busy ? 'green' : w.state === 'busy' ? 'blue' : w.state === 'throttled' || w.state === 'crashed' ? 'red' : 'amber')}</td>
+                  <td>${pill(w.state === 'standby' ? 'standby (on-demand)' : w.state, w.healthy && !w.busy ? 'green' : (w.state === 'busy' || w.state === 'standby') ? 'blue' : w.state === 'throttled' || w.state === 'crashed' ? 'red' : 'amber')}</td>
                   <td>${esc(w.device)} <small>${w.gpu_layers} layers · ${w.threads}T</small></td>
                   <td>${w.requests} reqs <small>${w.load_duration_ms ? (w.load_duration_ms / 1000).toFixed(1) + 's load' : 'N/A'}</small></td>
                 </tr>`).join('') || `<tr><td colspan="4"><div class="table-empty-state"><strong>No active workers</strong><p>Start cp-lgb.service to launch CPU and Vulkan GPU workers.</p></div></td></tr>`}
@@ -214,7 +214,10 @@ async function aiEngineOverview(id) {
     });
   };
   await draw();
-  if (id === generation) poll = setInterval(() => { draw().catch(() => {}); }, 5000);
+  if (id === generation) {
+    window.__cpVisibilityRefresh = () => { if (id === generation) draw().catch(() => {}); };
+    poll = setInterval(() => { if (!document.hidden) draw().catch(() => {}); }, 5000);
+  }
 }
 
 // 2. MODELS
@@ -476,7 +479,7 @@ async function aiEngineWorkers(id) {
           <div class="toolbar">
             <div class="section-table-heading">
               <h2>${esc(w.name.toUpperCase())} Worker</h2>
-              ${pill(w.state, w.healthy && !w.busy ? 'green' : w.state === 'busy' ? 'blue' : w.state === 'throttled' || w.state === 'crashed' ? 'red' : 'amber')}
+              ${pill(w.state === 'standby' ? 'standby (on-demand)' : w.state, w.healthy && !w.busy ? 'green' : (w.state === 'busy' || w.state === 'standby') ? 'blue' : w.state === 'throttled' || w.state === 'crashed' ? 'red' : 'amber')}
             </div>
             <div class="row-actions">
               <button class="button secondary small ai-w-logs" data-name="${esc(w.name)}">Logs</button>
@@ -990,7 +993,10 @@ async function aiEngineMonitoring(id) {
     });
   };
   await draw();
-  if (id === generation) poll = setInterval(() => { draw().catch(() => {}); }, 5000);
+  if (id === generation) {
+    window.__cpVisibilityRefresh = () => { if (id === generation) draw().catch(() => {}); };
+    poll = setInterval(() => { if (!document.hidden) draw().catch(() => {}); }, 5000);
+  }
 }
 
 // 9. SERVICES
