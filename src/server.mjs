@@ -197,17 +197,18 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
   const body=async(req)=>{const chunks=[];let bytes=0;for await(const chunk of req){bytes+=chunk.length;if(bytes>3*1024*1024)throw bad('Request too large',413);chunks.push(chunk);}try{const parsed=JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}');if(!parsed||Array.isArray(parsed)||typeof parsed!=='object')throw Error('object required');return parsed;}catch{throw bad('Provide a valid JSON object');}};
   const build=await panelBuild(root);
   const staticAssetCache=new Map();
+  const staticGzipCache=new Map();
   const compressibleMime=t=>/^(text\/|application\/javascript|application\/json|image\/svg\+xml)/i.test(t);
   async function loadCachedStatic(file,type){
     let entry=staticAssetCache.get(file);
     if(entry)return entry;
     const raw=await fs.readFile(path.join(root,'public',file));
     const canCompress=compressibleMime(type)&&raw.length>=1024;
-    entry={
-      raw,
-      br:canCompress?zlib.brotliCompressSync(raw,{params:{[zlib.constants.BROTLI_PARAM_QUALITY]:4}}):null,
-      gz:canCompress?zlib.gzipSync(raw,{level:6}):null
-    };
+    const [br,gz]=canCompress?await Promise.all([
+      new Promise((resolve,reject)=>zlib.brotliCompress(raw,{params:{[zlib.constants.BROTLI_PARAM_QUALITY]:4}},(e,buf)=>e?reject(e):resolve(buf))),
+      new Promise((resolve,reject)=>zlib.gzip(raw,{level:6},(e,buf)=>e?reject(e):resolve(buf)))
+    ]):[null,null];
+    entry={raw,br,gz};
     staticAssetCache.set(file,entry);
     return entry;
   }
@@ -218,8 +219,10 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
       const headers={'Content-Type':type,'Cache-Control':'no-store'};
       const encoding=new Negotiator(req).encoding(['gzip','identity']);
       if(encoding==='gzip'&&html.length>1024){
+        // Gzip off the event loop (nonce is per-request, so results are not cacheable).
+        const gz=await new Promise((resolve,reject)=>zlib.gzip(Buffer.from(html),{level:5},(e,buf)=>e?reject(e):resolve(buf)));
         headers['Content-Encoding']='gzip';headers['Vary']='Accept-Encoding';
-        res.writeHead(200,headers);return res.end(zlib.gzipSync(html,{level:5}));
+        res.writeHead(200,headers);return res.end(gz);
       }
       res.writeHead(200,headers);return res.end(html);
     }
@@ -258,9 +261,13 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
       const json=JSON.stringify(status>=400&&data&&typeof data==='object'&&!Array.isArray(data)?{...data,requestId}:data);
       const encoding=new Negotiator(req).encoding(['gzip','identity']);
       if(encoding==='gzip'&&Buffer.byteLength(json)>2048){
-        const gz=zlib.gzipSync(json,{level:5});
-        res.writeHead(status,{'Content-Type':'application/json','Content-Encoding':'gzip','Vary':'Accept-Encoding'});
-        return res.end(gz);
+        // Compress off the event loop; the response completes on the next tick.
+        zlib.gzip(Buffer.from(json),{level:5},(err,gz)=>{
+          if(err||res.headersSent||res.writableEnded)return;
+          res.writeHead(status,{'Content-Type':'application/json','Content-Encoding':'gzip','Vary':'Accept-Encoding'});
+          res.end(gz);
+        });
+        return;
       }
       res.writeHead(status,{'Content-Type':'application/json'});
       res.end(json);
@@ -1100,6 +1107,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
       if(req.method==='GET' && url.pathname==='/api/system')return send(200,await inventory());
       if(req.method==='GET' && url.pathname==='/api/plan')return send(200,deploymentPlan(await inventory()));
       if(req.method==='GET' && url.pathname==='/api/audit') {admin();return send(200,await auditStore.tail());}
+      if(req.method==='GET' && url.pathname==='/api/audit/verify') {admin();return send(200,await auditStore.verify());}
       if(req.method==='POST' && url.pathname==='/api/plan/save') {
         admin();
         if(req.headers['x-panel-intent']!=='save-plan')return send(403,{error:'Explicit operation intent required'});

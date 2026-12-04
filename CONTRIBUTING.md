@@ -1,9 +1,71 @@
-# Contributing
+# Contributing to CP-Panel
 
-Use Linux with Node.js 24 and a disposable development account. Run `npm ci`, `npm test`, and `npm run build:tools`. `npm start` binds to loopback and uses workspace-local `var/` unless configured otherwise. Never point development tests at production data. Do not run installation, update, package, firewall or VPN commands on a production host to validate a pull request.
+## Development setup
 
-Keep changes focused and include regression tests for security boundaries, state changes and failure recovery. Existing tests use temporary directories and injected command runners for privileged changes. New tests must follow that approach. Never introduce a real package install or service restart into the default test suite.
+```bash
+# Node 24+ required
+node --version
 
-Before submitting, run `npm run check` and the test suite, describe user-visible behavior and limitations, and provide reproduction steps. Keep credentials, signing keys, backups and live-host reports out of commits. Run `npm run publication:check` against the actual staged tree from a Git checkout before publication.
+# Install dependencies
+npm install
 
-The installer and runtime update paths need clean disposable VM qualification in addition to unit tests. A passing local suite is not a deployment certification. Consult `docs/INSTALLATION.md`, `docs/RELEASE-PROCESS.md` and the readiness tracker for current scope.
+# Run the test suite (306+ tests)
+npm test
+
+# Syntax-check all source files
+npm run check
+
+# Rebuild the browser tools bundle after editing web/tools.mjs
+npm run build:tools
+```
+
+## Repository layout
+
+| Path | Purpose |
+| --- | --- |
+| `src/` | Server modules (Node 24, ES modules, no transpiler) |
+| `src/routes/` | Extracted route families (ai-engine, findings, ftp) |
+| `public/` | Static front-end served by the panel |
+| `web/` | Browser tool sources bundled into `public/tools-bundle.js` |
+| `scripts/` | Installer, deploy, release signing, verification utilities |
+| `tests/` | Node test-runner suites (`node --test`) |
+| `docs/` | Architecture, operations, and readiness documentation |
+
+## Coding conventions
+
+- ES modules (`.mjs`), no TypeScript, no build step for `src/`
+- Keep the existing dense single-line style inside existing modules; new modules may use normal formatting
+- Every privileged operation must be behind role checks and, where mutations occur, `confirm === true`
+- Never log secrets; redact `cp_lgb_*` keys and Bearer tokens
+- File operations must go through `anchored-path.mjs` confinement helpers
+
+## Testing requirements
+
+All pull requests must:
+
+1. Pass `npm test` and `npm run check`
+2. Include tests for new behaviour — prefer `node:test` with temporary directories under `os.tmpdir()`
+3. Not reduce coverage of authentication, role boundaries, or file confinement
+4. Pass the secret-leak guard in `.github/workflows/check.yml`
+
+## Commit style
+
+- Present-tense imperative subject line, e.g. `Add bounded eviction to identity attempts`
+- Reference the review item when applicable, e.g. `M4: hash-chain audit records`
+
+## Security-sensitive changes
+
+Changes touching any of the following require extra scrutiny and a maintainer review:
+
+- `src/server.mjs` request pipeline and host validation
+- `src/identity.mjs` sessions, throttling, MFA
+- `src/anchored-path.mjs` file confinement
+- `src/ai-access.mjs` AI/MCP scope resolution
+- `src/release-integrity.mjs` release verification
+- Anything invoking privileged commands or writing nginx/systemd/Compose configuration
+
+## Release process
+
+Releases are built with `npm run release`, which runs the suite, audits dependencies,
+bundles tools, and produces a signed manifest via `scripts/sign-release.mjs`.
+Do not bump versions without updating `docs/` where behaviour changes.

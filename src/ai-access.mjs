@@ -15,7 +15,13 @@ export async function createAIAccess({dataDir,identity,clock=()=>Date.now()}){
   async resolve(token){if(typeof token!=='string'||!/^cpai_[A-Za-z0-9_-]{43}$/.test(token))return null;const rows=await records(),hash=digest(token),r=rows.find(r=>typeof r.hash==='string'&&r.hash.length===hash.length&&crypto.timingSafeEqual(Buffer.from(r.hash),Buffer.from(hash)));if(!r||r.revokedAt||!Number.isFinite(Date.parse(r.expiresAt))||Date.parse(r.expiresAt)<=clock())return null;const user=identity.list().find(u=>u.id===r.userId&&u.enabled&&u.role==='admin'&&!u.mustChangePassword);return user?{user,credential:r.id,scopes:r.scopes}:null;}
  };
 }
-export function authorizeAI(connection,method,pathname){
+ // Endpoints whose GET responses contain credentials, private keys or audit data.
+ // AI credentials never receive these even with the read scope: machine integrations
+ // must not be able to exfiltrate panel secrets or replay audit trails.
+ const aiReadDenyList=['/api/operations/secrets','/api/audit','/api/audit/verify','/api/ai-engine/keys','/api/wireguard','/api/wireguard/','/api/ftp/status','/api/ftp/config','/api/grafana/settings','/api/panel-address'];
+ function requiresPerson(pathname){return aiReadDenyList.some(entry=>pathname===entry||pathname.startsWith(entry+'/'));}
+ export function authorizeAI(connection,method,pathname){
  if(!pathname.startsWith('/api/')||/^\/api\/(?:login|logout|auth|account|sso|vault)(?:\/|$)/.test(pathname)||pathname==='/api/panel-access'||pathname==='/api/panel-access/probe'||pathname==='/api/host/setup'||pathname==='/api/terminal/session'||pathname.startsWith('/api/ai/connections')||pathname.startsWith('/api/ai/oauth'))throw bad('This operation requires a signed-in person',403);
+ if(requiresPerson(pathname)&&method==='GET')throw bad('This endpoint returns sensitive material and requires a signed-in person; AI connections are not permitted',403);
  const scope=['/api/ai/command','/api/operations/command'].includes(pathname)?'command':method==='GET'?'read':'manage';if(!connection.scopes.includes(scope))throw bad('AI connection does not have '+scope+' permission',403);
 }

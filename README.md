@@ -4,13 +4,13 @@
 ### The Enterprise Zero-Trust Linux Server Management & Autonomous AI Control Plane
 
 [![Release: v0.2.0-rc.1](https://img.shields.io/badge/Release-v0.2.0--rc.1-2563eb?style=for-the-badge&logo=github&logoColor=white)](https://github.com/nitishk1-hub/CP-Panel/releases)
-[![Tests Passing: 254/254](https://img.shields.io/badge/Tests-254%2F254_Passing-10b981?style=for-the-badge&logo=vitest&logoColor=white)](tests/)
+[![Tests Passing: 324/324](https://img.shields.io/badge/Tests-324%2F324_Passing-10b981?style=for-the-badge&logo=vitest&logoColor=white)](tests/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-059669?style=for-the-badge&logo=open-source-initiative&logoColor=white)](LICENSE)
 [![Node.js: >=24 LTS](https://img.shields.io/badge/Node.js-%3E%3D24_LTS-339933?style=for-the-badge&logo=node.js&logoColor=white)](https://nodejs.org)
 [![OS: Ubuntu & Debian](https://img.shields.io/badge/OS-Ubuntu_%7C_Debian-e95420?style=for-the-badge&logo=ubuntu&logoColor=white)](docs/INSTALLATION.md)
 [![Security: Coraza WAF + CrowdSec](https://img.shields.io/badge/Security-Coraza_WAF_%2B_CrowdSec-dc2626?style=for-the-badge&logo=owasp&logoColor=white)](docs/WAF-AND-VAULT.md)
 [![Ingress: Cloudflare Zero--Trust](https://img.shields.io/badge/Ingress-Cloudflare_Tunnel_%7C_Direct_DNS-f38020?style=for-the-badge&logo=cloudflare&logoColor=white)](docs/PANEL-ACCESS.md)
-[![AI Control: 54 MCP Tools](https://img.shields.io/badge/AI_DevOps-54_MCP_Tools_%2B_OAuth2-0284c7?style=for-the-badge&logo=openai&logoColor=white)](docs/AI-CONNECTIONS.md)
+[![AI Control: 56 MCP Tools](https://img.shields.io/badge/AI_DevOps-56_MCP_Tools_%2B_OAuth2-0284c7?style=for-the-badge&logo=openai&logoColor=white)](docs/AI-CONNECTIONS.md)
 [![Observability: Grafana 11 + Prometheus](https://img.shields.io/badge/Observability-Grafana_11_%2B_Prometheus-f97316?style=for-the-badge&logo=grafana&logoColor=white)](docs/GRAFANA-PANEL-ARCHITECTURE.md)
 
 <p align="center">
@@ -18,7 +18,7 @@
   Built from the ground up for <b>Zero-Trust Privacy (0 Open Inbound Ports)</b>, <b>Inline Coraza WAF Defense (OWASP CRS v4)</b>, <b>Dynamic Cloudflare DNS &amp; 1-Click Email Provisioning</b>, <b>Isolated Docker Orchestration</b>, and <b>Autonomous AI DevOps via Model Context Protocol (MCP)</b>.
 </p>
 
-[Quick Start](#-quick-start--os-implementation-guide) • [Why CP-Panel?](#-why-cp-panel) • [OS Implementation Guide](#-os-implementation-guide) • [Dual Ingress Modes](#-dual-network-ingress-architecture) • [Core Features](#-core-features--capabilities) • [54 MCP Tools](#-the-54-production-mcp-tools) • [AI Client Integration](#-connecting-external-ai-clients-to-cp-panel) • [Documentation](#-documentation) • [FAQ](#-frequently-asked-questions-faq) • [License](#-license)
+[Quick Start](#-quick-start--os-implementation-guide) • [Why CP-Panel?](#-why-cp-panel) • [OS Implementation Guide](#-os-implementation-guide) • [Dual Ingress Modes](#-dual-network-ingress-architecture) • [Core Features](#-core-features--capabilities) • [56 MCP Tools](#-️-the-56-production-mcp-tools) • [AI Client Integration](#-connecting-external-ai-clients-to-cp-panel) • [Documentation](#-documentation) • [FAQ](#-frequently-asked-questions-faq) • [License](#-license)
 
 </div>
 
@@ -37,7 +37,7 @@ Traditional web hosting control panels (such as **cPanel**, **Plesk**, **1Panel*
 | **Email DNS Provisioning** | Manual, error-prone MX, SPF, DMARC, DKIM records | **1-Click Full Email DNS Suite** (Automates `mail.`, MX, SPF, DMARC, DKIM) |
 | **Web Application Firewall** | Basic ModSecurity or expensive commercial add-ons | **Native Coraza HTTP WAF** with OWASP Core Rule Set (CRS v4) built-in |
 | **Threat Mesh &amp; Reputation**| Local-only Fail2ban with zero global context | **CrowdSec LAPI** distributed community threat intelligence mesh |
-| **AI DevOps &amp; Copilots** | None, or basic text generation prompts | **54 Production MCP Tools** with OAuth 2.0 PKCE &amp; Streamable HTTP |
+| **AI DevOps &amp; Copilots** | None, or basic text generation prompts | **56 Production MCP Tools** with OAuth 2.0 PKCE &amp; Streamable HTTP |
 | **Runtime Isolation** | Shared host root/user processes | **Containerized Sandbox Runtimes** (`node:24-bookworm-slim`, PHP, Python) |
 | **Incident Notifications** | Simple plain-text emails | **Multi-Channel Dispatcher** (Telegram, Discord, Slack, HMAC Webhooks) |
 | **Observability &amp; Telemetry** | Rudimentary charts or paid third-party add-ons | **Embedded Grafana 11 &amp; Prometheus** with low-overhead sampling |
@@ -136,7 +136,7 @@ cd CP-Panel
 npm ci
 npm run build:tools
 
-# 3. Execute the full test suite (all 254 tests must pass)
+# 3. Execute the full test suite (all 324 tests must pass)
 npm test
 
 # 4. Initialize administrative identity
@@ -237,7 +237,7 @@ If your architecture requires direct server IP connections rather than tunneling
 * **Live SSE Telemetry Stream**: Real-time event streaming (`/api/security-center/stream`) and automatic 12-second polling to update KPI cards without screen flicker.
 
 ### 🤖 2. Autonomous AI DevOps & Model Context Protocol (MCP)
-* **54 Production-Ready MCP Tools**: Granular tools allowing AI agents (ChatGPT, Claude Code, Cursor, Windsurf, Antigravity) to inspect, manage, build, test, and repair servers without raw root shell exposure.
+* **56 Production-Ready MCP Tools**: Granular tools allowing AI agents (ChatGPT, Claude Code, Cursor, Windsurf, Antigravity) to inspect, manage, build, test, and repair servers without raw root shell exposure.
 * **OAuth 2.0 with PKCE**: Strict cryptographic authentication enforcing token rotation, short-lived bearer tokens, and intent validation (`read`, `manage`, `command`).
 * **Transactional File Safety**: File edits through `panel_file_edit` validate syntax before committing, create atomic backups, and automatically roll back on failure.
 * **Graphify Knowledge Graph**: Semantic AST code graph indexing that slashes LLM context token consumption by **35x–77x**.
@@ -263,9 +263,9 @@ If your architecture requires direct server IP connections rather than tunneling
 
 ---
 
-## 🛠️ The 54 Production MCP Tools
+## 🛠️ The 56 Production MCP Tools
 
-CP-Panel provides **54 purpose-built Model Context Protocol (MCP) tools** divided into 8 functional domains:
+CP-Panel provides **56 purpose-built Model Context Protocol (MCP) tools** divided into 8 functional domains:
 
 | Domain | Tools | Scope | Confirmation | Description |
 | :--- | :--- | :---: | :---: | :--- |
@@ -363,7 +363,7 @@ Explore the complete technical documentation in the [`docs/`](docs/) directory:
 <details>
 <summary><b>1. How does CP-Panel differ from cPanel, 1Panel, or aaPanel?</b></summary>
 <br>
-Unlike traditional panels that require opening public ports (2083, 8888, 8090) directly to the internet, CP-Panel is strictly <b>Zero-Trust and Cloudflare Tunnel-first</b>. It requires <b>zero open inbound firewall ports</b>, bundles native Coraza WAF (OWASP CRS v4) and CrowdSec out of the box, and provides <b>44 production MCP tools</b> enabling external AI agents to manage servers safely.
+Unlike traditional panels that require opening public ports (2083, 8888, 8090) directly to the internet, CP-Panel is strictly <b>Zero-Trust and Cloudflare Tunnel-first</b>. It requires <b>zero open inbound firewall ports</b>, bundles native Coraza WAF (OWASP CRS v4) and CrowdSec out of the box, and provides <b>56 production MCP tools</b> enabling external AI agents to manage servers safely.
 </details>
 
 <details>
