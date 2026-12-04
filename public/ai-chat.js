@@ -638,7 +638,7 @@
       wrap.className = 'empty-state';
       const head = document.createElement('div');
       head.className = 'empty-heading';
-      head.innerHTML = '<h2>VM diagnostics</h2><p>Run a check or describe a task below.</p>';
+      head.innerHTML = '<h2>Isolated VM agent</h2><p>Describe a task or run a VM check below.</p>';
       wrap.appendChild(head);
 
       const grid = document.createElement('div');

@@ -26,7 +26,8 @@ export async function handleAiEngineRoutes({
   aiEngine,
   knowledge,
   aiChatStore,
-  sandbox
+  sandbox,
+  agentRunner = runAgentStream
 }) {
   if (!url.pathname.startsWith('/api/ai-engine')) return false;
 
@@ -176,7 +177,7 @@ export async function handleAiEngineRoutes({
     requireAiUser();
     chatBody = await body(req);
     const last = Array.isArray(chatBody.messages) && chatBody.messages.at(-1);
-    if (last?.role === 'user' && typeof last.content === 'string') {
+    if (ep === '/chat' && last?.role === 'user' && typeof last.content === 'string') {
       const question = last.content.trim().replace(/[?.!]$/, '');
       if (/^(?:check|show|get) (?:the )?(?:kvm )?vm kernel(?: version)?$/i.test(question)) vmDiagnostic = 'uname -r';
       if (/^is nmap installed (?:in|on) (?:the |my )?(?:kvm |ubuntu )?vm$/i.test(question)) vmDiagnostic = "if command -v nmap >/dev/null; then nmap --version | head -n 1; else echo 'Nmap is absent from this VM'; fi";
@@ -184,11 +185,11 @@ export async function handleAiEngineRoutes({
     const prompt = typeof last?.content === 'string' ? last.content.trim() : '';
     // The VM describes where an action runs. It does not make the VM the inspection target.
     const requestsScan = /^(?:\/agent\s+)?(?:(?:can|could|would) you\s+)?(?:please\s+)?(?:run|perform|start|execute|do|conduct|launch)\b[^.!?\n]{0,100}\b(?:nmap|port scan|version scan)\b|^(?:\/agent\s+)?(?:please\s+)?(?:nmap|scan)\s+\S/i.test(prompt);
-    if (last?.role === 'user' && requestsScan && !chatBody.attachments?.length) {
+    if (ep === '/chat' && last?.role === 'user' && requestsScan && !chatBody.attachments?.length) {
       sendExecutionOutput(res, 'Network scanning is unavailable in this automatic workflow. No scan ran and no target service findings are available.');
       return true;
     }
-    if (chatBody.autoExecute === true && chatBody.useSandbox !== false && prompt && !prompt.startsWith('/') && last.role === 'user' && !vmDiagnostic && !isKaliInventoryQuestion(prompt)) {
+    if (ep === '/chat' && chatBody.autoExecute === true && chatBody.useSandbox !== false && prompt && !prompt.startsWith('/') && last.role === 'user' && !vmDiagnostic && !isKaliInventoryQuestion(prompt)) {
       const privileged = user.role === 'admin';
       const output = await automaticResult({question: prompt, model: chatBody.model, sandbox, actor: user.username, ownerKey,
         attachments: Array.isArray(chatBody.attachments) ? chatBody.attachments : [],
@@ -203,7 +204,7 @@ export async function handleAiEngineRoutes({
         return true;
       }
     }
-    if (chatBody.autoExecute !== true && !vmDiagnostic && last?.role === 'user' && chatBody.useSandbox !== false &&
+    if (ep === '/chat' && chatBody.autoExecute !== true && !vmDiagnostic && last?.role === 'user' && chatBody.useSandbox !== false &&
         !chatBody.attachments?.length && !prompt.startsWith('/') &&
         /\b(vm|guest|sandbox|disk|memory|ram|uptime|cpu|kernel|failed services)\b/i.test(prompt) && !/\b(kali|host|docker|panel)\b/i.test(prompt)) {
       const output = await runVmOperations({question: prompt, model: chatBody.model, sandbox,
@@ -215,8 +216,9 @@ export async function handleAiEngineRoutes({
     }
     autoInventory = last?.role === 'user' && isKaliInventoryQuestion(last.content);
   }
-  if (workbenchRequest && ep === '/agent' && !autoInventory && !vmDiagnostic) {
+  if (workbenchRequest && ep === '/agent' && !autoInventory) {
     const b = chatBody;
+    if (b.useSandbox === false) throw bad('Enable Sandbox to run agent tasks in the isolated VM');
     let telemetryBlock = '';
     if (b.includeTelemetry === true && user.role === 'admin') {
       try {
@@ -229,7 +231,7 @@ export async function handleAiEngineRoutes({
     }
     req.setTimeout(0);
     res.setTimeout(0);
-    await runAgentStream({req, res, body: b, sandbox, knowledge, telemetryBlock, actor: user.username, ownerKey});
+    await agentRunner({req, res, body: b, sandbox, knowledge, telemetryBlock, actor: user.username, ownerKey});
     return true;
   }
   if (workbenchRequest) {

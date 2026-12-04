@@ -24,17 +24,34 @@ test('automatic requests validate all selections, return observed outputs and st
   assert.equal(await run(['answer']),null);
 });
 
-test('a remote version scan requested inside a VM never falls back to local inventory', async () => {
+test('a remote version scan in the automatic chat workflow never falls back to local inventory', async () => {
   const {handleAiEngineRoutes} = await import('../src/routes/ai-engine-routes.mjs');
-  for (const endpoint of ['chat','agent']) {
-    for (const autoExecute of [true,false]) {
-      let output;
-      await handleAiEngineRoutes({
-        url:new URL('http://localhost/api/ai-engine/' + endpoint), req:{method:'POST'},
-        user:{role:'ai-user',username:'test'}, res:{writeHead(){},end(s){output=s;}},
-        body:async () => ({autoExecute, messages:[{role:'user',content:'Run a fast nmap version scan on scanme.nmap.org inside the KVM VM, inspect open services, and output a concise risk assessment table.'}]})
-      });
-      assert.match(output,/No scan ran/);
-    }
+  for (const autoExecute of [true,false]) {
+    let output;
+    await handleAiEngineRoutes({
+      url:new URL('http://localhost/api/ai-engine/chat'), req:{method:'POST'},
+      user:{role:'ai-user',username:'test'}, res:{writeHead(){},end(s){output=s;}},
+      body:async () => ({autoExecute, messages:[{role:'user',content:'Run a fast nmap version scan on scanme.nmap.org inside the KVM VM, inspect open services, and output a concise risk assessment table.'}]})
+    });
+    assert.match(output,/No scan ran/);
+  }
+});
+
+test('agent mode executes scan and VM task prompts through the agent loop', async () => {
+  const {handleAiEngineRoutes} = await import('../src/routes/ai-engine-routes.mjs');
+  const prompts = [
+    'Run a fast nmap version scan on scanme.nmap.org inside the KVM VM, inspect open services, and output a concise risk assessment table.',
+    'Install nginx inside the KVM VM and confirm the service is running.'
+  ];
+  for (const content of prompts) {
+    let seen = null;
+    const res = {writeHead(){},end(){},setTimeout(){}};
+    await handleAiEngineRoutes({
+      url:new URL('http://localhost/api/ai-engine/agent'), req:{method:'POST',setTimeout(){}},
+      user:{role:'ai-user',username:'test'}, res,
+      body:async () => ({messages:[{role:'user',content}]}),
+      agentRunner:async ({body}) => {seen=body.messages.at(-1).content;res.end();}
+    });
+    assert.equal(seen, content);
   }
 });
