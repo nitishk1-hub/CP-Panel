@@ -95,7 +95,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
   const capacityForecast=createCapacityForecast({dataDir,sample:async()=>{const m=await metrics().catch(()=>null);const d=m?.disk;return d&&Number.isFinite(d.total)&&Number.isFinite(d.used)?{total:d.total,used:d.used}:null;}});
   const capacityTimer=setInterval(()=>{capacityForecast.observe().catch(()=>{});},30*60*1000);
   if(capacityTimer)capacityTimer.unref();
-  capacityForecast.observe().catch(()=>{});
+  const capacityInitialTimer=setTimeout(()=>capacityForecast.observe().catch(()=>{}),60_000);if(capacityInitialTimer)capacityInitialTimer.unref();
   const notifications=createNotifications({dataDir});
   const uptimeMonitor=createUptimeMonitor({dataDir,notifications});
   const gitDeploy=createGitDeploy({dataDir,notifications});
@@ -1135,7 +1135,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
   server.on('clientError',(error,socket)=>{if(!socket.writable||socket.writableEnded)return;const overflow=error.code==='HPE_HEADER_OVERFLOW',status=overflow?431:400,message=overflow?'Browser cookies or request headers exceed the panel limit. Clear site data for this panel domain and sign in again.':'Malformed HTTP request';const bytes=Buffer.from(JSON.stringify({error:message}));socket.end('HTTP/1.1 '+status+' '+(overflow?'Request Header Fields Too Large':'Bad Request')+'\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: '+bytes.length+'\r\n\r\n'+bytes);});
   server.requestTimeout=120000;server.headersTimeout=10000;server.maxHeadersCount=100;
   server.on('close',()=>{jobs.close().catch(()=>{});});
-  const closeServer=server.close.bind(server);server.close=callback=>closeServer(()=>{if(knowledgeSyncTimer)clearInterval(knowledgeSyncTimer);cronManager.stopScheduler();uptimeMonitor.stop();knowledge.close();aiChatStore.close();findingsStore.close();Promise.allSettled([jobs.close(),securityCenter.close(),auditStore.close()]).then(()=>callback?.());});
+  const closeServer=server.close.bind(server);server.close=callback=>closeServer(()=>{if(knowledgeSyncTimer)clearInterval(knowledgeSyncTimer);if(capacityTimer)clearInterval(capacityTimer);if(typeof capacityInitialTimer!=='undefined')clearTimeout(capacityInitialTimer);cronManager.stopScheduler();uptimeMonitor.stop();knowledge.close();aiChatStore.close();findingsStore.close();Promise.allSettled([jobs.close(),securityCenter.close(),auditStore.close()]).then(()=>callback?.());});
   return {server,initialCredentials:identity.initialCredentials,port,async shutdown(){interactiveTerminal.closeAll();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}};
 }
 if(process.argv[1] && await fs.realpath(process.argv[1]).catch(()=>path.resolve(process.argv[1]))===await fs.realpath(fileURLToPath(import.meta.url)).catch(()=>fileURLToPath(import.meta.url))) {
