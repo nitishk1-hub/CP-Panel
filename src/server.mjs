@@ -58,6 +58,7 @@ import {handleFtpRoutes} from './routes/ftp-routes.mjs';
 import {handleFindingsRoutes,readLatestDailyBackupManifest} from './routes/findings-routes.mjs';
 import {createFtpService} from './ftp.mjs';
 import {createUptimeMonitor} from './uptime-monitor.mjs';
+import {createCapacityForecast} from './capacity-forecast.mjs';
 import {createGitDeploy} from './git-deploy.mjs';
 import {readSmartHealth,runLocalBackupRestoreDrill} from './smart-health.mjs';
 import {auditContainerIsolation} from './container-audit.mjs';
@@ -91,6 +92,10 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
   const sandbox=sandboxService||createSandbox();
   const knowledgeSyncTimer=automaticVerification?setInterval(()=>{knowledge.sync().then(()=>knowledge.syncEmbeddings({maxDocs:300})).catch(()=>{});},15*60*1000):null;
   if(knowledgeSyncTimer)knowledgeSyncTimer.unref();
+  const capacityForecast=createCapacityForecast({dataDir,sample:async()=>{const m=await metrics().catch(()=>null);const d=m?.disk;return d&&Number.isFinite(d.total)&&Number.isFinite(d.used)?{total:d.total,used:d.used}:null;}});
+  const capacityTimer=setInterval(()=>{capacityForecast.observe().catch(()=>{});},30*60*1000);
+  if(capacityTimer)capacityTimer.unref();
+  capacityForecast.observe().catch(()=>{});
   const notifications=createNotifications({dataDir});
   const uptimeMonitor=createUptimeMonitor({dataDir,notifications});
   const gitDeploy=createGitDeploy({dataDir,notifications});
@@ -836,6 +841,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
        }
       }
       if(req.method==='GET'&&url.pathname==='/api/metrics')return send(200,await metrics());
+      if(req.method==='GET'&&url.pathname==='/api/capacity'){admin();await capacityForecast.observe().catch(()=>{});return send(200,await capacityForecast.forecast());}
       if(req.method==='GET'&&url.pathname==='/api/gpus')return send(200,await gpuMetrics());
       if(req.method==='GET'&&url.pathname==='/api/cloudflare/summary'){const s=await cloudflare.status();return send(200,{installed:s.installed,health:s.health,connections:s.metrics.reduce((n,m)=>n+m.connections,0),verified:s.metrics.length>0});}
       if(url.pathname.startsWith('/api/cloudflare/')){
