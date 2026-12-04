@@ -1,3 +1,4 @@
+import {runVmOperations} from '../vm-operations.mjs';
 import {isKaliInventoryQuestion, kaliInventory} from '../kali-inventory.mjs';
 import {bad} from '../management.mjs';
 import {runAgentStream} from '../ai-agent.mjs';
@@ -174,6 +175,18 @@ export async function handleAiEngineRoutes({
       const question = last.content.trim().replace(/[?.!]$/, '');
       if (/^(?:check|show|get) (?:the )?(?:kvm )?vm kernel(?: version)?$/i.test(question)) vmDiagnostic = 'uname -r';
       if (/^is nmap installed (?:in|on) (?:the |my )?(?:kvm |ubuntu )?vm$/i.test(question)) vmDiagnostic = "if command -v nmap >/dev/null; then nmap --version | head -n 1; else echo 'Nmap is absent from this VM'; fi";
+    }
+    const prompt = typeof last?.content === 'string' ? last.content.trim() : '';
+    if (!vmDiagnostic && last?.role === 'user' && chatBody.useSandbox !== false &&
+        !chatBody.attachments?.length && !prompt.startsWith('/') &&
+        /\b(vm|guest|sandbox|disk|memory|ram|uptime|cpu|kernel|failed services)\b/i.test(prompt) && !/\b(kali|host|docker|panel)\b/i.test(prompt)) {
+      const output = await runVmOperations({question: prompt, model: chatBody.model, sandbox,
+        actor: user.username, ownerKey, signal: AbortSignal.timeout(90000)});
+      if (output !== null) {
+        res.writeHead(200, {'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store'});
+        res.end('data: ' + JSON.stringify({choices: [{delta: {content: output}}]}) + '\n\ndata: [DONE]\n\n');
+        return true;
+      }
     }
     autoInventory = last?.role === 'user' && isKaliInventoryQuestion(last.content);
   }
