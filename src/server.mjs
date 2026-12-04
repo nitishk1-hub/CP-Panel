@@ -65,6 +65,18 @@ import {tools,toolScope} from './mcp-tools.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const assets=new Map([['/ai-login.css',['ai-login.css','text/css']],['/ai-login.js',['ai-login.js','text/javascript']],['/ftp.js',['ftp.js','text/javascript']],['/ai-engine.js',['ai-engine.js','text/javascript']],['/tasks.js',['tasks.js','text/javascript']],['/databases.js',['databases.js','text/javascript']],['/',['index.html','text/html']],['/app.js',['app.js','text/javascript']],['/third-party-notices.txt',['third-party-notices.txt','text/plain']],['/network-system.js',['network-system.js','text/javascript']],['/websites.js',['websites.js','text/javascript']],['/system-tools.js',['system-tools.js','text/javascript']],['/tools-bundle.js',['tools-bundle.js','text/javascript']],['/xterm.css',['xterm.css','text/css']],['/host-overview.js',['host-overview.js','text/javascript']],['/docker-workspace.js',['docker-workspace.js','text/javascript']],['/style.css',['style.css','text/css']]]);
 const protectedChatAssets=new Map([['/ai-chat',['ai-chat.html','text/html']],['/ai-chat/',['ai-chat.html','text/html']],['/ai-chat.css',['ai-chat.css','text/css']],['/ai-chat.js',['ai-chat.js','text/javascript']]]);
+const loopbackAddresses=new Set(['127.0.0.1','::1','::ffff:127.0.0.1']);
+// Resolve the real client identity when a trusted loopback proxy terminates the connection.
+// CF-Connecting-IP is set authoritatively by cloudflared; otherwise the last X-Forwarded-For hop
+// is the closest trusted proxy. Untrusted peers are always identified by their socket address.
+export function resolveClientKey(peer,headers={}){
+  if(!loopbackAddresses.has(peer))return peer;
+  const cf=headers['cf-connecting-ip'];
+  if(typeof cf==='string'){const t=cf.trim();if(t&&t.length<=45&&/^[0-9a-fA-F:.]+$/.test(t))return t;}
+  const xff=headers['x-forwarded-for'];
+  if(typeof xff==='string'){const parts=xff.split(',').map(s=>s.trim()).filter(Boolean);const last=parts[parts.length-1];if(last&&last.length<=45&&/^[0-9a-fA-F:.]+$/.test(last))return last;}
+  return peer;
+}
 export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join(root,'var'),port=8787,fileRoot=process.env.PANEL_FILE_ROOT||'/',dockerMaintenance=createDockerMaintenance(),dockerWorkspace,cloudflareService,grafanaService,hostService,websiteService,wireguardService,automaticVerification=true,readinessService,registryService,wafService,networkGuardService,networkIDSService,threatSecurityService,databaseService,taskService,securityCenterService,panelAccessRequest,webEngineService,aiEngineService,ftpService,knowledgeService,sandboxService}={}) {
   await fs.mkdir(dataDir,{recursive:true,mode:0o700});
   if(process.env.PANEL_REQUIRE_SETUP==='1'){let seeded;try{seeded=JSON.parse(await fs.readFile(path.join(dataDir,'users.json'),'utf8'));}catch{}if(!Array.isArray(seeded)||!seeded.some(u=>u.enabled&&u.role==='admin'&&(u.authSource||'local')==='local'&&!u.mustChangePassword))throw new Error('Complete the installer before starting the production service.');}
@@ -347,7 +359,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
       const setCookie=(name,value,maxAge)=>{const old=res.getHeader('Set-Cookie');res.setHeader('Set-Cookie',[...(old?(Array.isArray(old)?old:[old]):[]),`${name}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${publicURL?'; Secure':''}`]);};
       const cookie=(value,maxAge)=>setCookie('panel_session',value,maxAge);
       if(req.headers.origin && !new Set([`http://127.0.0.1:${server.address()?.port}`,`http://localhost:${server.address()?.port}`,...(publicURL?[publicURL.origin]:[]),...(chatPublicOrigin?[chatPublicOrigin]:[])]).has(req.headers.origin))return send(403,{error:'Invalid origin'});
-      const rateKey=req.socket.remoteAddress;
+      const rateKey=resolveClientKey(req.socket.remoteAddress,req.headers);
       if(administrativeSetup&&req.method!=='GET'&&url.pathname!=='/api/logout')throw bad('Administrative installation is in progress; wait for the panel to restart.',409);
       if(req.method==='GET'&&url.pathname==='/api/version')return send(200,{build});
       if(req.method==='GET'&&url.pathname==='/api/auth/options')return send(200,{methods:['local'],mfa:true});
@@ -759,7 +771,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
         if(req.method==='GET'&&endpoint==='/logs')return send(200,await databases.logs(url.searchParams.get('engine')));
         if(req.method==='GET'&&endpoint==='/plan'){const plan=databasePlans.get(url.searchParams.get('job'));if(!plan)throw bad('This software plan is unavailable. Review the operation again.',404);return send(200,plan);}
         if(req.method==='POST'){const b=await body(req);if(b.confirm!==true)throw bad('Review and confirm the native software operation');
-          if(endpoint==='/prepare'){if(!['mysql','postgresql','redis','mariadb'].includes(b.engine)||!['install','update','uninstall'].includes(b.operation))throw bad('Unsupported native software operation');await audit('database.software.plan.'+b.operation);let job;job=jobs.start('Review '+b.engine+' '+b.operation,async log=>{log('Reading native packages and reviewing signed repository candidates.');const plan=await databases.prepare(b);if(databasePlans.size>25)databasePlans.clear();databasePlans.set(job.id,plan);log('Package plan ready for review. No server packages have been installed or removed.');},{action:'native-database-plan'});return send(202,job);}
+          if(endpoint==='/prepare'){if(!['mysql','postgresql','redis','mariadb'].includes(b.engine)||!['install','update','uninstall'].includes(b.operation))throw bad('Unsupported native software operation');await audit('database.software.plan.'+b.operation);let job;job=jobs.start('Review '+b.engine+' '+b.operation,async log=>{log('Reading native packages and reviewing signed repository candidates.');const plan=await databases.prepare(b);if(databasePlans.size>25){const oldest=databasePlans.keys().next().value;if(oldest!==undefined)databasePlans.delete(oldest);}databasePlans.set(job.id,plan);log('Package plan ready for review. No server packages have been installed or removed.');},{action:'native-database-plan'});return send(202,job);}
           if(endpoint==='/apply'){await audit('database.software.apply');return send(202,jobs.start('Apply native database software plan',log=>databases.apply(b.id,b.typedName,log)));}
           if(endpoint==='/operate'){if(!['mysql','postgresql','redis','mariadb'].includes(b.engine)||!['start','stop','restart','enable','disable'].includes(b.operation))throw bad('Unsupported native service operation');await audit('database.service.'+b.engine+'.'+b.operation);return send(202,jobs.start(b.engine+': '+b.operation,log=>databases.control(b.engine,b.operation,log)));}
         }throw bad('Unknown database software endpoint',404);
@@ -779,7 +791,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
       if(req.method==='POST'&&url.pathname==='/api/account/mfa/disable'){const b=await body(req),result=await identity.disableMfa(user.id,b.currentPassword,b.code);await audit('account.mfa.disabled');cookie('',0);return send(200,result);}
       if(url.pathname.startsWith('/api/network-security/')||url.pathname.startsWith('/api/waf/')){admin();return send(410,{error:'Legacy security controls were retired. Use WAF & IDS.'});}
       if(url.pathname.startsWith('/api/security-center/')){
-       admin();const ep=url.pathname.slice('/api/security-center/'.length),now=Date.now(),key=user.id,limit=securityLimits.get(key)||{at:now,count:0};if(now-limit.at>60000){limit.at=now;limit.count=0;}if(++limit.count>180)throw bad('Security request limit reached; retry shortly',429);if(securityLimits.size>100)securityLimits.clear();securityLimits.set(key,limit);
+       admin();const ep=url.pathname.slice('/api/security-center/'.length),now=Date.now(),key=user.id,limit=securityLimits.get(key)||{at:now,count:0};if(now-limit.at>60000){limit.at=now;limit.count=0;}if(++limit.count>180)throw bad('Security request limit reached; retry shortly',429);for(const [k,v]of securityLimits.entries())if(now-v.at>60000)securityLimits.delete(k);if(securityLimits.size>100){const oldest=[...securityLimits.keys()].sort((x,y)=>securityLimits.get(x).at-securityLimits.get(y).at)[0];if(oldest!==undefined)securityLimits.delete(oldest);}securityLimits.set(key,limit);
        if(req.method==='GET'){
         if(ep==='status')return send(200,await securityCenter.overview({force:url.searchParams.get('refresh')==='1'||url.searchParams.get('force')==='1'}));
         if(ep==='traffic')return send(200,await securityCenter.traffic());
