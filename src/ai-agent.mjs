@@ -92,8 +92,8 @@ export async function runAgentStream({
 You may call ONE tool per turn by outputting ONLY a single line starting with TOOL_CALL: followed by valid JSON:
 
 Available tools:
-1. Isolated KVM Ubuntu 24.04 VM (installed: nmap, nuclei, ffuf, gobuster, searchsploit, nikto, sslscan, tcpdump, dig, whois, curl, jq, rg, python3, git, openssl):
-   TOOL_CALL: {"tool":"vm_exec","command":"nmap -sV -F example.com"}
+1. Isolated Ubuntu KVM VM (verify installed software at runtime):
+   TOOL_CALL: {"tool":"vm_exec","command":"uname -r"}
 2. On-demand Headless Chrome Virtual Browser (renders JS + PNG screenshot):
    TOOL_CALL: {"tool":"browse","url":"https://example.com","screenshot":true}
 3. Interactive Virtual Browser via CDP (click, fill, press, scroll, wait, eval):
@@ -101,12 +101,12 @@ Available tools:
 4. Fast Rust HTTP Fetch (for static pages/JSON/headers):
    TOOL_CALL: {"tool":"fetch","url":"https://example.com"}
 5. Local 8,020-doc Ubuntu & Kali Knowledge Base:
-   TOOL_CALL: {"tool":"kb_search","query":"nmap metasploit db_import"}
+   TOOL_CALL: {"tool":"kb_search","query":"Ubuntu package inventory"}
 
 RULES:
 - If you need live verification, scan results, or web data, emit ONLY the TOOL_CALL: {...} line (no extra prose around it).
 - After observing tool results, either call the next needed tool OR write your final answer directly (without TOOL_CALL:).
-- ${concise ? 'Keep the final answer crisp, accurate, and commands-first with minimal filler prose.' : 'Provide a clear, structured final answer based strictly on observed tool outputs.'}
+- ${concise ? 'Report observed results or errors directly. Omit proposed tool calls.' : 'Provide a clear, structured final answer based strictly on observed tool outputs.'}
 - Never fabricate tool outputs.${telemetryBlock}`;
 
   const scratchMessages = [
@@ -239,6 +239,7 @@ RULES:
   }
 
   try {
+    let lastObservation = '';
     let finalAlreadySent = false;
     const seenCalls = new Set();
     for (let step = 1; step <= maxSteps; step++) {
@@ -249,6 +250,12 @@ RULES:
 
       const toolCall = parseToolCall(reply);
       if (!toolCall) {
+        if (/["']tool["']\s*:|TOOL_CALL:/i.test(reply)) {
+          const content = lastObservation || 'No tool ran. The model returned a proposed action without an execution result.';
+          emit({choices: [{delta: {content}}]});
+          finalAlreadySent = true;
+          break;
+        }
         // Model decided no further tools are needed — emit its final answer cleanly
         emit({agent_step: {step, status: 'done', tool: 'planner', label: `Completed in ${step - 1} tool step(s)`, ok: true}});
         if (reply) emit({choices: [{delta: {content: reply}}]});
@@ -304,6 +311,7 @@ RULES:
         obsText = `Tool error: ${err?.message || 'execution failed'}`;
       }
 
+      lastObservation = obsText;
       scratchMessages.push({role: 'assistant', content: `TOOL_CALL: ${JSON.stringify(toolCall)}`});
       scratchMessages.push({
         role: 'user',

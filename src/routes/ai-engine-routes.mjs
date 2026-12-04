@@ -165,13 +165,19 @@ export async function handleAiEngineRoutes({
   const workbenchRequest = req.method === 'POST' && ['/agent', '/chat'].includes(ep);
   let chatBody;
   let autoInventory = false;
+  let vmDiagnostic;
   if (workbenchRequest) {
     requireAiUser();
     chatBody = await body(req);
     const last = Array.isArray(chatBody.messages) && chatBody.messages.at(-1);
+    if (last?.role === 'user' && typeof last.content === 'string') {
+      const question = last.content.trim().replace(/[?.!]$/, '');
+      if (/^(?:check|show|get) (?:the )?(?:kvm )?vm kernel(?: version)?$/i.test(question)) vmDiagnostic = 'uname -r';
+      if (/^is nmap installed (?:in|on) (?:the |my )?(?:kvm |ubuntu )?vm$/i.test(question)) vmDiagnostic = "if command -v nmap >/dev/null; then nmap --version | head -n 1; else echo 'Nmap is absent from this VM'; fi";
+    }
     autoInventory = last?.role === 'user' && isKaliInventoryQuestion(last.content);
   }
-  if (workbenchRequest && ep === '/agent' && !autoInventory) {
+  if (workbenchRequest && ep === '/agent' && !autoInventory && !vmDiagnostic) {
     const b = chatBody;
     let telemetryBlock = '';
     if (b.includeTelemetry === true && user.role === 'admin') {
@@ -190,6 +196,14 @@ export async function handleAiEngineRoutes({
   }
   if (workbenchRequest) {
     const b = chatBody;
+    if (vmDiagnostic) {
+      if (b.useSandbox === false) throw bad('Enable Sandbox to check the VM');
+      const result = await sandbox.vmExec({command: vmDiagnostic, timeoutSecs: 20, actor: user.username, ownerKey});
+      const message = result.ok ? result.stdout.trim() : 'VM check failed: ' + (result.stderr?.trim() || result.exit_code);
+      res.writeHead(200, {'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store'});
+      res.end('data: ' + JSON.stringify({choices: [{delta: {content: message}}]}) + '\n\ndata: [DONE]\n\n');
+      return true;
+    }
     const rawMsgs = Array.isArray(b.messages) ? b.messages.filter(m => m && typeof m.content === 'string' && ['user', 'assistant'].includes(m.role)).slice(-16) : [];
     if (!rawMsgs.length) throw bad('Provide at least one chat message');
     let model = String(b.model || 'cp-lgb').trim() || 'cp-lgb';
@@ -322,7 +336,7 @@ export async function handleAiEngineRoutes({
     const styleRules = conciseMode
       ? `STRICT OUTPUT RULES:\n- Output exact, verified, copy-pasteable commands inside fenced bash code blocks.\n- Keep text minimal: 1 short header or inline comment per step. NO intro paragraphs, NO "To achieve this...", NO "Replace <x> with..." filler, NO closing summaries.\n- Use exact real syntax and flags from the Verified Local Knowledge Base Reference below whenever present. NEVER invent flags, commands, or Metasploit modules (e.g., use db_import / db_nmap, never load auxiliary/...).`
       : `Give clear, accurate explanations alongside exact verified commands in fenced code blocks. Follow the Verified Local Knowledge Base Reference when provided and never invent flags or modules.`;
-    const sysContent = `You are CyberPross Local AI, a precision Ubuntu Linux, Kali Linux, and systems engineering command assistant.\n${runtimeInventory ? 'Report observed inventory only. Package status applies only to this Kali image. ' + inventoryContext : styleRules}${telemetryBlock}${toolBlock}\n${ragContext ? '\nVerified Local Knowledge Base Reference:\n' + ragContext : ''}`;
+    const sysContent = `You are CyberPross Local AI, a precision Ubuntu Linux, Kali Linux, and systems engineering command assistant.\n${runtimeInventory ? 'Report observed inventory only. Package status applies only to this Kali image. ' + inventoryContext : toolBlock ? 'Report the observed tool result or error directly.' : styleRules + ' No execution result is available for this turn. Never present a tool plan as execution or print internal tool-call JSON.'}${telemetryBlock}${toolBlock}\n${ragContext ? '\nVerified Local Knowledge Base Reference:\n' + ragContext : ''}`;
     const payload = {
       model,
       stream: b.stream !== false,
