@@ -7,6 +7,15 @@ let pending;
 let cached;
 let expires = 0;
 
+// Match inventory requests only. A package name or command in prose is never executed.
+export function isKaliInventoryQuestion(input) {
+  if (typeof input !== 'string') return false;
+  const question = input.trim().replace(/[?.!]+$/, '').replace(/\s+/g, ' ');
+  return /^(?:(?:show|list|check) (?:me )?(?:the )?)?kali(?: linux)? (?:package |tool )?inventory$/i.test(question)
+    || /^(?:what|which|list)(?: are)? (?:the )?(?:packages|tools)(?: are)? installed (?:in|on) (?:my |the )?kali(?: linux)?(?: image| container)?$/i.test(question)
+    || /^is nmap installed (?:in|on) (?:my |the )?kali(?: linux)?(?: image| container)?$/i.test(question);
+}
+
 export async function kaliInventory(run = promisify(execFile)) {
   if (cached && Date.now() < expires) return cached;
   if (pending) return pending;

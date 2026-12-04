@@ -1,4 +1,4 @@
-import {kaliInventory} from '../kali-inventory.mjs';
+import {isKaliInventoryQuestion, kaliInventory} from '../kali-inventory.mjs';
 import {bad} from '../management.mjs';
 import {runAgentStream} from '../ai-agent.mjs';
 import {ownerKeyForUser} from '../sandbox.mjs';
@@ -162,9 +162,17 @@ export async function handleAiEngineRoutes({
       return true;
     }
   }
-  if (req.method === 'POST' && ep === '/agent') {
+  const workbenchRequest = req.method === 'POST' && ['/agent', '/chat'].includes(ep);
+  let chatBody;
+  let autoInventory = false;
+  if (workbenchRequest) {
     requireAiUser();
-    const b = await body(req);
+    chatBody = await body(req);
+    const last = Array.isArray(chatBody.messages) && chatBody.messages.at(-1);
+    autoInventory = last?.role === 'user' && isKaliInventoryQuestion(last.content);
+  }
+  if (workbenchRequest && ep === '/agent' && !autoInventory) {
+    const b = chatBody;
     let telemetryBlock = '';
     if (b.includeTelemetry === true && user.role === 'admin') {
       try {
@@ -180,24 +188,24 @@ export async function handleAiEngineRoutes({
     await runAgentStream({req, res, body: b, sandbox, knowledge, telemetryBlock, actor: user.username, ownerKey});
     return true;
   }
-  if (req.method === 'POST' && ep === '/chat') {
-    requireAiUser();
-    const b = await body(req);
+  if (workbenchRequest) {
+    const b = chatBody;
     const rawMsgs = Array.isArray(b.messages) ? b.messages.filter(m => m && typeof m.content === 'string' && ['user', 'assistant'].includes(m.role)).slice(-16) : [];
     if (!rawMsgs.length) throw bad('Provide at least one chat message');
     let model = String(b.model || 'cp-lgb').trim() || 'cp-lgb';
     const lastMsg = rawMsgs[rawMsgs.length - 1];
     let queryText = lastMsg.role === 'user' ? lastMsg.content.trim() : '';
-    const kali = /^\/kali(?:\s+|$)/i.test(queryText);
+    const kali = autoInventory || /^\/kali(?:\s+|$)/i.test(queryText);
     if (kali) {
       queryText = queryText.replace(/^\/kali\s*/i, '').trim();
       if (!queryText) throw bad('Add a Kali documentation question after /kali');
       rawMsgs[rawMsgs.length - 1] = {role: 'user', content: queryText};
     }
-    const runtimeInventory = kali && /^inventory$/i.test(queryText);
+    const runtimeInventory = autoInventory || (kali && /^inventory$/i.test(queryText));
     let inventoryContext = '';
     if (runtimeInventory) {
       admin();
+      if (b.useSandbox === false) throw bad('Enable Sandbox to inspect the local Kali image');
       const snapshot = await kaliInventory();
       const nmap = snapshot.packages.find(line => /^nmap(?::[^ ]+)? /.test(line));
       inventoryContext = JSON.stringify({environment: 'local Kali container', os: snapshot.os,
