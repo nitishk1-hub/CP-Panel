@@ -14,30 +14,10 @@
   };
 
   const STARTERS = [
-    {
-      title: 'Recon and risk assessment',
-      subtitle: 'Run an Nmap version scan in the KVM VM and output a risk table',
-      agent: true,
-      prompt: 'Run a fast nmap version scan on scanme.nmap.org inside the KVM VM, inspect open services, and output a concise risk assessment table.'
-    },
-    {
-      title: 'TLS and web security check',
-      subtitle: 'Browse a target with screenshot and inspect TLS via sslscan',
-      agent: true,
-      prompt: 'Browse https://example.com with a screenshot and check its TLS certificate via sslscan in the KVM VM, then summarize security findings.'
-    },
-    {
-      title: 'Interactive page audit',
-      subtitle: 'Open a site via CDP, click links, and capture screenshots',
-      agent: true,
-      prompt: 'Use the interactive CDP browser on https://example.com to click the primary link, take a screenshot of the destination page, and summarize it.'
-    },
-    {
-      title: 'Hardened Nginx playbook',
-      subtitle: 'Generate a production config on the Deep 7B lane',
-      agent: false,
-      prompt: '/deep Write a hardened Nginx reverse proxy config with rate limiting, WebSocket support, and strict security headers.'
-    }
+    {title: 'Check resources', subtitle: 'Available memory and disk space', prompt: 'Show available memory and disk space in the VM.'},
+    {title: 'Inspect the system', subtitle: 'Operating system and kernel version', prompt: 'Report the OS and kernel version in the VM.'},
+    {title: 'Check service health', subtitle: 'Failed services and uptime', prompt: 'Show failed services and uptime in the VM.'},
+    {title: 'Check the VM clock', subtitle: 'Current guest time and timezone', prompt: 'Show the current time in the VM.'}
   ];
 
   const el = {
@@ -658,7 +638,7 @@
       wrap.className = 'empty-state';
       const head = document.createElement('div');
       head.className = 'empty-heading';
-      head.innerHTML = '<h2>What are we working on?</h2><p>Local multi-model assistant with KVM sandbox, virtual browser, and verified Linux playbooks.</p>';
+      head.innerHTML = '<h2>VM diagnostics</h2><p>Run a check or describe a task below.</p>';
       wrap.appendChild(head);
 
       const grid = document.createElement('div');
@@ -669,14 +649,13 @@
         card.className = 'starter-card';
         card.innerHTML = `<span class="starter-title">${escapeHtml(s.title)}</span><span class="starter-sub">${escapeHtml(s.subtitle)}</span>`;
         card.addEventListener('click', () => {
-          if (s.agent && !prefs.agentMode) {
-            prefs.agentMode = true;
-            savePrefs();
-            syncControls();
+          if (!prefs.useSandbox) {
+            showToast('Enable Sandbox in Modes to run a VM check.');
+            return;
           }
           el.promptInput.value = s.prompt;
           autoResize();
-          el.promptInput.focus();
+          el.composerForm.requestSubmit();
         });
         grid.appendChild(card);
       }
@@ -706,10 +685,15 @@
         bubble.textContent = m.content || '';
         row.appendChild(bubble);
       } else {
+        const activity = document.createElement('details');
+        activity.className = 'execution-details';
+        const summary = document.createElement('summary');
+        summary.textContent = 'Execution details';
+        activity.appendChild(summary);
         if (Array.isArray(m.agentSteps) && m.agentSteps.length) {
           for (const st of m.agentSteps) {
             if (st.tool === 'planner' && st.status === 'thinking') continue;
-            row.appendChild(buildToolDrawer({
+            activity.appendChild(buildToolDrawer({
               label: `Step ${st.step}: ${st.label || st.tool}`,
               ok: st.status === 'done' ? st.ok !== false : (st.status === 'error' ? false : null),
               statusText: st.elapsedMs ? `${(st.elapsedMs / 1000).toFixed(1)}s` : st.status,
@@ -719,7 +703,7 @@
           }
         }
         if (m.toolMeta) {
-          row.appendChild(buildToolDrawer({
+          activity.appendChild(buildToolDrawer({
             label: m.toolMeta.label || 'Tool output',
             ok: m.toolMeta.ok,
             statusText: m.toolMeta.elapsedMs ? `${(m.toolMeta.elapsedMs / 1000).toFixed(1)}s` : (m.toolMeta.ok ? 'done' : 'failed'),
@@ -751,6 +735,7 @@
           wireCodeCopyButtons(body);
           row.appendChild(body);
         }
+        if (activity.children.length > 1) row.appendChild(activity);
 
         const footer = document.createElement('div');
         footer.className = 'msg-footer';

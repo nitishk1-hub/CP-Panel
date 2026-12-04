@@ -1526,3 +1526,9 @@ textarea:focus-visible {
     color: #0f172a !important;
   }
 }
+
+.execution-details { margin-top: .75rem; border-top: 1px solid var(--border); }
+.execution-details > summary { width: fit-content; padding: .5rem 0; cursor: pointer; color: var(--text-2); font-size: .85rem; }
+.execution-details > summary:focus-visible { outline: 2px solid var(--accent); }
+.starter-card { position: relative; padding-right: 2.75rem; text-align: left; }
+.starter-card::after { content: '▶'; position: absolute; right: 1rem; top: 50%; transform: translateY(-50%); color: var(--accent); font-size: .8rem; }
