@@ -3932,3 +3932,119 @@ html:not([data-theme=light]) .auth-story{background:#101827}
  .table-name{flex-wrap:wrap}
  .row-actions{flex-wrap:wrap}
 }
+
+/* ==========================================================================
+   UI Upgrade — December 2026
+   Design layer: depth, motion, focus, and state polish on top of the existing
+   token system (accent presets + density continue to work unchanged).
+   Rules: animate only transform/opacity, ease-out, <=200ms, reduced-motion off.
+   ========================================================================== */
+
+/* --- Token refinements (additive; accent presets override --primary etc.) --- */
+:root{
+  --radius-sm:6px;--radius-md:8px;--radius-lg:12px;
+  --surface-raised:#ffffff;
+  --shadow-card:0 1px 2px rgba(16,24,40,.04),0 1px 3px rgba(16,24,40,.05);
+  --shadow-pop:0 12px 32px rgba(16,24,40,.14),0 2px 8px rgba(16,24,40,.08);
+  --ring-soft:rgba(66,104,237,.22);
+  --ease-out:cubic-bezier(.22,.61,.36,1);
+}
+html[data-theme=dark]{
+  --surface-raised:#1d2736;
+  --shadow-card:none;
+  --shadow-pop:0 16px 48px rgba(0,0,0,.5);
+  --ring-soft:rgba(155,181,255,.28);
+}
+
+/* --- Typography: balanced headings, pretty paragraphs, tabular data --- */
+h1,h2{text-wrap:balance}
+p,.field-help,.empty p{text-wrap:pretty}
+.metric-value,.info-row strong,td.mono,.mono{font-variant-numeric:tabular-nums}
+
+/* --- Cards: one depth language --- */
+.card{border-radius:var(--radius-lg);box-shadow:var(--shadow-card);transition:box-shadow .15s var(--ease-out)}
+.card:hover{box-shadow:0 2px 4px rgba(16,24,40,.05),0 3px 8px rgba(16,24,40,.06)}
+html[data-theme=dark] .card:hover{box-shadow:none}
+.metric{border-radius:0}
+.metric-grid .card:first-child .metric{border-top-left-radius:var(--radius-lg)}
+.metric-grid .card:last-child .metric{border-top-right-radius:var(--radius-lg)}
+
+/* --- Buttons: press feedback, raised hover, token-driven focus ring --- */
+.button,button:not([class]){box-shadow:0 1px 2px rgba(16,24,40,.08);transition:background .15s var(--ease-out),box-shadow .15s var(--ease-out),transform .12s var(--ease-out)}
+.button:hover,button:not([class]):hover{box-shadow:0 2px 4px rgba(16,24,40,.12)}
+.button:active,button:not([class]):active{transform:translateY(.5px) scale(.995);box-shadow:none}
+.button.secondary,.button.ghost,.text-button,.icon-button{box-shadow:none}
+.button.secondary:hover{box-shadow:var(--shadow-card)}
+.icon-button,.text-button{transition:background .15s var(--ease-out),color .15s var(--ease-out)}
+button:focus-visible,a:focus-visible,[role="menuitemcheckbox"]:focus-visible,.cmdk-item:focus-visible{outline:2px solid var(--primary,var(--ring-soft));outline-offset:2px;box-shadow:0 0 0 4px var(--primary-soft,var(--ring-soft))}
+
+/* --- Inputs: focus ring token, invalid + disabled states --- */
+input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-soft,var(--ring-soft))}
+input[aria-invalid="true"],select[aria-invalid="true"],textarea[aria-invalid="true"]{border-color:var(--red)}
+input[aria-invalid="true"]:focus,textarea[aria-invalid="true"]:focus,select[aria-invalid="true"]:focus{box-shadow:0 0 0 3px var(--red-soft)}
+input:disabled,select:disabled,textarea:disabled{background:var(--surface-alt);cursor:not-allowed;opacity:.7}
+input::placeholder,textarea::placeholder{opacity:1}
+
+/* --- Tables: calmer chrome, stronger signal --- */
+th{letter-spacing:.35px;text-transform:uppercase}
+td{color:var(--text);opacity:.82}
+td strong,td .table-name{opacity:1}
+tbody tr{transition:background .12s var(--ease-out)}
+tbody tr:hover{background:var(--surface-alt)}
+
+/* --- Navigation: accent indicator on the active item --- */
+nav button{position:relative;transition:background .15s var(--ease-out),color .15s var(--ease-out)}
+nav button.active::before{content:'';position:absolute;left:-13px;top:9px;bottom:9px;width:3px;border-radius:0 3px 3px 0;background:var(--primary,#9bb5ff)}
+@media(max-width:700px){nav button.active::before{left:0;border-radius:0 3px 3px 0}}
+
+/* --- Tabs: animated underline via transform only --- */
+.tab.active:after{transform-origin:left;animation:tab-underline .18s var(--ease-out)}
+@keyframes tab-underline{from{transform:scaleX(.4);opacity:.4}to{transform:scaleX(1);opacity:1}}
+
+/* --- Modals: entrance motion (opacity+transform only) --- */
+.modal[open]{animation:modal-in .16s var(--ease-out)}
+@keyframes modal-in{from{opacity:0;transform:translateY(6px) scale(.985)}to{opacity:1;transform:none}}
+.modal{box-shadow:var(--shadow-pop)}
+
+/* --- Toast variants (paired with notify(text, tone)) --- */
+#message{border-left-width:3px;animation:toast-in .18s var(--ease-out)}
+#message.success{border-left-color:var(--green)}
+#message.error{border-left-color:var(--red)}
+@keyframes toast-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+
+/* --- Skeletons: pulsing opacity instead of layout/gradient shimmer --- */
+.skeleton{background:var(--line);animation:skeleton-pulse 1.4s ease-in-out infinite}
+@keyframes skeleton-pulse{0%,100%{opacity:1}50%{opacity:.45}}
+
+/* --- Meters: quiet track, token colors --- */
+.meter{background:var(--surface-alt);box-shadow:inset 0 0 0 1px var(--line)}
+.meter-fill{border-radius:4px}
+
+/* --- Pills: slightly larger hit of color, better dark contrast --- */
+.pill{border-radius:5px;font-weight:600}
+.pill.blue{background:var(--primary-soft,var(--blue-soft))}
+
+/* --- Empty states: dashed invitation frame --- */
+.empty{border:1px dashed var(--line);border-radius:var(--radius-md);margin:14px;background:var(--surface-alt)}
+.empty>.icon{color:var(--muted);opacity:.8}
+
+/* --- Scrollbars: thin, theme-aware (WebKit + Firefox) --- */
+*{scrollbar-width:thin;scrollbar-color:rgba(122,138,160,.45) transparent}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(122,138,160,.4);border-radius:6px;border:2px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background:rgba(122,138,160,.65);border:2px solid transparent;background-clip:content-box}
+html[data-theme=dark] *{scrollbar-color:rgba(85,100,125,.55) transparent}
+html[data-theme=dark] ::-webkit-scrollbar-thumb{background:rgba(85,100,125,.55);border:2px solid transparent;background-clip:content-box}
+
+/* --- Motion safety: kill all decorative motion when requested --- */
+@media(prefers-reduced-motion:reduce){
+  .modal[open]{animation:none}
+  #message{animation:none}
+  .tab.active:after{animation:none}
+  .skeleton{animation:none}
+  .card,.button,button:not([class]),tbody tr,nav button{transition:none}
+}
+
+/* Empty-state action button */
+.empty-action{margin-top:4px}
