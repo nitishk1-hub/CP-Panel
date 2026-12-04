@@ -23,3 +23,18 @@ test('automatic requests validate all selections, return observed outputs and st
   assert.equal(calls,1);
   assert.equal(await run(['answer']),null);
 });
+
+test('a remote version scan requested inside a VM never falls back to local inventory', async () => {
+  const {handleAiEngineRoutes} = await import('../src/routes/ai-engine-routes.mjs');
+  for (const endpoint of ['chat','agent']) {
+    for (const autoExecute of [true,false]) {
+      let output;
+      await handleAiEngineRoutes({
+        url:new URL('http://localhost/api/ai-engine/' + endpoint), req:{method:'POST'},
+        user:{role:'ai-user',username:'test'}, res:{writeHead(){},end(s){output=s;}},
+        body:async () => ({autoExecute, messages:[{role:'user',content:'Run a fast nmap version scan on scanme.nmap.org inside the KVM VM, inspect open services, and output a concise risk assessment table.'}]})
+      });
+      assert.match(output,/No scan ran/);
+    }
+  }
+});

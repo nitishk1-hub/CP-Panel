@@ -182,6 +182,12 @@ export async function handleAiEngineRoutes({
       if (/^is nmap installed (?:in|on) (?:the |my )?(?:kvm |ubuntu )?vm$/i.test(question)) vmDiagnostic = "if command -v nmap >/dev/null; then nmap --version | head -n 1; else echo 'Nmap is absent from this VM'; fi";
     }
     const prompt = typeof last?.content === 'string' ? last.content.trim() : '';
+    // The VM describes where an action runs. It does not make the VM the inspection target.
+    const requestsScan = /^(?:\/agent\s+)?(?:(?:can|could|would) you\s+)?(?:please\s+)?(?:run|perform|start|execute|do|conduct|launch)\b[^.!?\n]{0,100}\b(?:nmap|port scan|version scan)\b|^(?:\/agent\s+)?(?:please\s+)?(?:nmap|scan)\s+\S/i.test(prompt);
+    if (last?.role === 'user' && requestsScan && !chatBody.attachments?.length) {
+      sendExecutionOutput(res, 'Network scanning is unavailable in this automatic workflow. No scan ran and no target service findings are available.');
+      return true;
+    }
     if (chatBody.autoExecute === true && chatBody.useSandbox !== false && prompt && !prompt.startsWith('/') && last.role === 'user' && !vmDiagnostic && !isKaliInventoryQuestion(prompt)) {
       const privileged = user.role === 'admin';
       const output = await automaticResult({question: prompt, model: chatBody.model, sandbox, actor: user.username, ownerKey,
