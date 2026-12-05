@@ -14,35 +14,67 @@
       "models": {
         "cp-lgb": {
           "name": "Coder 3B (default lane)",
-          "limit": { "context": 16384, "input": 14336, "output": 2048 }
+          "limit": {
+            "context": 16384,
+            "input": 12288,
+            "output": 2048
+          }
         },
         "cp-lgb-coder": {
           "name": "Coder 3B (CPU pinned)",
-          "limit": { "context": 16384, "input": 14336, "output": 2048 }
+          "limit": {
+            "context": 16384,
+            "input": 12288,
+            "output": 2048
+          }
         },
         "cp-lgb-cpu": {
           "name": "Coder 3B (CPU queue)",
-          "limit": { "context": 16384, "input": 14336, "output": 2048 }
+          "limit": {
+            "context": 16384,
+            "input": 12288,
+            "output": 2048
+          }
         },
         "cp-lgb-parallel": {
           "name": "Coder 3B (parallel workers)",
-          "limit": { "context": 16384, "input": 14336, "output": 2048 }
+          "limit": {
+            "context": 16384,
+            "input": 12288,
+            "output": 2048
+          }
         },
         "cp-lgb-deep": {
           "name": "Coder 7B (deep reasoning)",
-          "limit": { "context": 16384, "input": 14336, "output": 2048 }
+          "limit": {
+            "context": 16384,
+            "input": 12288,
+            "output": 2048
+          }
         },
         "cp-lgb-fast": {
           "name": "Qwen 1.5B (hybrid, fastest)",
-          "limit": { "context": 8192, "input": 6656, "output": 1536 }
+          "limit": {
+            "context": 8192,
+            "input": 6144,
+            "output": 1536
+          }
         },
         "cp-lgb-uncensored": {
           "name": "Dolphin 3B (uncensored)",
-          "limit": { "context": 16384, "input": 14336, "output": 2048 }
+          "limit": {
+            "context": 16384,
+            "input": 12288,
+            "output": 2048
+          }
         },
         "cp-lgb-uncensored-fast": {
           "name": "Dolphin 1B (instant)",
-          "limit": { "context": 8192, "input": 6656, "output": 1536 }
+          "limit": {
+            "context": 8192,
+            "input": 6144,
+            "output": 1536
+          }
         }
       }
     }
