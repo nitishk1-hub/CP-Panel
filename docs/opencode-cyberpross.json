@@ -1,0 +1,84 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "cyberpross/cp-lgb",
+  "providers": {
+    "cyberpross": {
+      "name": "CyberPross AI",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://cyber.cyberpross.cc/api/ai-engine/v1",
+        "apiKey": "cp_lgb_ab8535b278ae5740f4fff10bcbca9583db4336235d1e2287",
+        "headerTimeout": 600000,
+        "chunkTimeout": 600000
+      },
+      "models": {
+        "cp-lgb": {
+          "name": "Coder 3B (default lane)",
+          "limit": { "context": 16384, "input": 14336, "output": 2048 }
+        },
+        "cp-lgb-coder": {
+          "name": "Coder 3B (CPU pinned)",
+          "limit": { "context": 16384, "input": 14336, "output": 2048 }
+        },
+        "cp-lgb-cpu": {
+          "name": "Coder 3B (CPU queue)",
+          "limit": { "context": 16384, "input": 14336, "output": 2048 }
+        },
+        "cp-lgb-parallel": {
+          "name": "Coder 3B (parallel workers)",
+          "limit": { "context": 16384, "input": 14336, "output": 2048 }
+        },
+        "cp-lgb-deep": {
+          "name": "Coder 7B (deep reasoning)",
+          "limit": { "context": 16384, "input": 14336, "output": 2048 }
+        },
+        "cp-lgb-fast": {
+          "name": "Qwen 1.5B (hybrid, fastest)",
+          "limit": { "context": 8192, "input": 6656, "output": 1536 }
+        },
+        "cp-lgb-uncensored": {
+          "name": "Dolphin 3B (uncensored)",
+          "limit": { "context": 16384, "input": 14336, "output": 2048 }
+        },
+        "cp-lgb-uncensored-fast": {
+          "name": "Dolphin 1B (instant)",
+          "limit": { "context": 8192, "input": 6656, "output": 1536 }
+        }
+      }
+    }
+  },
+  "compaction": {
+    "auto": true,
+    "buffer": 4096,
+    "keep": {
+      "tokens": 1024
+    }
+  },
+  "mcp": {
+    "servers": {
+      "browse": {
+        "type": "local",
+        "disabled": true,
+        "command": [
+          "/home/cyber/.local/bin/browse",
+          "mcp"
+        ],
+        "cwd": "/home/cyber",
+        "pool": true,
+        "environment": {
+          "OPENCODE_BROWSER_RUNTIME": "auto-update"
+        }
+      },
+      "n8n": {
+        "type": "remote",
+        "disabled": true,
+        "url": "https://n8n.cyberpross.cc/mcp-server/http"
+      },
+      "openalgo": {
+        "type": "remote",
+        "disabled": true,
+        "url": "https://algo.cyberpross.cc/mcp"
+      }
+    }
+  }
+}
