@@ -466,7 +466,7 @@ function initNavTree(){
   function toggleSubnav(view,force){
     const col=collapsed();
     const isCol=col[view]===true;
-    const next=typeof force==='boolean'?force:(activeIs(view)?!isCol:isCol);
+    const next=typeof force==='boolean'?force:!isCol;
     if(next)col[view]=true;else delete col[view];
     navSave(NAV_TREE_KEY,col);apply();
   }
