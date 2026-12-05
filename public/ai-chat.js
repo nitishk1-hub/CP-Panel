@@ -704,33 +704,39 @@
             }));
           }
         }
-        if (m.plan && Array.isArray(m.plan.calls) && m.plan.calls.length) {
+        if (m.plan && (Array.isArray(m.plan.calls) || m.plan.approvalRequired)) {
           const planCard = document.createElement('div');
           planCard.className = 'agent-plan-card';
           const heading = document.createElement('div');
           heading.className = 'agent-plan-heading';
-          heading.innerHTML = `<strong>Plan preview</strong><span>${m.plan.steps} step(s) — nothing was executed</span>`;
+          const title = m.plan.approvalRequired ? 'Approval required' : 'Plan preview';
+          const note = m.plan.steps ? `${m.plan.steps} step(s) — nothing was executed` : (m.plan.note || 'Review before execution');
+          heading.innerHTML = `<strong>${escapeHtml(title)}</strong><span>${escapeHtml(note)}</span>`;
           planCard.appendChild(heading);
-          const listEl = document.createElement('ol');
-          listEl.className = 'agent-plan-list';
-          for (const call of m.plan.calls) {
-            const li = document.createElement('li');
-            const code = document.createElement('code');
-            code.textContent = call.tool === 'vm_exec' ? String(call.command || '') : String(call.url || call.query || call.tool);
-            li.appendChild(code);
-            listEl.appendChild(li);
+          const calls = Array.isArray(m.plan.calls) ? m.plan.calls : [];
+          if (calls.length) {
+            const listEl = document.createElement('ol');
+            listEl.className = 'agent-plan-list';
+            for (const call of calls) {
+              const li = document.createElement('li');
+              const code = document.createElement('code');
+              code.textContent = call.tool === 'vm_exec' ? String(call.command || '') : String(call.url || call.query || call.tool);
+              li.appendChild(code);
+              listEl.appendChild(li);
+            }
+            planCard.appendChild(listEl);
           }
-          planCard.appendChild(listEl);
           const runBtn = document.createElement('button');
           runBtn.type = 'button';
           runBtn.className = 'button small agent-plan-run';
-          runBtn.textContent = 'Run for real';
+          runBtn.textContent = m.plan.approvalRequired ? 'Approve & run' : 'Run for real';
           runBtn.onclick = () => {
             const userMsgs = (thread.messages || []).filter(x => x.role === 'user');
             const promptText = userMsgs.at(-1)?.content || '';
             if (!promptText) return;
             prefs.planMode = false;
             savePrefs();
+            thread.pendingApproval = !!m.plan.approvalRequired;
             el.promptInput.value = promptText;
             sendMessage();
           };
@@ -938,8 +944,10 @@
 
     const useAgent = !/^\/kali(?:\s|$)/i.test(text) && (prefs.agentMode || /^\/agent\b/i.test(text));
     const endpoint = useAgent ? '/api/ai-engine/agent' : '/api/ai-engine/chat';
+    const approvalConfirm = useAgent && thread.pendingApproval === true;
+    if (approvalConfirm) thread.pendingApproval = false;
     activeAbort = new AbortController();
-    setStreamingUi(true, useAgent ? 'Agent planning and running tools…' : `Generating on ${MODEL_META[prefs.model]?.short || prefs.model}…`);
+    setStreamingUi(true, useAgent ? (approvalConfirm ? 'Running approved plan…' : 'Agent planning…') : `Generating on ${MODEL_META[prefs.model]?.short || prefs.model}…`);
 
     const t0 = performance.now();
     let tokenCount = 0;
@@ -958,6 +966,7 @@
           useSandbox: prefs.useSandbox,
           includeTelemetry: prefs.includeTelemetry && currentUser?.role === 'admin',
           dryRun: useAgent && prefs.planMode === true,
+          confirm: approvalConfirm,
           attachments: attached,
           messages: thread.messages.slice(0, -1).map(m => ({role: m.role, content: m.content}))
         })

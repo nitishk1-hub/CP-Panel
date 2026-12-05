@@ -73,7 +73,7 @@ test('runAgentStream executes multi-step tools and trips duplicate-call circuit 
       knowledge,
       gatewayUrl: gwUrl,
       mgmtTokenPath: '/nonexistent/token',
-      body: {model: 'cp-lgb-coder', maxSteps: 5, messages: [{role: 'user', content: 'check kernel'}]}
+      body: {model: 'cp-lgb-coder', maxSteps: 5, confirm: true, messages: [{role: 'user', content: 'check kernel'}]}
     });
     assert.equal(vmCalls, 1, 'Circuit breaker should prevent duplicate tool execution');
     const out = written.join('');
@@ -140,6 +140,37 @@ test('runAgentStream nudges an action request into tool execution', async () => 
   }
 });
 
+test('action requests require approval and return an execution plan', async () => {
+  let turn = 0;
+  const mockLlm = http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      const content = turn === 0
+        ? 'TOOL_CALL: {"tool":"vm_exec","command":"uname -a"}'
+        : 'Plan ready for review.';
+      turn++;
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({choices: [{message: {content}}]}));
+    });
+  });
+  await new Promise(r => mockLlm.listen(0, '127.0.0.1', r));
+  const gwUrl = `http://127.0.0.1:${mockLlm.address().port}`;
+  let vmCalls = 0;
+  const sandbox = { async vmExec() { vmCalls++; return {ok:true,exit_code:0,stdout:'x',stderr:'',elapsed_ms:1}; } };
+  const knowledge = {async searchHybrid() { return {hits: [], context: ''}; }};
+  const req = new EventEmitter();
+  const written = [];
+  const res = Object.assign(new EventEmitter(), {destroyed:false,writableEnded:false,writeHead(){},write(chunk){written.push(String(chunk));},end(){this.writableEnded=true;}});
+  try {
+    await runAgentStream({req,res,sandbox,knowledge,gatewayUrl:gwUrl,mgmtTokenPath:'/nonexistent/token',
+      body:{model:'cp-lgb-coder',maxSteps:3,messages:[{role:'user',content:'check kernel'}]}});
+    assert.equal(vmCalls, 0, 'unconfirmed action request must not execute');
+    const out = written.join('');
+    assert(out.includes('agent_plan'));
+    assert(out.includes('approval-required'));
+  } finally { mockLlm.closeAllConnections(); await new Promise(r => mockLlm.close(r)); }
+});
+
 test('dry-run plan mode previews tool calls without executing them', async () => {
   let turn = 0;
   const mockLlm = http.createServer((req, res) => {
@@ -169,23 +200,6 @@ test('dry-run plan mode previews tool calls without executing them', async () =>
     write(chunk) { written.push(String(chunk)); },
     end() { this.writableEnded = true; }
   });
-
-  try {
-    await runAgentStream({
-      req, res, sandbox, knowledge, gatewayUrl: gwUrl, mgmtTokenPath: '/nonexistent/token',
-      body: {model: 'cp-lgb-coder', maxSteps: 3, dryRun: true, messages: [{role: 'user', content: 'clean old builds in the VM'}]}
-    });
-    assert.equal(vmCalls, 0, 'dry-run must not execute VM commands');
-    const out = written.join('');
-    assert(out.includes('DRY-RUN'), 'step output must be a plan preview');
-    assert(out.includes('agent_plan'), 'a plan summary event must be emitted');
-    assert(out.includes('rm -rf /tmp/old-builds'), 'plan must list the intended command');
-    assert(out.includes('[DONE]'));
-  } finally {
-    mockLlm.closeAllConnections();
-    await new Promise(r => mockLlm.close(r));
-  }
-});
 
   try {
     await runAgentStream({
