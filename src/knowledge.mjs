@@ -74,6 +74,44 @@ function chunkText(text, title, chunkSize = 1350, overlap = 140) {
   return chunks.map((c, idx) => (idx === 0 || c.startsWith('#') ? c : `[${title}]\n${c}`));
 }
 
+const SYNONYMS = {
+  cert: ['ssl','tls','certificate','letsencrypt','acme'],
+  ssl: ['tls','cert','certificate'],
+  tls: ['ssl','cert'],
+  mfa: ['2fa','totp','authenticator'],
+  '2fa': ['mfa','totp'],
+  vpn: ['wireguard','wg'],
+  wg: ['wireguard','vpn'],
+  wireguard: ['wg','vpn'],
+  container: ['docker'],
+  containers: ['docker','container'],
+  docker: ['container'],
+  login: ['auth','signin','session'],
+  auth: ['login','authentication','session'],
+  firewall: ['ufw','iptables','nftables'],
+  ufw: ['firewall'],
+  backup: ['restore','snapshot'],
+  restore: ['backup','rollback'],
+  deploy: ['release','rollout'],
+  log: ['logs','journal'],
+  logs: ['log','journal'],
+  k8s: ['kubernetes'],
+  kubernetes: ['k8s'],
+};
+
+function expandTokens(tokens) {
+  const out = [];
+  const seen = new Set();
+  const add = (t) => { const v=String(t||'').toLowerCase().trim(); if(!v||v.length>48||seen.has(v)) return; seen.add(v); out.push(v); };
+  for (const t of tokens) {
+    add(t);
+    for (const part of t.split(/[-_:.]+/)) if (part && part !== t) add(part);
+    const syns = SYNONYMS[t];
+    if (syns) for (const s of syns.slice(0,2)) add(s);
+  }
+  return out.slice(0, 16);
+}
+
 function tokenizeQuery(rawQuery) {
   const raw = String(rawQuery || '').slice(0, 500);
   const matches = raw.match(/[a-zA-Z0-9][a-zA-Z0-9._/-]{0,40}|--?[a-zA-Z0-9][a-zA-Z0-9-]{0,24}/g) || [];
@@ -590,7 +628,10 @@ export function createKnowledgeBase({
 
   async function searchHybrid(query, {limit = 4, category = '', maxChars = 2800} = {}) {
     const t0 = Date.now();
-    const bm25 = search(query, {limit: Math.max(limit, 6), category, maxChars});
+    const baseTokens = tokenizeQuery(query);
+    const expanded = expandTokens(baseTokens);
+    const expandedQuery = expanded.length > baseTokens.length ? expanded.join(' ') : String(query || '');
+    const bm25 = search(expandedQuery, {limit: Math.max(limit, 6), category, maxChars});
     const database = openDb();
     const cached = loadVectorCache(database);
     if (!cached.length) {
@@ -691,6 +732,7 @@ export function createKnowledgeBase({
     return {
       query: String(query || ''),
       tokens: bm25.tokens,
+      expandedTokens: expandTokens(tokenizeQuery(query)),
       elapsedMs: Date.now() - t0,
       hybrid: true,
       hits,
