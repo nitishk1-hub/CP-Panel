@@ -640,7 +640,7 @@
       wrap.className = 'empty-state';
       const head = document.createElement('div');
       head.className = 'empty-heading';
-      head.innerHTML = '<h2>Isolated VM agent</h2><p>Describe a task or run a VM check below.</p>';
+      head.innerHTML = '<h2>AI workbench</h2><p>Write a request, attach a file, or start with a VM check.</p>';
       wrap.appendChild(head);
 
       const grid = document.createElement('div');
@@ -657,7 +657,7 @@
           }
           el.promptInput.value = s.prompt;
           autoResize();
-          el.composerForm.requestSubmit();
+          el.promptInput.focus();
         });
         grid.appendChild(card);
       }

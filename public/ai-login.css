@@ -339,3 +339,28 @@ body{font-family:var(--font-ui);letter-spacing:.1px}
 .primary-btn,.secondary-btn{border-radius:12px;font-weight:600}
 .auth-brand,.login-card h1,.login-card h2{letter-spacing:-.4px}
 @media(prefers-reduced-motion:reduce){.login-card{animation:none}}
+
+/* Workbench entry */
+:root {
+  --canvas: #102335;
+  --surface: #172939;
+  --border: #344b5e;
+  --border-strong: #5b7285;
+  --text-2: #bdcdd9;
+  --text-3: #a9bac9;
+}
+body { background: var(--canvas); }
+.login-shell { max-width: 860px; }
+.login-header h1 { font-size: clamp(32px, 4vw, 54px); letter-spacing: -.05em; line-height: 1.05; }
+.login-card { padding: clamp(22px, 4vw, 38px); border-radius: 16px; box-shadow: none; }
+.login-card h2 { margin: 0 0 24px; font-size: 26px; }
+.login-mark { background: #cfe7fa; color: #173651; }
+.primary-btn { background: #bfdef8; color: #112c41; }
+.primary-btn:hover:not(:disabled) { background: #d9edff; }
+@media (min-width: 720px) {
+  .login-shell { display: grid; grid-template-columns: .9fr 1.1fr; align-items: center; gap: 48px; }
+}
+@media (max-width: 719px) {
+  .login-shell { max-width: 420px; }
+  .login-header { margin-bottom: 20px; }
+}

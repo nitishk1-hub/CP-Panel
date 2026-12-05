@@ -22,7 +22,7 @@ function form(id,handler){const el=document.getElementById(id);if(!el)return;con
 function setShell(mode){if(mode!=='ready')disposeSystemTools();const ready=mode==='ready';document.body.classList.toggle('auth-mode',!ready);['sidebar','panel-header','panel-footer','page-heading','ai-assistant-toggle'].forEach(id=>{const el=document.getElementById(id);if(el)el.hidden=!ready;});const drawer=document.getElementById('ai-assistant-drawer');if(drawer&&!ready)drawer.hidden=true;if(!ready){clearInterval(poll);generation++;}else{ $('#identity').textContent=me.username;$('#identity-role').textContent=me.role;$('#avatar').textContent=me.username.slice(0,1).toUpperCase();if($('.footer-version'))$('.footer-version').textContent='Build '+(me.build||'development').slice(0,8);$$('[data-admin]').forEach(e=>e.hidden=me.role!=='admin');}}
 function route(next){if(!canLeaveWebsite())return;if(!me||me.mustChangePassword)return;view=next;document.body.classList.remove('nav-open');updateSidebarControl();render();}
 function authLayout(title,description,body,step=''){
- setShell('auth');content.innerHTML=`<div class="auth-layout"><section class="auth-story"><div class="auth-brand"><span class="brand-symbol">${icon('server')}</span>CP-Panel <span class="u-brand-sub">by CyberPross</span></div><div class="auth-story-copy"><h1>Your server.<br>One control panel.</h1><p>Monitor resources. Manage applications. Stay in control of your infrastructure.</p></div><div class="auth-illustration" aria-hidden="true">${['server','docker','disk'].map(i=>`<div class="rack">${icon(i)}<div class="rack-lines"><i></i><i></i></div><span class="rack-led"></span><span class="rack-led"></span></div>`).join('')}<div class="rack-label"><i class="status-dot"></i>Your server. Your control.</div></div><div class="auth-bottom">${icon('lock')} CP-Panel · Developed by CyberPross</div></section><section class="auth-form-side"><div class="auth-form-wrap"><div class="auth-brand auth-mobile-brand"><span class="brand-symbol">${icon('server')}</span>CP-Panel <span class="u-brand-sub">by CyberPross</span></div>${step?`<div class="auth-step"><i>1</i>${step}</div>`:''}<h2>${title}</h2><p class="auth-description">${description}</p>${body}<div class="auth-caption">CP-Panel · Developed by CyberPross</div></div></section></div>`;
+ setShell('auth');content.innerHTML=`<div class="auth-layout"><section class="auth-story"><div class="auth-brand"><span class="brand-symbol">${icon('server')}</span>CP-Panel <span class="u-brand-sub">by CyberPross</span></div><div class="auth-story-copy"><h1>Infrastructure<br>workspace</h1><p>Sign in to inspect host health, manage services and review operations.</p></div><div class="auth-illustration" aria-hidden="true">${['server','docker','disk'].map(i=>`<div class="rack">${icon(i)}<div class="rack-lines"><i></i><i></i></div><span class="rack-led"></span><span class="rack-led"></span></div>`).join('')}</div><div class="auth-bottom">${icon('lock')} CP-Panel · Developed by CyberPross</div></section><section class="auth-form-side"><div class="auth-form-wrap"><div class="auth-brand auth-mobile-brand"><span class="brand-symbol">${icon('server')}</span>CP-Panel <span class="u-brand-sub">by CyberPross</span></div>${step?`<div class="auth-step"><i>1</i>${step}</div>`:''}<h2>${title}</h2><p class="auth-description">${description}</p>${body}<div class="auth-caption">CP-Panel · Developed by CyberPross</div></div></section></div>`;
 }
 function togglePassword(id){bind(id+'-toggle',()=>{const field=document.getElementById(id),b=document.getElementById(id+'-toggle');if(!field||!b)return;field.type=field.type==='password'?'text':'password';const show=field.type==='password';b.innerHTML=icon(show?'eye':'eyeOff');b.setAttribute('aria-label',show?'Show password':'Hide password');b.setAttribute('title',show?'Show password':'Hide password');});}
 function passwordField(id,label,autocomplete='new-password',minimum=false){return `<label>${label}<div class="password-field"><input id="${id}" type="password" autocomplete="${autocomplete}" ${minimum?'minlength="9" maxlength="256"':''} required><button id="${id}-toggle" class="icon-button password-toggle" type="button" aria-label="Show password" title="Show password">${icon('eye')}</button></div>${minimum?'<span class="field-help">At least 9 characters. Spaces are welcome.</span>':''}</label>`;}
@@ -195,9 +195,9 @@ async function render(){if(!canLeaveWebsite())return;disposeWebsiteEditor();disp
  setHeading(...(headingMap[view]||['Overview','','Overview']));
  document.body.dataset.view=view;content.innerHTML='<div class="loading-state">Loading your workspace…</div>';if(view==='overview')await overview(id);if(view==='applications'){view='websites';await websitesPage(id);}if(view==='docker')await docker(id);if(view==='git')await gitPage();if(view==='ftp')await ftpPage(id);if(view==='monitoring')await monitoringPage();if(view==='ai-engine')await aiEnginePage(id);if(view==='system')await system();if(view==='websites')await websitesPage(id);if(view==='databases')await databasesPage(id);if(view==='tasks')await tasksPage();if(view==='users')await users();if(view==='appearance')await appearancePage();}catch(e){if(id!==generation)return;if(e.status===401){await login();}else{content.innerHTML=`<div class="card">${empty('Unable to load this section',e.message,'info')}</div>`;notify(e.message);}}}
 const ACCENT_PRESETS=[
- {id:'gold',name:'Imperial Gold (Default)',desc:'Luxury brushed metallic gold & warm amber. Mission-control elegance with maximum readability.',primary:'#f59e0b',gradient:'linear-gradient(135deg, #f59e0b, #d97706)'},
+ {id:'gold',name:'Imperial Gold',desc:'Luxury brushed metallic gold & warm amber. Mission-control elegance with maximum readability.',primary:'#f59e0b',gradient:'linear-gradient(135deg, #f59e0b, #d97706)'},
  {id:'emerald',name:'Cyber Emerald',desc:'High-tech terminal emerald green. Matrix & hacker aesthetic.',primary:'#10b981',gradient:'linear-gradient(135deg, #10b981, #059669)'},
- {id:'sapphire',name:'Electric Sapphire',desc:'Crisp corporate azure & royal blue. Clean developer aesthetic.',primary:'#3b82f6',gradient:'linear-gradient(135deg, #3b82f6, #1d4ed8)'},
+ {id:'sapphire',name:'Electric Sapphire (Default)',desc:'Crisp corporate azure & royal blue. Clean developer aesthetic.',primary:'#3b82f6',gradient:'linear-gradient(135deg, #3b82f6, #1d4ed8)'},
  {id:'violet',name:'Amethyst Violet',desc:'Futuristic neon purple & electric violet. Cyberpunk vibe.',primary:'#a855f7',gradient:'linear-gradient(135deg, #a855f7, #7e22ce)'},
  {id:'crimson',name:'Crimson Ruby',desc:'High-urgency scarlet & vivid rose. High-contrast operations.',primary:'#f43f5e',gradient:'linear-gradient(135deg, #f43f5e, #be123c)'},
  {id:'slate',name:'Titanium Slate',desc:'Sleek minimalist monochrome titanium. Distraction-free focus.',primary:'#94a3b8',gradient:'linear-gradient(135deg, #94a3b8, #475569)'}
@@ -206,11 +206,11 @@ function getAppearanceSettings(){
  try{
   return {
    theme:localStorage.getItem('panel-theme')||'dark',
-   accent:localStorage.getItem('panel-accent')||'gold',
+   accent:localStorage.getItem('panel-accent')||'sapphire',
    density:localStorage.getItem('panel-density')||'comfortable'
   };
  }catch{
-  return {theme:'dark',accent:'gold',density:'comfortable'};
+  return {theme:'dark',accent:'sapphire',density:'comfortable'};
  }
 }
 function applyAppearanceSettings(opts={}){
@@ -236,32 +236,27 @@ async function appearancePage(){
   <div class="card appearance-hero-card">
    <div class="card-header">
     <div>
-     <h2>Appearance &amp; Theme Studio</h2>
+     <h2>Workspace appearance</h2>
      <p>Select your primary accent color, dark or light mode, and interface density. All preferences take effect instantly and stay saved.</p>
     </div>
     <div class="row-actions">
-     <button id="theme-reset" class="button secondary" type="button">${icon('refresh')} Reset to Imperial Gold</button>
+     <button id="theme-reset" class="button secondary" type="button">${icon('refresh')} Restore defaults</button>
     </div>
    </div>
   </div>
 
   <div class="card">
    <div class="card-header">
-    <h2>1. Accent Color Palette</h2>
+    <h2>Accent color</h2>
     <span class="muted tiny">Select primary button and system highlight color</span>
    </div>
    <div class="appearance-accent-grid">
     ${ACCENT_PRESETS.map(p=>`
-     <div class="appearance-accent-card ${s.accent===p.id?'active':''}" data-accent="${p.id}" tabindex="0" role="button" aria-pressed="${s.accent===p.id}">
-      <div class="appearance-swatch swatch-${esc(p.id)}"></div>
-      <div class="accent-info">
-       <div class="accent-title-row">
-        <strong>${esc(p.name)}</strong>
-        ${s.accent===p.id?`<span class="pill green"><i class="status-dot"></i>Active</span>`:''}
-       </div>
-       <p>${esc(p.desc)}</p>
-      </div>
-     </div>
+     <button type="button" class="appearance-accent-card ${s.accent===p.id?'active':''}" data-accent="${p.id}" aria-pressed="${s.accent===p.id}">
+      <span aria-hidden="true" class="appearance-swatch swatch-${esc(p.id)}"></span>
+      <strong>${esc(p.name)}</strong>
+      ${s.accent===p.id?icon('check'):''}
+     </button>
     `).join('')}
    </div>
   </div>
@@ -269,21 +264,21 @@ async function appearancePage(){
   <div class="appearance-options-grid">
    <div class="card">
     <div class="card-header">
-     <h2>2. Color Mode</h2>
+     <h2>Color mode</h2>
      <span class="muted tiny">Dark, Light or System sync</span>
     </div>
     <div class="appearance-mode-options">
-     <button class="appearance-mode-btn ${s.theme==='dark'?'active':''}" data-mode="dark" type="button">
+     <button class="appearance-mode-btn ${s.theme==='dark'?'active':''}" data-mode="dark" aria-pressed="${s.theme==='dark'}" type="button">
       <span class="mode-icon">${icon('shield')}</span>
       <strong>Dark Mode</strong>
-      <small>Deep obsidian &amp; slate. Mission-control standard.</small>
+      <small>Dark surfaces for low-light rooms.</small>
      </button>
-     <button class="appearance-mode-btn ${s.theme==='light'?'active':''}" data-mode="light" type="button">
+     <button class="appearance-mode-btn ${s.theme==='light'?'active':''}" data-mode="light" aria-pressed="${s.theme==='light'}" type="button">
       <span class="mode-icon">${icon('sun')}</span>
       <strong>Light Mode</strong>
-      <small>Crisp pearl &amp; high-contrast daylight view.</small>
+      <small>Light surfaces for bright rooms.</small>
      </button>
-     <button class="appearance-mode-btn ${s.theme==='auto'?'active':''}" data-mode="auto" type="button">
+     <button class="appearance-mode-btn ${s.theme==='auto'?'active':''}" data-mode="auto" aria-pressed="${s.theme==='auto'}" type="button">
       <span class="mode-icon">${icon('cpu')}</span>
       <strong>Auto (System)</strong>
       <small>Matches operating system color scheme.</small>
@@ -293,16 +288,16 @@ async function appearancePage(){
 
    <div class="card">
     <div class="card-header">
-     <h2>3. Display Density</h2>
+     <h2>Display density</h2>
      <span class="muted tiny">Padding and information density</span>
     </div>
     <div class="appearance-density-options">
-     <button class="appearance-density-btn ${s.density==='comfortable'?'active':''}" data-density="comfortable" type="button">
+     <button class="appearance-density-btn ${s.density==='comfortable'?'active':''}" data-density="comfortable" aria-pressed="${s.density==='comfortable'}" type="button">
       <span class="density-icon">${icon('overview')}</span>
       <strong>Comfortable</strong>
       <small>Generous touch targets and comfortable breathing room.</small>
      </button>
-     <button class="appearance-density-btn ${s.density==='compact'?'active':''}" data-density="compact" type="button">
+     <button class="appearance-density-btn ${s.density==='compact'?'active':''}" data-density="compact" aria-pressed="${s.density==='compact'}" type="button">
       <span class="density-icon">${icon('docker')}</span>
       <strong>Compact</strong>
       <small>Tighter padding and higher data density for NOC displays.</small>
@@ -367,6 +362,7 @@ async function appearancePage(){
   const accent=c.dataset.accent;
   applyAppearanceSettings({accent});
   appearancePage();
+  content.querySelector('[data-accent="'+accent+'"]')?.focus();
   notify('Accent theme set to '+(ACCENT_PRESETS.find(p=>p.id===accent)?.name||accent));
  });
 
@@ -374,6 +370,7 @@ async function appearancePage(){
   const theme=b.dataset.mode;
   applyAppearanceSettings({theme});
   appearancePage();
+  content.querySelector('[data-mode="'+theme+'"]')?.focus();
   notify('Color mode set to '+theme);
  });
 
@@ -381,17 +378,19 @@ async function appearancePage(){
   const density=b.dataset.density;
   applyAppearanceSettings({density});
   appearancePage();
+  content.querySelector('[data-density="'+density+'"]')?.focus();
   notify('Display density set to '+density);
  });
 
  bind('theme-reset',()=>{
-  applyAppearanceSettings({accent:'gold',theme:'dark',density:'comfortable'});
+  applyAppearanceSettings({accent:'sapphire',theme:'dark',density:'comfortable'});
   appearancePage();
-  notify('Reset to Imperial Gold (Default).');
+  $('#theme-reset')?.focus();
+  notify('Default appearance restored.');
  });
 }
 icons();startTaskMonitor();startAutomaticUpdates();initAiAssistant();initCommandPalette();applyAppearanceSettings();
-$$('[data-view]').forEach(b=>b.onclick=()=>{if(!canLeaveWebsite())return;if(b.dataset.view==='docker'){dockerTab=b.dataset.dockerNav||dockerTab||'containers';}if(b.dataset.view==='websites'){websiteCategory=b.dataset.websiteNav||'all';websiteTab=b.dataset.websiteTabNav||'sites';}if(b.dataset.view==='databases'){databaseCategory=b.dataset.databaseNav||'all';nativeDatabaseTab='service';}if(b.dataset.view==='monitoring'){monitoringCategory=b.dataset.monitoringNav||monitoringCategory||'console';}if(b.dataset.view==='ai-engine'){aiEngineTab=b.dataset.aiEngineNav||aiEngineTab||'overview';}if(b.dataset.view==='ftp'){ftpTab=b.dataset.ftpNav||ftpTab||'accounts';}if(b.dataset.view==='system'&&b.dataset.systemNav){sub=b.dataset.systemNav;}if(b.dataset.view==='waf'||b.dataset.view==='security'){route('overview');return;}route(b.dataset.view);});window.addEventListener('hashchange',()=>{const before=JSON.stringify([view,sub,dockerTab,websiteCategory,websiteTab,databaseCategory,monitoringCategory]);restoreRouteState();if(JSON.stringify([view,sub,dockerTab,websiteCategory,websiteTab,databaseCategory,monitoringCategory])!==before)render();});bind('refresh',render);bind('account',async()=>{me=await api('/api/me');account();});bind('logout',async()=>{await post('/api/logout');document.body.classList.remove('nav-open');await login();});bind('theme',()=>{const current=document.documentElement.dataset.theme==='dark'?'light':'dark';applyAppearanceSettings({theme:current});});bind('mobile-menu',toggleSidebar);bind('nav-dismiss',()=>{document.body.classList.remove('nav-open');updateSidebarControl();$('#mobile-menu').focus();});bind('nav-backdrop',()=>{document.body.classList.remove('nav-open');updateSidebarControl();});document.addEventListener('keydown',e=>{if(e.key==='Escape'){document.body.classList.remove('nav-open');updateSidebarControl();}});window.addEventListener('resize',()=>{if($('#resource-chart'))$('#resource-chart').innerHTML=chartMarkup();});document.addEventListener('visibilitychange',()=>{if(!document.hidden&&typeof window.__cpVisibilityRefresh==='function')window.__cpVisibilityRefresh();});initializeSidebar();restoreRouteState();render();
+$$('[data-view]').forEach(b=>b.onclick=()=>{if(!canLeaveWebsite())return;if(b.dataset.view==='docker'){dockerTab=b.dataset.dockerNav||dockerTab||'containers';}if(b.dataset.view==='websites'){websiteCategory=b.dataset.websiteNav||'all';websiteTab=b.dataset.websiteTabNav||'sites';}if(b.dataset.view==='databases'){databaseCategory=b.dataset.databaseNav||'all';nativeDatabaseTab='service';}if(b.dataset.view==='monitoring'){monitoringCategory=b.dataset.monitoringNav||monitoringCategory||'console';}if(b.dataset.view==='ai-engine'){aiEngineTab=b.dataset.aiEngineNav||aiEngineTab||'overview';}if(b.dataset.view==='ftp'){ftpTab=b.dataset.ftpNav||ftpTab||'accounts';}if(b.dataset.view==='system'&&b.dataset.systemNav){sub=b.dataset.systemNav;}if(b.dataset.view==='waf'||b.dataset.view==='security'){route('overview');return;}route(b.dataset.view);});window.addEventListener('hashchange',()=>{const before=JSON.stringify([view,sub,dockerTab,websiteCategory,websiteTab,databaseCategory,monitoringCategory,aiEngineTab,ftpTab]);restoreRouteState();if(JSON.stringify([view,sub,dockerTab,websiteCategory,websiteTab,databaseCategory,monitoringCategory,aiEngineTab,ftpTab])!==before)render();});bind('refresh',render);bind('account',async()=>{me=await api('/api/me');account();});bind('logout',async()=>{await post('/api/logout');document.body.classList.remove('nav-open');await login();});bind('theme',()=>{const current=document.documentElement.dataset.theme==='dark'?'light':'dark';applyAppearanceSettings({theme:current});});bind('mobile-menu',toggleSidebar);bind('nav-dismiss',()=>{document.body.classList.remove('nav-open');updateSidebarControl();$('#mobile-menu').focus();});bind('nav-backdrop',()=>{document.body.classList.remove('nav-open');updateSidebarControl();});document.addEventListener('keydown',e=>{if(e.key==='Escape'){document.body.classList.remove('nav-open');updateSidebarControl();}});window.addEventListener('resize',()=>{if($('#resource-chart'))$('#resource-chart').innerHTML=chartMarkup();});document.addEventListener('visibilitychange',()=>{if(!document.hidden&&typeof window.__cpVisibilityRefresh==='function')window.__cpVisibilityRefresh();});initializeSidebar();restoreRouteState();render();
 
 // Apply shared presentation semantics to every resource view, including live rows.
 function enhanceWorkspace(){
@@ -1986,11 +1985,23 @@ function initAiAssistant(){
     drawer.hidden=!drawer.hidden;
     if(!drawer.hidden){
       inputEl.focus();
+    }else{
+      toggle.focus();
     }
   }
 
   toggle.onclick=toggleDrawer;
-  if(closeBtn) closeBtn.onclick=()=>drawer.hidden=true;
+  function closeDrawer(){
+    drawer.hidden=true;
+    toggle.focus();
+  }
+  if(closeBtn) closeBtn.onclick=closeDrawer;
+  drawer.addEventListener('keydown',event=>{
+    if(event.key==='Escape'){
+      event.preventDefault();
+      closeDrawer();
+    }
+  });
 
   document.addEventListener('keydown',e=>{
     if(e.altKey&&e.code==='KeyA'){
@@ -2216,29 +2227,24 @@ function initCommandPalette(){
   let liveCache=null;
   let liveStamp=0;
 
+  let returnFocus=null;
   const staticCommands=()=>[
-    {group:'Navigate',title:'Overview',sub:'Host CPU, RAM, GPU, network & storage telemetry',run:()=>route('overview')},
-    {group:'Navigate',title:'Monitoring · Uptime & SSL',sub:'HTTP/TCP endpoint probes & TLS expiry monitor',run:()=>{monitoringCategory='uptime';route('monitoring');}},
-    {group:'Navigate',title:'Monitoring · Log Explorer',sub:'Unified Docker, Nginx & systemd log correlator',run:()=>{monitoringCategory='logs';route('monitoring');}},
-    {group:'Navigate',title:'Monitoring · Health & SMART Disks',sub:'Autonomous health monitor, SMART drives & asset inventory',run:()=>{monitoringCategory='health';route('monitoring');}},
-    {group:'Navigate',title:'Docker · Containers',sub:'Manage containers, logs & asset inspector',run:()=>{dockerTab='containers';route('docker');}},
-    {group:'Navigate',title:'Docker · Local Registry',sub:'Self-hosted container registry & garbage collection',run:()=>{dockerTab='registry';route('docker');}},
-    {group:'Navigate',title:'Websites & Reverse Proxies',sub:'Sites, SSL certificates & Wapiti web security scans',run:()=>{websiteTab='sites';websiteCategory='all';route('websites');}},
-    {group:'Navigate',title:'Git Server & CI/CD Pipelines',sub:'Local Gitea repos, mirrors & webhook auto-deploy',run:()=>route('git')},
-    {group:'Navigate',title:'FTP & Transfer',sub:'Pure-FTPd accounts, folder mapping & HTTPS portal',run:()=>{ftpTab='accounts';route('ftp');}},
-    {group:'Navigate',title:'AI Engine · Overview',sub:'Local CP-LGB workers, GGUF models & telemetry',run:()=>{aiEngineTab='overview';route('ai-engine');}},
-    {group:'Navigate',title:'AI Engine · Sandbox & VM',sub:'Rust Virtual Browser, Firejail & KVM Micro-VM',run:()=>{aiEngineTab='sandbox';route('ai-engine');}},
-    {group:'Navigate',title:'System · Terminal',sub:'Interactive root PTY shell',run:()=>{sub='terminal';route('system');}},
-    {group:'Navigate',title:'System · Backups & Restore Drill',sub:'Nightly local snapshots, restore drill & S3 cloud backups',run:()=>{sub='backups';route('system');}},
-    {group:'Navigate',title:'System · Scheduled Tasks (Cron)',sub:'Cron jobs, timezone & execution history',run:()=>{sub='cron';route('system');}},
-    {group:'Navigate',title:'System · Alerts & Notifications',sub:'SMTP, Telegram, Discord, Slack & alert history',run:()=>{sub='notifications';route('system');}},
+    ...Array.from(document.querySelectorAll('#sidebar nav button[data-view]'))
+      .filter(button=>me.role==='admin'||!button.closest('[data-admin]'))
+      .map(button=>{
+        const section=button.closest('nav').querySelector('button[data-view="'+button.dataset.view+'"] .nav-text');
+        const label=button.querySelector('.nav-text').textContent.trim();
+        const title=button.classList.contains('nav-child') ? section.textContent+' · '+label : label;
+        return {group:'Navigate',title,sub:button.title,run:()=>button.click()};
+      }),
     {group:'Navigate',title:'My Account & Active Sessions',sub:'Password, MFA & signed-in browser sessions',run:async()=>{me=await api('/api/me');account();}},
     {group:'Quick Actions',title:'Toggle Operations Copilot (Alt+A)',sub:'Open local CP-LGB streaming assistant',run:()=>{const d=$('#ai-assistant-drawer');if(d){d.hidden=!d.hidden;if(!d.hidden)$('#ai-drawer-input')?.focus();}}},
     {group:'Quick Actions',title:'Toggle Light / Dark Theme',sub:'Switch interface color scheme',run:()=>{const cur=document.documentElement.dataset.theme==='dark'?'light':'dark';applyAppearanceSettings({theme:cur});}},
-    {group:'Quick Actions',title:'Probe All Uptime Monitors Now',sub:'Run immediate HTTP/TCP checks across all monitors',run:async()=>{await post('/api/uptime/probe',{});notify('All uptime probes refreshed.');monitoringCategory='uptime';route('monitoring');}}
+    ...(me.role==='admin'?[{group:'Quick Actions',title:'Probe All Uptime Monitors Now',sub:'Run immediate HTTP/TCP checks across all monitors',run:async()=>{await post('/api/uptime/probe',{});notify('All uptime probes refreshed.');monitoringCategory='uptime';route('monitoring');}}]:[])
   ];
 
   async function loadLiveEntities(){
+    if(me.role!=='admin')return [];
     if(liveCache&&Date.now()-liveStamp<25000)return liveCache;
     const [dock,web,git,up]=await Promise.all([
       api('/api/docker?fast=1').catch(()=>({containers:[]})),
@@ -2269,25 +2275,30 @@ function initCommandPalette(){
 
   function renderList(){
     const q=input.value.trim().toLowerCase();
-    const all=[...staticCommands(),...(liveCache||[])];
-    items=q?all.filter(it=>(it.title+' '+it.sub+' '+it.group).toLowerCase().includes(q)).slice(0,24):all.slice(0,18);
+    const all=[...staticCommands(),...(me.role==='admin' ? liveCache||[] : [])];
+    const words=q.split(/\s+/);
+    items=q ? all.filter(it=>{
+      const searchable=[it.title,it.sub,it.group].join(' ').toLowerCase();
+      return words.every(word=>searchable.includes(word));
+    }).slice(0,24) : all.filter(it=>it.group==='Quick Actions'||!it.title.includes(' · ')).slice(0,18);
     if(activeIdx>=items.length)activeIdx=0;
     if(!items.length){listEl.innerHTML='<div class="cmdk-empty" role="status">No matching views, assets, or actions.</div>';input.removeAttribute('aria-activedescendant');return;}
     let lastGroup='',html='';
     items.forEach((it,idx)=>{
       if(it.group!==lastGroup){lastGroup=it.group;html+=`<div class="cmdk-group-label">${esc(it.group)}</div>`;}
-      html+=`<button type="button" class="cmdk-item ${idx===activeIdx?'active':''}" data-cmdk-idx="${idx}" id="cmdk-opt-${idx}" role="option" aria-selected="${idx===activeIdx?'true':'false'}"><span class="cmdk-item-copy"><strong>${esc(it.title)}</strong><small>${esc(it.sub)}</small></span><span class="muted tiny">${esc(it.group)}</span></button>`;
+      html+=`<button type="button" class="cmdk-item ${idx===activeIdx?'active':''}" tabindex="-1" data-cmdk-idx="${idx}" id="cmdk-opt-${idx}" role="option" aria-selected="${idx===activeIdx?'true':'false'}"><span class="cmdk-item-copy"><strong>${esc(it.title)}</strong><small>${esc(it.sub)}</small></span><span class="muted tiny">${esc(it.group)}</span></button>`;
     });
     listEl.innerHTML=html;
     listEl.querySelectorAll('[data-cmdk-idx]').forEach(btn=>{
       btn.onclick=()=>{const i=Number(btn.dataset.cmdkIdx);close();items[i]?.run();};
     });
     const active=listEl.querySelector('.cmdk-item.active');
-    if(active)input.setAttribute('aria-activedescendant',active.id);else input.removeAttribute('aria-activedescendant');
+    if(active){input.setAttribute('aria-activedescendant',active.id);active.scrollIntoView({block:'nearest'});}else input.removeAttribute('aria-activedescendant');
   }
 
   function open(){
     if(!me||!me.username||document.body.classList.contains('auth-mode'))return;
+    returnFocus=document.activeElement;
     overlay.hidden=false;
     input.setAttribute('aria-expanded','true');
     input.value='';
@@ -2296,9 +2307,22 @@ function initCommandPalette(){
     input.focus();
     loadLiveEntities().then(()=>{if(!overlay.hidden)renderList();}).catch(()=>{});
   }
-  function close(){overlay.hidden=true;input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');}
+  function close(){
+    overlay.hidden=true;
+    input.setAttribute('aria-expanded','false');
+    input.removeAttribute('aria-activedescendant');
+    (returnFocus?.isConnected ? returnFocus : trigger)?.focus();
+  }
 
   if(trigger)trigger.onclick=open;
+  const dismiss=$('#cmdk-dismiss');
+  dismiss.onclick=close;
+  overlay.addEventListener('keydown',event=>{
+    if(event.key==='Tab'){
+      event.preventDefault();
+      (document.activeElement===input ? dismiss : input).focus();
+    }
+  });
   overlay.addEventListener('click',e=>{if(e.target===overlay)close();});
   input.addEventListener('input',()=>{activeIdx=0;renderList();});
   input.addEventListener('keydown',e=>{

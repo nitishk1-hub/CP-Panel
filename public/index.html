@@ -180,7 +180,7 @@
     <div class="header-actions">
       <button id="cmdk-trigger" class="cmdk-trigger" type="button" aria-label="Quick jump command palette" title="Search views, websites, containers, repos &amp; actions (Ctrl+K)">
         <span data-icon="search"></span>
-        <span>Quick jump…</span>
+        <span>Search workspace</span>
         <kbd class="cmdk-kbd">Ctrl+K</kbd>
       </button>
       <span class="connection" title="Live authenticated session">
@@ -220,29 +220,29 @@
     </section>
 
     <footer id="panel-footer" hidden>
-      <span><i class="status-dot"></i> <strong>CP-Panel</strong> <span class="footer-version">v0.2.0-rc.1</span> · Developed by <strong>CyberPross</strong></span>
+      <span><i class="status-dot"></i> <strong>CP-Panel</strong> <span class="footer-version">v0.2.0-rc.1</span> · <strong>CyberPross</strong></span>
       <span>Private self-hosted infrastructure · Zero external telemetry</span>
     </footer>
   </div>
 
-  <button id="ai-assistant-toggle" class="ai-assistant-toggle" type="button" hidden aria-label="Operations Copilot" title="Open Operations Copilot (Alt+A)">
+  <button id="ai-assistant-toggle" class="ai-assistant-toggle" type="button" hidden aria-controls="ai-assistant-drawer" aria-label="Operations Copilot" title="Open Operations Copilot (Alt+A)">
     <span class="ai-status-dot" aria-hidden="true"></span>
     <span data-icon="terminal"></span>
     <span class="ai-assistant-text">Copilot</span>
     <kbd class="copilot-shortcut">Alt+A</kbd>
   </button>
 
-  <div id="ai-assistant-drawer" class="ai-assistant-drawer" hidden aria-label="Operations Copilot Drawer">
+  <div id="ai-assistant-drawer" class="ai-assistant-drawer" hidden role="region" aria-label="Operations Copilot">
     <div class="ai-drawer-header">
       <div class="ai-drawer-title">
         <span class="brand-symbol copilot-symbol" aria-hidden="true"><span data-icon="terminal"></span></span>
         <div>
           <h3>Operations Copilot</h3>
-          <small class="muted">Local CP-LGB · 8,020 Ubuntu &amp; Kali docs</small>
+          <small class="muted">Local CP-LGB workbench</small>
         </div>
       </div>
       <div class="ai-drawer-header-actions">
-        <a class="ai-workbench-link" href="/ai-chat/" target="_blank" rel="noopener noreferrer" title="Open full AI Workbench">Full view ↗</a>
+        <a class="ai-workbench-link" href="/ai-chat/" target="_blank" rel="noopener noreferrer" title="Open full AI Workbench">Open workbench ↗</a>
         <button id="ai-drawer-close" class="icon-button" type="button" aria-label="Close Copilot" title="Close Copilot">
           <span data-icon="close"></span>
         </button>
@@ -291,7 +291,7 @@
     <div class="cmdk-input-row">
       <span data-icon="search"></span>
       <input id="cmdk-input" type="search" placeholder="Jump to any view, website, container, Gitea repo, or action…" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="cmdk-list" aria-autocomplete="list" aria-label="Search views, assets, and actions">
-      <kbd class="cmdk-kbd">Esc</kbd>
+      <button id="cmdk-dismiss" class="cmdk-kbd" type="button" aria-label="Close workspace search">Esc</button>
     </div>
     <div id="cmdk-list" class="cmdk-list" role="listbox"></div>
   </div>

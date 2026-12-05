@@ -114,10 +114,10 @@ async function aiEngineOverview(id) {
     content.innerHTML = `
       ${d.offline ? aiOfflineBanner(svc, d.error) : ''}
       <div class="system-status-strip">
-        <div><span>Engine Health</span><strong>${pill(d.offline ? (svc.installed ? 'Stopped' : 'Not Installed') : (d.status === 'online' ? 'Online · Rust v' + (d.version || '0.2') : 'Degraded'), d.offline ? 'amber' : (d.status === 'online' ? 'green' : 'amber'))}</strong></div>
-        <div><span>Workers Ready</span><strong>${workers.filter(w => w.healthy || w.state === 'standby').length} / ${workers.length || 2}</strong></div>
+        <div><span>Engine Health</span><strong>${pill(d.offline ? (svc.installed ? 'Stopped' : 'Not Installed') : (d.status === 'online' ? 'Online · Rust v' + (d.version || 'unknown') : 'Degraded'), d.offline ? 'amber' : (d.status === 'online' ? 'green' : 'amber'))}</strong></div>
+        <div><span>Workers Ready</span><strong>${workers.filter(w => w.healthy || w.state === 'standby').length} / ${workers.length}</strong></div>
         <div><span>Loaded Model</span><strong><code>${esc(d.active_model || 'None')}</code></strong></div>
-        <div><span>Inference Throughput</span><strong>${m?.avg_gen_tps ? aiFmtNum(m.avg_gen_tps, ' tok/s') : 'N/A'}</strong></div>
+        <div><span>Inference Throughput</span><strong>${aiFmtNum(m?.avg_gen_tps, ' tok/s')}</strong></div>
       </div>
 
       <div class="metric-grid">

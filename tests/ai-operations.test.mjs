@@ -53,7 +53,9 @@ test('handleGit validates actions and executes on local checkout', async () => {
   assert(branchRes.branches.some(b => b.includes('main') || b.includes('HEAD') || b.includes('master')));
 
   // Non-git directory check returns descriptive guidance
-  const nonGitRes = await handleGit({action: 'status', directory: '/tmp'});
+  const nonGitDir = await (await import('node:fs/promises')).mkdtemp((await import('node:path')).join((await import('node:os')).tmpdir(), 'non-git-'));
+  const nonGitRes = await handleGit({action: 'status', directory: nonGitDir});
+  await (await import('node:fs/promises')).rm(nonGitDir, {recursive: true, force: true});
   assert.equal(nonGitRes.ok, false);
   assert.equal(nonGitRes.isGitRepo, false);
   assert(nonGitRes.message.includes('not a Git repository'));
