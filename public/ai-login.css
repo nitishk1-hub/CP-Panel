@@ -322,3 +322,20 @@ input:focus-visible,
   .login-card, .form-error, [role="alert"] { animation: none; }
   .primary-btn, .field input { transition: none; }
 }
+
+/* ==========================================================================
+   LOGIN REDESIGN — "Mission Console" (December 2026)
+   ========================================================================== */
+@font-face{font-family:'Fira Sans';font-style:normal;font-weight:400;font-display:swap;src:url('/fonts/fira-sans-latin-400-normal.woff2') format('woff2')}
+@font-face{font-family:'Fira Sans';font-style:normal;font-weight:500;font-display:swap;src:url('/fonts/fira-sans-latin-500-normal.woff2') format('woff2')}
+@font-face{font-family:'Fira Sans';font-style:normal;font-weight:600;font-display:swap;src:url('/fonts/fira-sans-latin-600-normal.woff2') format('woff2')}
+
+:root{
+  --font-ui:'Fira Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+body{font-family:var(--font-ui);letter-spacing:.1px}
+.login-card{border-radius:20px}
+.field input{border-radius:12px}
+.primary-btn,.secondary-btn{border-radius:12px;font-weight:600}
+.auth-brand,.login-card h1,.login-card h2{letter-spacing:-.4px}
+@media(prefers-reduced-motion:reduce){.login-card{animation:none}}

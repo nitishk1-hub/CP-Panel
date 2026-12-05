@@ -1588,3 +1588,71 @@ summary:hover { color: var(--text-1); }
   .msg-enter { animation: none; }
   #ai-drawer-send, .ai-chat button[class*="btn"], summary { transition: none; }
 }
+
+/* ==========================================================================
+   AI WORKBENCH REDESIGN — "Mission Console" (December 2026)
+   Same graphite-slate identity as the dashboard. Self-hosted Fira type.
+   ========================================================================== */
+@font-face{font-family:'Fira Sans';font-style:normal;font-weight:400;font-display:swap;src:url('/fonts/fira-sans-latin-400-normal.woff2') format('woff2')}
+@font-face{font-family:'Fira Sans';font-style:normal;font-weight:500;font-display:swap;src:url('/fonts/fira-sans-latin-500-normal.woff2') format('woff2')}
+@font-face{font-family:'Fira Sans';font-style:normal;font-weight:600;font-display:swap;src:url('/fonts/fira-sans-latin-600-normal.woff2') format('woff2')}
+@font-face{font-family:'Fira Code';font-style:normal;font-weight:400;font-display:swap;src:url('/fonts/fira-code-latin-400-normal.woff2') format('woff2')}
+@font-face{font-family:'Fira Code';font-style:normal;font-weight:500;font-display:swap;src:url('/fonts/fira-code-latin-500-normal.woff2') format('woff2')}
+
+:root{
+  --canvas:#0a0e15;
+  --surface:#111826;
+  --surface-2:#161f30;
+  --surface-3:#1d2839;
+  --border:#222c40;
+  --border-strong:#31405c;
+  --text-1:#e8edf6;
+  --text-2:#93a3bc;
+  --text-3:#5f7089;
+  --accent-soft:rgba(96,140,255,.14);
+  --font-ui:'Fira Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --font-mono:'Fira Code','SFMono-Regular',Consolas,monospace;
+}
+body{font-family:var(--font-ui);letter-spacing:.1px}
+code,pre,kbd,.mono{font-family:var(--font-mono)}
+
+/* Composer: floating console input with accent halo */
+.ai-chat textarea, .ai-chat input, .ai-chat select{border-radius:12px;border-color:var(--border-strong);transition:border-color 150ms cubic-bezier(.22,.61,.36,1),box-shadow 150ms cubic-bezier(.22,.61,.36,1)}
+.ai-chat textarea:focus, .ai-chat input:focus, .ai-chat select:focus{box-shadow:0 0 0 4px var(--accent-soft);border-color:var(--accent)}
+
+/* Message flow: assistant = surface block with accent rule; user = tinted bubble */
+.msg-enter{animation:msg-in 180ms cubic-bezier(.22,.61,.36,1)}
+@keyframes msg-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* Tool drawers / agent steps: console timeline feel */
+details{border-radius:12px;border-color:var(--border)}
+summary{border-radius:10px}
+summary:hover{background:var(--surface-2)}
+
+/* Model chips + switches */
+.pill,.badge,[class*="chip"]{border-radius:99px}
+[role="menuitemcheckbox"],.switch-row{border-radius:12px}
+.switch-track{border-radius:99px}
+.switch-thumb{border-radius:99px}
+
+/* Buttons */
+.primary-btn,button[class*="primary"],#ai-drawer-send{border-radius:12px;font-weight:600;transition:background 140ms ease,transform 120ms cubic-bezier(.22,.61,.36,1),box-shadow 140ms ease}
+#ai-drawer-send:hover{box-shadow:0 6px 20px rgba(79,140,255,.3)}
+#ai-drawer-send:active{transform:translateY(1px) scale(.99)}
+
+/* Popover menus: glass depth */
+.popover-menu,.cmdk-box{backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.5),0 4px 12px rgba(0,0,0,.3)}
+
+/* Scrollbars */
+.ai-chat ::-webkit-scrollbar{width:10px;height:10px}
+.ai-chat ::-webkit-scrollbar-thumb{background:rgba(90,106,132,.45);border-radius:99px;border:2px solid transparent;background-clip:content-box}
+.ai-chat *{scrollbar-width:thin;scrollbar-color:rgba(90,106,132,.45) transparent}
+
+/* Streaming caret + status bar keep accent */
+.stream-dot,.live{color:var(--ok)}
+
+@media(prefers-reduced-motion:reduce){
+  .msg-enter{animation:none}
+  #ai-drawer-send,.primary-btn{transition:none}
+  .popover-menu,.cmdk-box{backdrop-filter:none;-webkit-backdrop-filter:none}
+}

@@ -4048,3 +4048,185 @@ html[data-theme=dark] ::-webkit-scrollbar-thumb{background:rgba(85,100,125,.55);
 
 /* Empty-state action button */
 .empty-action{margin-top:4px}
+
+/* ==========================================================================
+   CP-PANEL REDESIGN — "Mission Console" (December 2026)
+   Full visual identity: graphite-slate base, Fira Sans/Fira Code type,
+   surface-step elevation, glass chrome, data-sheet tables, stagger motion.
+   Accent presets and density modes continue to work — this layer redefines
+   everything around them. Motion: transform/opacity only, reduced-motion safe.
+   ========================================================================== */
+
+/* --- Self-hosted typography (CSP: font-src 'self') --- */
+@font-face{font-family:'Fira Sans';font-style:normal;font-weight:400;font-display:swap;src:url('/fonts/fira-sans-latin-400-normal.woff2') format('woff2')}
+@font-face{font-family:'Fira Sans';font-style:normal;font-weight:500;font-display:swap;src:url('/fonts/fira-sans-latin-500-normal.woff2') format('woff2')}
+@font-face{font-family:'Fira Sans';font-style:normal;font-weight:600;font-display:swap;src:url('/fonts/fira-sans-latin-600-normal.woff2') format('woff2')}
+@font-face{font-family:'Fira Sans';font-style:normal;font-weight:700;font-display:swap;src:url('/fonts/fira-sans-latin-700-normal.woff2') format('woff2')}
+@font-face{font-family:'Fira Code';font-style:normal;font-weight:400;font-display:swap;src:url('/fonts/fira-code-latin-400-normal.woff2') format('woff2')}
+@font-face{font-family:'Fira Code';font-style:normal;font-weight:500;font-display:swap;src:url('/fonts/fira-code-latin-500-normal.woff2') format('woff2')}
+@font-face{font-family:'Fira Code';font-style:normal;font-weight:600;font-display:swap;src:url('/fonts/fira-code-latin-600-normal.woff2') format('woff2')}
+
+/* --- Token redefinition: graphite-slate "console" palette --- */
+:root{
+  color-scheme:light;
+  --bg:#eef1f6;
+  --surface:#ffffff;
+  --surface-alt:#f6f8fb;
+  --surface-raised:#ffffff;
+  --surface-sunken:#e7ebf2;
+  --text:#16202e;
+  --muted:#5b6b80;
+  --line:#dde3ec;
+  --line-strong:#c6cfdd;
+  --green:#0e9f6e;--green-soft:#e3f6ef;
+  --red:#dc3d43;--red-soft:#fdeced;
+  --amber:#c77f10;--amber-soft:#fdf3e0;
+  --blue-soft:#e9f0ff;
+  --sidebar:#0c1220;
+  --shadow-card:0 1px 2px rgba(15,23,42,.05),0 2px 6px rgba(15,23,42,.05);
+  --shadow-pop:0 24px 64px rgba(10,16,28,.22),0 4px 12px rgba(10,16,28,.10);
+  --ring-soft:rgba(66,104,237,.20);
+  --radius-sm:8px;--radius-md:10px;--radius-lg:16px;
+  --radius:14px;
+  --glass-chrome:rgba(255,255,255,.82);
+  --font-ui:'Fira Sans',Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+  --font-data:'Fira Code','SFMono-Regular',Consolas,'Liberation Mono',monospace;
+}
+html[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#0b0f16;
+  --surface:#121826;
+  --surface-alt:#0f1522;
+  --surface-raised:#18202f;
+  --surface-sunken:#0d1220;
+  --text:#e6ecf5;
+  --muted:#8ea0b8;
+  --line:#232d40;
+  --line-strong:#33405a;
+  --green:#34d399;--green-soft:rgba(52,211,153,.12);
+  --red:#f87171;--red-soft:rgba(248,113,113,.12);
+  --amber:#fbbf24;--amber-soft:rgba(251,191,36,.12);
+  --blue-soft:rgba(96,140,255,.14);
+  --shadow-card:none;
+  --shadow-pop:0 24px 64px rgba(0,0,0,.55),0 6px 16px rgba(0,0,0,.35);
+  --ring-soft:rgba(155,181,255,.26);
+  --glass-chrome:rgba(13,19,31,.78);
+}
+@media(prefers-color-scheme:dark){
+  html:not([data-theme=light]){
+    color-scheme:dark;
+    --bg:#0b0f16;--surface:#121826;--surface-alt:#0f1522;--surface-raised:#18202f;--surface-sunken:#0d1220;
+    --text:#e6ecf5;--muted:#8ea0b8;--line:#232d40;--line-strong:#33405a;
+    --green:#34d399;--green-soft:rgba(52,211,153,.12);--red:#f87171;--red-soft:rgba(248,113,113,.12);
+    --amber:#fbbf24;--amber-soft:rgba(251,191,36,.12);--blue-soft:rgba(96,140,255,.14);
+    --shadow-card:none;--glass-chrome:rgba(13,19,31,.78);
+  }
+}
+
+/* --- Base typography --- */
+body{font-family:var(--font-ui);font-size:13.5px;line-height:1.55;letter-spacing:.1px}
+h1{font-weight:700;letter-spacing:-.9px}
+h2{font-weight:600;letter-spacing:-.2px}
+h3{font-weight:600}
+.mono,code,pre,td code{font-family:var(--font-data)}
+.metric-value,.metric-foot,.table-footer,.info-row strong{font-variant-numeric:tabular-nums}
+
+/* --- Sidebar: deep console rail with grouped sections --- */
+#sidebar{background:var(--sidebar);border-right:1px solid rgba(255,255,255,.04)}
+.brand{padding:22px 20px 24px}
+.brand-symbol{background:var(--primary,#4770f0);border-radius:10px}
+nav{padding:0 12px;gap:2px}
+nav button{border-radius:var(--radius-sm);padding:10px 13px;font-weight:500;color:#8b99b0;margin-inline:2px}
+nav button:hover{background:rgba(255,255,255,.05);color:#e8eefc}
+nav button.active{background:rgba(255,255,255,.07);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+nav button.active .icon{color:var(--primary,#9bb5ff)}
+nav button.active::before{left:-14px;top:8px;bottom:8px;width:3px;border-radius:0 4px 4px 0;background:var(--primary,#9bb5ff)}
+.nav-label{padding:18px 22px 8px;text-transform:uppercase;letter-spacing:1.6px;font-size:8.5px;color:#5b6a84}
+.nav-count{background:rgba(255,255,255,.1);color:#c7d7ff}
+.server-selector{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.08)}
+.aside-footer{background:rgba(0,0,0,.25);border-top:1px solid rgba(255,255,255,.05)}
+
+/* --- Header: glass chrome --- */
+#panel-header{height:60px;background:var(--glass-chrome);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:30}
+@media(max-width:700px){#panel-header{height:56px}}
+
+/* --- Page canvas + entrance stagger (transform/opacity only) --- */
+.page-body{padding-top:26px}
+.card{border-radius:var(--radius-lg);box-shadow:var(--shadow-card);border-color:var(--line);animation:card-stagger .4s var(--ease-out,cubic-bezier(.22,.61,.36,1)) backwards}
+.card:nth-child(1){animation-delay:.02s}.card:nth-child(2){animation-delay:.06s}.card:nth-child(3){animation-delay:.1s}.card:nth-child(4){animation-delay:.14s}.card:nth-child(5){animation-delay:.18s}.card:nth-child(n+6){animation-delay:.22s}
+@keyframes card-stagger{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+html[data-theme=dark] .card{border-color:var(--line);background:var(--surface)}
+html[data-theme=dark] .card:hover{box-shadow:none}
+.metric-grid .card,.overview-chart-grid .card,.overview-bottom-grid .card,.dashboard-columns .card{animation-delay:inherit}
+
+/* --- Metric tiles: quiet chrome, loud numbers --- */
+.metric{min-height:150px;padding:18px 20px}
+.metric-icon{border-radius:var(--radius-md);width:30px;height:30px}
+.metric-value{font-size:31px;font-weight:700;letter-spacing:-1px}
+.meter{height:5px;border-radius:99px;background:var(--surface-sunken);box-shadow:none}
+.meter-fill{border-radius:99px}
+
+/* --- Buttons: console controls --- */
+.button,button:not([class]){border-radius:var(--radius-md);padding:9px 16px;font-weight:600;letter-spacing:.1px}
+.button.small{padding:6px 12px;border-radius:var(--radius-sm)}
+.button.secondary{border-color:var(--line-strong);box-shadow:0 1px 2px rgba(15,23,42,.06)}
+.button.danger{box-shadow:0 1px 2px rgba(220,61,67,.25)}
+.icon-button{border-radius:var(--radius-md)}
+
+/* --- Inputs --- */
+input,select,textarea{border-radius:var(--radius-md);border-color:var(--line-strong);padding:10px 12px;transition:border-color .15s var(--ease-out,cubic-bezier(.22,.61,.36,1)),box-shadow .15s var(--ease-out,cubic-bezier(.22,.61,.36,1))}
+input:focus,select:focus,textarea:focus{box-shadow:0 0 0 4px var(--primary-soft,var(--ring-soft))}
+.search-box{border-radius:var(--radius-md);background:var(--surface-alt)}
+
+/* --- Tables: data sheets (no cell grid, hover tick, sticky header) --- */
+table{font-size:12px}
+th{background:var(--surface);text-transform:uppercase;letter-spacing:.6px;font-size:9.5px;color:var(--muted);border-bottom:1px solid var(--line-strong);padding:12px 20px;position:sticky;top:0;z-index:2}
+td{padding:14px 20px;border-bottom:1px solid var(--line);color:var(--text);opacity:.88}
+tbody tr{position:relative}
+tbody tr:hover{background:var(--surface-alt)}
+tbody tr:hover td:first-child{box-shadow:inset 3px 0 0 var(--primary,#5278ed)}
+.management-table th,.management-table td{padding-block:13px}
+
+/* --- Pills & badges: dot language --- */
+.pill{border-radius:99px;padding:4px 10px;font-weight:600;font-size:10.5px}
+.pill::before{content:'';width:5px;height:5px;border-radius:99px;background:currentColor;opacity:.85}
+.pill.blue::before,.pill.green::before{opacity:1}
+.badge{border-radius:99px}
+
+/* --- Tabs --- */
+.tab{font-weight:500;padding-bottom:12px}
+.tab.active{font-weight:600}
+
+/* --- Modals: glass over depth --- */
+.modal{border-radius:20px;border-color:var(--line);box-shadow:var(--shadow-pop)}
+.modal::backdrop{background:rgba(6,10,18,.55);backdrop-filter:blur(6px)}
+.modal .modal-head{padding:20px 24px}
+.modal-body{padding:26px 24px}
+
+/* --- Notices, toasts, empty states --- */
+.notice{border-radius:var(--radius-md);border-width:1px}
+#message{border-radius:var(--radius-md);box-shadow:var(--shadow-pop);border-left-width:3px}
+.empty{border:1px dashed var(--line-strong);border-radius:var(--radius-md);background:transparent}
+
+/* --- Terminal: real console feel --- */
+.terminal{border-radius:var(--radius-md);border-color:#1e2839;background:#0a0f1a}
+.terminal pre{font-family:var(--font-data)}
+
+/* --- Charts --- */
+.chart-cpu{stroke:var(--primary,#5278ed)}
+.chart-grid{opacity:.7}
+
+/* --- Scrollbars match the rail --- */
+::-webkit-scrollbar-thumb{background:rgba(120,138,164,.35)}
+html[data-theme=dark] ::-webkit-scrollbar-thumb{background:rgba(90,106,132,.45)}
+
+/* --- AI chat drawer + palette: glass --- */
+.cmdk-box{border-radius:var(--radius-lg);box-shadow:var(--shadow-pop)}
+
+/* --- Reduced motion: kill stagger + all decorative motion --- */
+@media(prefers-reduced-motion:reduce){
+  .card{animation:none}
+  #panel-header{backdrop-filter:none;-webkit-backdrop-filter:none}
+  .meter-fill{box-shadow:none}
+  nav button.active::before{box-shadow:none}
+}
