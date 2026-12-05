@@ -443,19 +443,17 @@ function initNavTree(){
 
   function apply(){
     const col=collapsed(),sec=sections(),activeView=document.body.dataset.view||'';
-    let purged=false;
     for(const sub of nav.querySelectorAll('[class$="-subnav"]')){
       const view=(sub.className.match(/([a-z-]+)-subnav/)||[])[1];
       const link=parentLinkFor(view);if(!link)continue;
-      // The section you are in is always expanded; a stale collapse would
-      // hide the very page you are looking at.
-      if(activeView===view&&col[view]){delete col[view];purged=true;}
+      // Explicit collapse is respected even on the active section; navigating
+      // into a section clears its collapse (handled in the click delegate).
+      void activeView;
       const show=!col[view];
       sub.classList.toggle('nav-open',show);
       sub.classList.toggle('nav-closed',!show);
       link.setAttribute('aria-expanded',show?'true':'false');
     }
-    if(purged)navSave(NAV_TREE_KEY,col);
     for(const label of nav.querySelectorAll('.nav-group-label[data-section]')){
       const body=document.getElementById(label.getAttribute('aria-controls'));if(!body)continue;
       const hide=sec[label.dataset.section]===true;
