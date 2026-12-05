@@ -4329,8 +4329,8 @@ body[data-view=ai-engine] .system-status-strip { background: var(--surface-alt);
 .nav-group-label:first-of-type{margin-top:0;border-top:0;padding-top:4px}
 
 /* --- Subnav children: indented tree with connector rail --- */
-.docker-subnav,.website-subnav,.database-subnav,.ftp-subnav,.ai-engine-subnav,.monitoring-subnav,.network-subnav,.system-subnav,.git-subnav{
-  display:grid;gap:1px;margin:2px 0 6px;padding:2px 0 2px 10px;position:relative
+.docker-subnav,.website-subnav,.database-subnav,.ftp-subnav,.ai-engine-subnav,.monitoring-subnav,.network-subnav,.system-subnav,.security-subnav,.git-subnav{
+  gap:1px;margin:2px 0 6px;padding:2px 0 2px 10px;position:relative
 }
 .docker-subnav::before,.website-subnav::before,.database-subnav::before,.ftp-subnav::before,.ai-engine-subnav::before,.monitoring-subnav::before,.network-subnav::before,.system-subnav::before,.git-subnav::before{
   content:'';position:absolute;left:22px;top:4px;bottom:4px;width:1px;background:rgba(255,255,255,.07)
@@ -4403,3 +4403,27 @@ html[data-theme=dark] .ai-assistant-toggle{box-shadow:0 10px 30px rgba(0,0,0,.5)
 .auth-form-wrap input{border-radius:12px}
 .auth-form-wrap .button{border-radius:12px}
 .auth-brand{letter-spacing:-.3px}
+
+/* ==========================================================================
+   COLLAPSIBLE NAVIGATION TREE (December 2026)
+   Main menus and grouped sections expand/collapse; state persists.
+   ========================================================================== */
+.nav-section-body{display:grid;gap:2px}
+.nav-section-body[hidden]{display:none}
+button.nav-group-label{width:100%;display:flex;align-items:center;gap:8px;background:none;border:0;cursor:pointer;color:#5c6b85;text-align:left;font:inherit;font-size:9px;letter-spacing:1.8px;font-weight:700;text-transform:uppercase;padding:20px 18px 8px 24px;border-radius:var(--radius-sm);transition:color .12s ease}
+button.nav-group-label:hover{color:#aab8d0}
+button.nav-group-label:first-of-type{padding-top:4px;margin-top:0;border-top:0}
+.nav-group-name{flex:1}
+.nav-tree-chevron{display:inline-flex;margin-left:auto;transition:transform .16s cubic-bezier(.22,.61,.36,1);color:currentColor;opacity:.6}
+button.nav-group-label .nav-tree-chevron{margin-left:6px}
+[aria-expanded="true"]>.nav-tree-chevron{transform:rotate(90deg)}
+.nav-tree-toggle{cursor:pointer;padding:2px;border-radius:5px}
+.nav-tree-toggle:hover{opacity:1;background:rgba(255,255,255,.06)}
+/* Tree visibility states (override the legacy body[data-view] auto rules) */
+[class$="-subnav"].nav-open{display:grid}
+[class$="-subnav"].nav-closed{display:none}
+body.nav-icons-only [class$="-subnav"]{display:none}
+
+@media(prefers-reduced-motion:reduce){
+  .nav-tree-chevron{transition:none}
+}

@@ -389,7 +389,117 @@ async function appearancePage(){
   notify('Default appearance restored.');
  });
 }
-icons();startTaskMonitor();startAutomaticUpdates();initAiAssistant();initCommandPalette();applyAppearanceSettings();
+
+// ==========================================================================
+// Collapsible navigation tree: main menus + submenus, grouped sections.
+// State persists in localStorage; navigating into a section always expands it.
+// ==========================================================================
+const NAV_TREE_KEY='panel-nav-tree',NAV_SECTIONS_KEY='panel-nav-sections';
+const NAV_CHEV='<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+function navJSON(key){try{const v=JSON.parse(localStorage.getItem(key));return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch{return{}}}
+function navSave(key,value){try{localStorage.setItem(key,JSON.stringify(value))}catch{}}
+function subnavFor(view){return document.querySelector(`.${view}-subnav, .security-subnav[data-owner="${view}"]`)||[...document.querySelectorAll('#sidebar nav [class$="-subnav"]')].find(el=>el.classList.contains(`${view}-subnav`));}
+function parentLinkFor(view){return document.querySelector(`#sidebar nav .nav-link[data-view="${view}"]:not(.nav-child)`);}
+
+function initNavTree(){
+  const nav=document.querySelector('#sidebar nav');
+  if(!nav||nav.dataset.treeReady)return;
+  nav.dataset.treeReady='1';
+
+  // 1) Wrap each labelled group into a collapsible section.
+  [...nav.querySelectorAll('.nav-group-label')].forEach((label,index)=>{
+    if(label.tagName!=='BUTTON'){
+      const btn=document.createElement('button');
+      btn.type='button';btn.className='nav-group-label';
+      btn.dataset.section=label.textContent.trim().toLowerCase().replace(/[^a-z0-9]+/g,'-');
+      btn.innerHTML=`<span class="nav-group-name">${esc(label.textContent)}</span><span class="nav-tree-chevron">${NAV_CHEV}</span>`;
+      label.replaceWith(btn);label=btn;
+    }
+    const name=label.dataset.section;
+    const body=document.createElement('div');
+    body.className='nav-section-body';body.id=`nav-section-${index}`;
+    label.setAttribute('aria-controls',body.id);
+    let next=label.nextElementSibling;
+    while(next&&!next.classList.contains('nav-group-label')){const take=next;next=next.nextElementSibling;body.appendChild(take);}
+    label.after(body);
+  });
+
+  // 2) Add chevron toggles to parent links that own a subnav.
+  [...nav.querySelectorAll('.nav-link[data-view]:not(.nav-child)')].forEach(link=>{
+    const sub=subnavFor(link.dataset.view);
+    if(!sub)return;
+    if(!sub.id)sub.id=`subnav-${link.dataset.view}`;
+    if(link.querySelector('.nav-tree-chevron'))return;
+    const chev=document.createElement('span');
+    chev.className='nav-tree-chevron nav-tree-toggle';
+    chev.dataset.for=link.dataset.view;
+    chev.innerHTML=NAV_CHEV;
+    link.appendChild(chev);
+    link.setAttribute('aria-controls',sub.id);
+  });
+
+  const collapsed=()=>navJSON(NAV_TREE_KEY);
+  const sections=()=>navJSON(NAV_SECTIONS_KEY);
+
+  function apply(){
+    const col=collapsed(),sec=sections(),activeView=document.body.dataset.view||'';
+    let purged=false;
+    for(const sub of nav.querySelectorAll('[class$="-subnav"]')){
+      const view=(sub.className.match(/([a-z-]+)-subnav/)||[])[1];
+      const link=parentLinkFor(view);if(!link)continue;
+      // The section you are in is always expanded; a stale collapse would
+      // hide the very page you are looking at.
+      if(activeView===view&&col[view]){delete col[view];purged=true;}
+      const show=!col[view];
+      sub.classList.toggle('nav-open',show);
+      sub.classList.toggle('nav-closed',!show);
+      link.setAttribute('aria-expanded',show?'true':'false');
+    }
+    if(purged)navSave(NAV_TREE_KEY,col);
+    for(const label of nav.querySelectorAll('.nav-group-label[data-section]')){
+      const body=document.getElementById(label.getAttribute('aria-controls'));if(!body)continue;
+      const hide=sec[label.dataset.section]===true;
+      body.hidden=hide;label.setAttribute('aria-expanded',hide?'false':'true');
+    }
+  }
+
+  function toggleSubnav(view,force){
+    const col=collapsed();
+    const isCol=col[view]===true;
+    const next=typeof force==='boolean'?force:(activeIs(view)?!isCol:isCol);
+    if(next)col[view]=true;else delete col[view];
+    navSave(NAV_TREE_KEY,col);apply();
+  }
+  function activeIs(view){return document.body.dataset.view===view;}
+  function toggleSection(name,force){
+    const sec=sections();
+    const hide=typeof force==='boolean'?force:sec[name]!==true?true:false;
+    if(hide)sec[name]=true;else delete sec[name];
+    navSave(NAV_SECTIONS_KEY,sec);apply();
+  }
+
+  // 3) Capture-phase routing: chevron clicks toggle without navigating;
+  //    clicking the already-active parent collapses its submenu.
+  nav.addEventListener('click',e=>{
+    const chev=e.target.closest('.nav-tree-toggle');
+    if(chev){e.preventDefault();e.stopPropagation();toggleSubnav(chev.dataset.for);return;}
+    const group=e.target.closest('.nav-group-label');
+    if(group){e.preventDefault();e.stopPropagation();toggleSection(group.dataset.section);return;}
+    const link=e.target.closest('.nav-link[data-view]:not(.nav-child)');
+    if(link&&subnavFor(link.dataset.view)&&activeIs(link.dataset.view)){
+      const col=collapsed();
+      if(!col[link.dataset.view]){e.preventDefault();e.stopPropagation();toggleSubnav(link.dataset.view,true);return;}
+    }
+    // Normal navigation: let the existing handlers run; expand the target section.
+    if(link&&subnavFor(link.dataset.view)){const col=collapsed();if(col[link.dataset.view]){delete col[link.dataset.view];navSave(NAV_TREE_KEY,col);}}
+  },true);
+
+  // 4) Keep the tree in sync with route changes.
+  new MutationObserver(apply).observe(document.body,{attributes:true,attributeFilter:['data-view']});
+  apply();
+}
+
+icons();startTaskMonitor();startAutomaticUpdates();initAiAssistant();initCommandPalette();applyAppearanceSettings();initNavTree();
 $$('[data-view]').forEach(b=>b.onclick=()=>{if(!canLeaveWebsite())return;if(b.dataset.view==='docker'){dockerTab=b.dataset.dockerNav||dockerTab||'containers';}if(b.dataset.view==='websites'){websiteCategory=b.dataset.websiteNav||'all';websiteTab=b.dataset.websiteTabNav||'sites';}if(b.dataset.view==='databases'){databaseCategory=b.dataset.databaseNav||'all';nativeDatabaseTab='service';}if(b.dataset.view==='monitoring'){monitoringCategory=b.dataset.monitoringNav||monitoringCategory||'console';}if(b.dataset.view==='ai-engine'){aiEngineTab=b.dataset.aiEngineNav||aiEngineTab||'overview';}if(b.dataset.view==='ftp'){ftpTab=b.dataset.ftpNav||ftpTab||'accounts';}if(b.dataset.view==='system'&&b.dataset.systemNav){sub=b.dataset.systemNav;}if(b.dataset.view==='waf'||b.dataset.view==='security'){route('overview');return;}route(b.dataset.view);});window.addEventListener('hashchange',()=>{const before=JSON.stringify([view,sub,dockerTab,websiteCategory,websiteTab,databaseCategory,monitoringCategory,aiEngineTab,ftpTab]);restoreRouteState();if(JSON.stringify([view,sub,dockerTab,websiteCategory,websiteTab,databaseCategory,monitoringCategory,aiEngineTab,ftpTab])!==before)render();});bind('refresh',render);bind('account',async()=>{me=await api('/api/me');account();});bind('logout',async()=>{await post('/api/logout');document.body.classList.remove('nav-open');await login();});bind('theme',()=>{const current=document.documentElement.dataset.theme==='dark'?'light':'dark';applyAppearanceSettings({theme:current});});bind('mobile-menu',toggleSidebar);bind('nav-dismiss',()=>{document.body.classList.remove('nav-open');updateSidebarControl();$('#mobile-menu').focus();});bind('nav-backdrop',()=>{document.body.classList.remove('nav-open');updateSidebarControl();});document.addEventListener('keydown',e=>{if(e.key==='Escape'){document.body.classList.remove('nav-open');updateSidebarControl();}});window.addEventListener('resize',()=>{if($('#resource-chart'))$('#resource-chart').innerHTML=chartMarkup();});document.addEventListener('visibilitychange',()=>{if(!document.hidden&&typeof window.__cpVisibilityRefresh==='function')window.__cpVisibilityRefresh();});initializeSidebar();restoreRouteState();render();
 
 // Apply shared presentation semantics to every resource view, including live rows.
