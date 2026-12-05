@@ -478,10 +478,38 @@ export function createCloudBackup({dataDir}) {
     return {configured: true, bucket: config.bucket, items};
   }
 
+  async function verifyBackups({targets=['panel','databases','websites'],maxAgeHours=48}={}) {
+    const listed=await listBackups();
+    if(!listed.configured) return {ok:false,configured:false,error:'S3 not configured',targets:[]};
+    const now=Date.now();
+    const maxAgeMs=Math.max(1,Number(maxAgeHours)||48)*3600*1000;
+    const byTarget={};
+    for(const it of listed.items||[]){
+      const t=it.target||'other';
+      (byTarget[t] ||= []).push(it);
+    }
+    const checks=(Array.isArray(targets)?targets:['panel','databases','websites']).map(target=>{
+      const items=(byTarget[target]||[]).sort((a,b)=>String(b.lastModified).localeCompare(String(a.lastModified)));
+      const latest=items[0]||null;
+      const ageMs=latest? now - Date.parse(latest.lastModified):null;
+      const fresh=ageMs!==null && ageMs<=maxAgeMs;
+      return {
+        target,
+        ok:Boolean(latest)&&fresh,
+        latest: latest ? {key:latest.key,lastModified:latest.lastModified,sizeBytes:latest.sizeBytes,isEncrypted:latest.isEncrypted} : null,
+        ageHours: ageMs===null?null:Math.round(ageMs/360000)/10,
+        count: items.length,
+        reason: !latest ? 'no_backup_found' : (!fresh ? 'backup_too_old' : 'ok')
+      };
+    });
+    return {ok:checks.every(c=>c.ok),configured:true,checkedAt:new Date().toISOString(),maxAgeHours,checks};
+  }
+
   return {
     readConfig,
     saveConfig,
     runBackup,
-    listBackups
+    listBackups,
+    verifyBackups
   };
 }

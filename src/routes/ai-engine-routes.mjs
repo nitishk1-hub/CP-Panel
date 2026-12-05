@@ -231,6 +231,7 @@ export async function handleAiEngineRoutes({
     }
     req.setTimeout(0);
     res.setTimeout(0);
+    if (typeof audit === 'function') await audit('ai_engine.agent.requested');
     await agentRunner({req, res, body: b, sandbox, knowledge, telemetryBlock, actor: user.username, ownerKey});
     return true;
   }

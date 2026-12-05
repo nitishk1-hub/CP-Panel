@@ -99,6 +99,8 @@ export async function createTasks({ dataDir, clock = () => Date.now() } = {}) {
         ...(old.externalKey
           ? { externalKey: String(old.externalKey), external: !!old.external }
           : {}),
+        ...(old.idempotencyKey ? { idempotencyKey: String(old.idempotencyKey).slice(0,200) } : {}),
+        ...(old.meta && typeof old.meta === 'object' ? { meta: old.meta } : {}),
         startedAt: old.startedAt || null,
         finishedAt: old.finishedAt || null,
         ...(["native-database-plan", "readiness-repair-plan"].includes(
@@ -167,8 +169,10 @@ export async function createTasks({ dataDir, clock = () => Date.now() } = {}) {
       });
   }
   return {
-    start(title, task, { action, meta } = {}) {
+    start(title, task, { action, meta, idempotencyKey } = {}) {
       if (closed) throw bad("The task runner is shutting down", 503);
+      const key=idempotencyKey?String(idempotencyKey).slice(0,200):'';
+      if(key){const existing=[...jobs.values()].find(j=>j.idempotencyKey===key && (ongoing(j.state)||j.state==='succeeded'));if(existing)return structuredClone(existing);}
       if ([...jobs.values()].filter((j) => ongoing(j.state)).length >= 25)
         throw bad("The task queue is full; wait for current operations", 429);
       const job = {
@@ -178,6 +182,7 @@ export async function createTasks({ dataDir, clock = () => Date.now() } = {}) {
         output: "",
         createdAt: stamp(),
         startedAt: null,
+        ...(key?{idempotencyKey:key}:{ }),
         finishedAt: null,
         cancelRequested: false,
         ...(meta && typeof meta === "object" ? { meta: structuredClone(meta) } : {}),

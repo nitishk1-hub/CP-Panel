@@ -209,6 +209,11 @@ export function createCronManager({dataDir, cloudBackup, dockerMaintenance, acme
       } else if (task.type === 'docker_cleanup' && dockerMaintenance) {
         const res = await exec('docker', ['system', 'prune', '-f'], {timeout: 300000});
         output = (res.stdout || res.stderr).slice(-1000);
+      } else if (task.type === 'backup_verify' && cloudBackup) {
+        const opts = task.command ? JSON.parse(task.command) : {};
+        const res = await cloudBackup.verifyBackups(opts);
+        output = JSON.stringify(res);
+        if (res && res.ok === false) exitCode = 1;
       } else if (task.type === 'ssl_renew' && acmeClient) {
         if (typeof acmeClient.renewDue === 'function') {
           const res = await acmeClient.renewDue();
@@ -295,6 +300,7 @@ export function createCronManager({dataDir, cloudBackup, dockerMaintenance, acme
     },
     async create(data) {
       if (!data.name || !data.schedule || !data.type) throw bad('Provide name, schedule, and type');
+      if (!['shell','backup','docker_cleanup','ssl_renew','backup_verify'].includes(data.type)) throw bad(`Unsupported task type: ${data.type}`, 400);
       if (!validateCronSchedule(data.schedule)) throw bad(`Invalid cron schedule: "${data.schedule}"`, 400);
       if (data.timezone) {
         try { new Intl.DateTimeFormat('en-US', {timeZone: data.timezone}); } catch { throw bad(`Invalid timezone: "${data.timezone}"`, 400); }
