@@ -18,7 +18,7 @@ export async function createAIAccess({dataDir,identity,clock=()=>Date.now()}){
  // Endpoints whose GET responses contain credentials, private keys or audit data.
  // AI credentials never receive these even with the read scope: machine integrations
  // must not be able to exfiltrate panel secrets or replay audit trails.
- const aiReadDenyList=['/api/operations/secrets','/api/audit','/api/audit/verify','/api/ai-engine/keys','/api/wireguard','/api/wireguard/','/api/ftp/status','/api/ftp/config','/api/grafana/settings','/api/panel-address'];
+ const aiReadDenyList=['/api/operations/secrets','/api/audit','/api/audit/verify','/api/audit/export','/api/timeline','/api/ai-engine/keys','/api/wireguard','/api/wireguard/','/api/ftp/status','/api/ftp/config','/api/grafana/settings','/api/panel-address','/api/notifications/config','/api/notifications/history'];
  function requiresPerson(pathname){return aiReadDenyList.some(entry=>pathname===entry||pathname.startsWith(entry+'/'));}
  export function authorizeAI(connection,method,pathname){
  if(!pathname.startsWith('/api/')||/^\/api\/(?:login|logout|auth|account|sso|vault)(?:\/|$)/.test(pathname)||pathname==='/api/panel-access'||pathname==='/api/panel-access/probe'||pathname==='/api/host/setup'||pathname==='/api/terminal/session'||pathname.startsWith('/api/ai/connections')||pathname.startsWith('/api/ai/oauth'))throw bad('This operation requires a signed-in person',403);

@@ -148,7 +148,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
   const webEngine=webEngineService||createWebEngine({dataDir});
   const databases=databaseService||createDatabases();
   const registries=registryService||createDockerRegistries({dataDir});
-  const threat=threatSecurityService||createThreatSecurity({dataDir});
+  const threat=threatSecurityService||createThreatSecurity({dataDir,notify:(p)=>notifications.dispatchAlert(p)});
   const securityCenter=securityCenterService||createSecurityCenter({dataDir,threat});
   const securityLimits=new Map();
   const workspace=dockerWorkspace||createDockerWorkspace({dataDir});
