@@ -101,3 +101,10 @@
 - Health: `{"status":"ready","build":"fd45331fda47"}`
 - Sandbox: `127.0.0.1:17420`; VM SSH port `17422`; models in `/home/cyber/CyberPross/CP-LGB/models/`
 - Node: `v24.22.3`; npm: `11.19.1`; 20 CPU cores, 30 GiB RAM, 1.8T disk (221G used)
+
+### CP-LGB engine tuning (2026-12-05)
+- `/etc/cp-lgb/config.toml` cpu worker: context_size=32768, parallel_slots=2 (→ 16384 per slot), cache_reuse=8192 (llama-server --cache-reuse, maps in rust-bridge/src/worker.rs:532)
+- scheduler: request_timeout_secs=600 (CPU prefill ~25 tok/s at multi-k prompts), queue_timeout_secs=120
+- All worker contexts raised (cpu/deep/uncensored 16384→32768 total; gpu 4096; hybrid/uncensored-fast 8192)
+- OpenCode config with all lanes: docs/opencode-cyberpross.json (per-slot limits must match: context ≤16384 for cp-lgb lanes)
+- Verified: first 7.3k-token prompt 282s, subsequent same-prefix requests ~4s with cached_tokens≈99% even with interleaved small clients
