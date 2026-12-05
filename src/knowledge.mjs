@@ -580,12 +580,26 @@ export function createKnowledgeBase({
     };
   }
 
+  function lexicalOverlapScore(queryText, hitText) {
+    const q = new Set(tokenizeQuery(queryText).filter(t=>t.length>=2));
+    if (!q.size) return 0;
+    const hay = String(hitText||'').toLowerCase();
+    let n=0; for (const t of q) if (hay.includes(t)) n++;
+    return n / q.size;
+  }
+
   async function searchHybrid(query, {limit = 4, category = '', maxChars = 2800} = {}) {
     const t0 = Date.now();
-    const bm25 = search(query, {limit, category, maxChars});
+    const bm25 = search(query, {limit: Math.max(limit, 6), category, maxChars});
     const database = openDb();
     const cached = loadVectorCache(database);
-    if (!cached.length) return {...bm25, hybrid: false};
+    if (!cached.length) {
+      // Lightweight lexical rerank when no embeddings are available.
+      const reranked = [...bm25.hits].map((h,i)=>({ ...h, _rr: (1/(10+i)) + (0.35*lexicalOverlapScore(query, `${h.title} ${h.snippet||''}`)) }))
+        .sort((a,b)=>b._rr-a._rr).slice(0, Math.max(1, Math.min(12, Number(limit)||4)))
+        .map(({_rr,...h})=>({ ...h, score: Number(_rr.toFixed(4)), matchType: h.matchType || 'bm25+lexical' }));
+      return {...bm25, hits: reranked, hybrid: false, reranked: true};
+    }
 
     const qVecs = await embedTexts([String(query || '').slice(0, 600)], {timeoutMs: 2000});
     const qVec = qVecs?.[0];
@@ -644,25 +658,32 @@ export function createKnowledgeBase({
       }
     });
 
-    const ranked = [...fused.values()].sort((a, b) => b.score - a.score).slice(0, lim);
+    // Rerank fused candidates by lexical overlap with the query (cheap, local, no model).
     const getBody = database.prepare('SELECT body FROM chunks_fts WHERE doc_path = ? AND chunk_index = ? LIMIT 1');
+    const ranked = [...fused.values()].map(r => {
+      const row = getBody.get(r.doc_path, r.chunk_index);
+      const body = row?.body || '';
+      const overlap = lexicalOverlapScore(query, `${r.title} ${body.slice(0, 500)}`);
+      const rerank = (r.score * 0.75) + (overlap * 0.35);
+      return {...r, body, rerank, overlap};
+    }).sort((a, b) => b.rerank - a.rerank).slice(0, lim);
+
     let context = '';
     const hits = [];
     for (const r of ranked) {
-      const row = getBody.get(r.doc_path, r.chunk_index);
-      if (!row?.body) continue;
+      if (!r.body) continue;
       const header = `### [${r.category}] ${r.title} (${r.doc_path})`;
       const remaining = maxLen - context.length - header.length - 6;
       if (remaining < 120) break;
-      const snippet = row.body.length > remaining ? row.body.slice(0, remaining) + '…' : row.body;
+      const snippet = r.body.length > remaining ? r.body.slice(0, remaining) + '…' : r.body;
       context += (context ? '\n\n' : '') + `${header}\n${snippet}`;
       hits.push({
         title: r.title,
         category: r.category,
         path: r.doc_path,
         chunk: r.chunk_index,
-        score: Number(r.score.toFixed(4)),
-        matchType: r.source,
+        score: Number(r.rerank.toFixed(4)),
+        matchType: r.source === 'bm25' ? 'bm25+lexical' : (r.source === 'hybrid' ? 'hybrid+lexical' : r.source),
         snippet
       });
     }
