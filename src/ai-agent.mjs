@@ -84,7 +84,10 @@ export async function runAgentStream({
   }
   const actionRequest = lastMsg.role === 'user' && isActionRequest(lastMsg.content);
   // Plan preview mode: tools report intended actions without executing them.
-  const dryRun = body.dryRun === true;
+  // Approval gate: action requests require an explicit confirm (or plan preview) before execution.
+  const requestedDryRun = body.dryRun === true;
+  const approvalRequired = actionRequest && !requestedDryRun && body.confirm !== true;
+  const dryRun = requestedDryRun || approvalRequired;
   // Configurable budgets (safe caps). Higher defaults for agent mode; dry-run gets a bit more room to plan.
   const maxSteps = Math.max(1, Math.min(16, Number(body.maxSteps) || (dryRun ? 8 : 6)));
   const maxTokens = Math.max(256, Math.min(2048, Number(body.maxTokens) || 768));
@@ -422,7 +425,10 @@ ${dryRun ? '- PLAN PREVIEW MODE: tools will NOT execute. Each call returns what 
       await callLlm(scratchMessages, {streamToClient: true, maxTokens: 1024});
     }
     if (dryRun && plannedCalls.length && !res.destroyed && !res.writableEnded) {
-      emit({agent_plan: {mode: 'dry-run', steps: plannedCalls.length, calls: plannedCalls, rerun: {dryRun: false}}});
+      emit({agent_plan: {mode: approvalRequired ? 'approval-required' : 'dry-run', steps: plannedCalls.length, calls: plannedCalls, rerun: {dryRun: false, confirm: true}, approvalRequired}});
+    }
+    if (approvalRequired && !plannedCalls.length && !res.destroyed && !res.writableEnded) {
+      emit({agent_plan: {mode: 'approval-required', steps: 0, calls: [], rerun: {dryRun: false, confirm: true}, approvalRequired: true, note: 'No tool plan was produced; confirm to execute.'}});
     }
     if (!res.destroyed && !res.writableEnded) {
       res.write('data: [DONE]\n\n');
