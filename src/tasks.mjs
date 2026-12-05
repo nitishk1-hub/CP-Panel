@@ -121,6 +121,13 @@ export async function createTasks({ dataDir, clock = () => Date.now() } = {}) {
     while (!closed) {
       const job = [...jobs.values()].find((j) => j.state === "queued");
       if (!job) break;
+      if (job.cancelRequested) {
+        job.state = "interrupted";
+        job.finishedAt = stamp();
+        callbacks.delete(job.id);
+        await save().catch(() => {});
+        continue;
+      }
       job.state = "running";
       job.startedAt = stamp();
       try {
@@ -133,7 +140,8 @@ export async function createTasks({ dataDir, clock = () => Date.now() } = {}) {
           if (text) job.output = (job.output + text + "\n").slice(-64000);
           schedule();
         });
-        job.state = "succeeded";
+        job.state = job.cancelRequested ? "interrupted" : "succeeded";
+        if (job.cancelRequested) job.output = (job.output + "\nOperation stopped after cancellation request.").slice(-64000);
       } catch (e) {
         job.state = "failed";
         job.output = (
@@ -159,7 +167,7 @@ export async function createTasks({ dataDir, clock = () => Date.now() } = {}) {
       });
   }
   return {
-    start(title, task, { action } = {}) {
+    start(title, task, { action, meta } = {}) {
       if (closed) throw bad("The task runner is shutting down", 503);
       if ([...jobs.values()].filter((j) => ongoing(j.state)).length >= 25)
         throw bad("The task queue is full; wait for current operations", 429);
@@ -171,6 +179,8 @@ export async function createTasks({ dataDir, clock = () => Date.now() } = {}) {
         createdAt: stamp(),
         startedAt: null,
         finishedAt: null,
+        cancelRequested: false,
+        ...(meta && typeof meta === "object" ? { meta: structuredClone(meta) } : {}),
         ...(["native-database-plan", "readiness-repair-plan"].includes(action)
           ? { action }
           : {}),
@@ -247,6 +257,27 @@ export async function createTasks({ dataDir, clock = () => Date.now() } = {}) {
       const j = jobs.get(id);
       if (!j) throw bad("Task not found", 404);
       return structuredClone(j);
+    },
+    cancel(id) {
+      const j = jobs.get(id);
+      if (!j) throw bad("Task not found", 404);
+      if (!ongoing(j.state)) return structuredClone(j);
+      if (j.state === "queued") {
+        j.cancelRequested = true;
+        j.state = "interrupted";
+        j.finishedAt = stamp();
+        j.output = (j.output + "\nCancelled by operator before execution started.").slice(-64000);
+        callbacks.delete(j.id);
+        schedule();
+        return structuredClone(j);
+      }
+      j.cancelRequested = true;
+      j.output = (j.output + "\nCancellation requested by operator. The running step may finish before stopping.").slice(-64000);
+      schedule();
+      return structuredClone(j);
+    },
+    isCancelRequested(id) {
+      return jobs.get(id)?.cancelRequested === true;
     },
     list() {
       return {

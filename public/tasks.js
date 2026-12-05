@@ -179,7 +179,7 @@ async function showTaskDetails(id) {
   taskPopupId = id;
   openModal(
     j.title,
-    `<div class="modal-body"><div id="task-detail-state">${pill(taskLabel(j.state), taskTone(j.state))}</div><div id="task-detail-progress" class="task-progress detail-heading" ${!taskOngoing(j.state) ? "hidden" : ""}></div><p class="field-help">Created ${esc(taskTime(j.createdAt))}. Closing this window leaves the task running.</p><p id="task-operation-meta" class="field-help">${esc(taskOperationMeta(j))}</p><pre id="task-detail-output" class="task-output"></pre>${j.action === "native-database-plan" ? `<button id="task-review-plan" class="button primary" ${j.state !== "succeeded" ? "hidden" : ""}>Review package plan</button><p class="field-help">Package plans expire after 10 minutes or a panel restart.</p>` : ""}</div><div class="form-actions">${button("task-detail-all", "All tasks", "clock")}</div>`,
+    `<div class="modal-body"><div id="task-detail-state">${pill(taskLabel(j.state), taskTone(j.state))}</div><div id="task-detail-progress" class="task-progress detail-heading" ${!taskOngoing(j.state) ? "hidden" : ""}></div><p class="field-help">Created ${esc(taskTime(j.createdAt))}. Closing this window leaves the task running.</p><p id="task-operation-meta" class="field-help">${esc(taskOperationMeta(j))}</p><pre id="task-detail-output" class="task-output"></pre>${j.action === "native-database-plan" ? `<button id="task-review-plan" class="button primary" ${j.state !== "succeeded" ? "hidden" : ""}>Review package plan</button><p class="field-help">Package plans expire after 10 minutes or a panel restart.</p>` : ""}</div><div class="form-actions">${taskOngoing(j.state)?`<button id="task-cancel-btn" class="button secondary danger" type="button">Cancel task</button>`:""}${button("task-detail-all", "All tasks", "clock")}</div>`,
     "editor",
   );
   $("#task-detail-output").textContent =
@@ -188,6 +188,11 @@ async function showTaskDetails(id) {
     modal.close();
     route("tasks");
   });
+  bind("task-cancel-btn", action(async () => {
+    await api("/api/jobs/cancel", {method:"POST", body: JSON.stringify({id})});
+    notify("Cancellation requested.");
+    await showTaskDetails(id);
+  }));
   bind("task-review-plan", async () => {
     const p = await api(
       "/api/databases/plan?job=" + encodeURIComponent(id),

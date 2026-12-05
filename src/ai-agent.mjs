@@ -83,10 +83,12 @@ export async function runAgentStream({
     }
   }
   const actionRequest = lastMsg.role === 'user' && isActionRequest(lastMsg.content);
-  const maxSteps = Math.max(1, Math.min(6, Number(body.maxSteps) || 5));
-  const concise = body.concise !== false;
   // Plan preview mode: tools report intended actions without executing them.
   const dryRun = body.dryRun === true;
+  // Configurable budgets (safe caps). Higher defaults for agent mode; dry-run gets a bit more room to plan.
+  const maxSteps = Math.max(1, Math.min(16, Number(body.maxSteps) || (dryRun ? 8 : 6)));
+  const maxTokens = Math.max(256, Math.min(2048, Number(body.maxTokens) || 768));
+  const concise = body.concise !== false;
 
   // Give the agent the same attachment text that the chat path accepts.
   const attachments = Array.isArray(body.attachments) ? body.attachments.slice(0, 3) : [];
@@ -162,7 +164,7 @@ ${dryRun ? '- PLAN PREVIEW MODE: tools will NOT execute. Each call returns what 
     ...rawMsgs
   ];
 
-  async function callLlm(messages, {streamToClient = false, maxTokens = 768} = {}) {
+  async function callLlm(messages, {streamToClient = false, maxTokens: callMaxTokens = maxTokens} = {}) {
     const resp = await fetch(`${gatewayUrl.replace(/\/+$/, '')}/api/v1/playground`, {
       method: 'POST',
       headers: {
@@ -174,7 +176,7 @@ ${dryRun ? '- PLAN PREVIEW MODE: tools will NOT execute. Each call returns what 
         model,
         stream: streamToClient,
         temperature: 0.1,
-        max_tokens: maxTokens,
+        max_tokens: callMaxTokens,
         messages
       })
     });
@@ -312,12 +314,13 @@ ${dryRun ? '- PLAN PREVIEW MODE: tools will NOT execute. Each call returns what 
     let lastObservation = '';
     let finalAlreadySent = false;
     let nudged = false;
+    let malformedRetries = 0;
     const seenCalls = new Set();
     const plannedCalls = [];
     for (let step = 1; step <= maxSteps; step++) {
       if (ac.signal.aborted) break;
       emit({agent_step: {step, status: 'thinking', tool: 'planner', label: `Step ${step}: Planning next action…`}});
-      const reply = await callLlm(scratchMessages, {streamToClient: false, maxTokens: 512});
+      const reply = await callLlm(scratchMessages, {streamToClient: false, maxTokens: Math.max(512, Math.min(1024, maxTokens))});
       if (ac.signal.aborted) break;
 
       const toolCall = parseToolCall(reply);
@@ -331,6 +334,17 @@ ${dryRun ? '- PLAN PREVIEW MODE: tools will NOT execute. Each call returns what 
           scratchMessages.push({
             role: 'user',
             content: 'This is an execution request. Do not answer with instructions or proposed commands. Emit exactly one TOOL_CALL: {...} line now to execute the first step inside the isolated VM (use vm_exec, or browse/fetch for a URL).'
+          });
+          continue;
+        }
+        // Repair pass for malformed tool-call-shaped output.
+        if (/["']tool["']\s*:|TOOL_CALL:/i.test(reply) && malformedRetries < 2 && step < maxSteps) {
+          malformedRetries++;
+          emit({agent_step: {step, status: 'thinking', tool: 'planner', label: 'Repairing malformed tool call…'}});
+          scratchMessages.push({role: 'assistant', content: reply || ''});
+          scratchMessages.push({
+            role: 'user',
+            content: 'Your previous message contained a malformed tool call. Reply with ONLY one valid line: TOOL_CALL: {"tool":"vm_exec|browse|interact|fetch|kb_search",...} (valid JSON, no markdown fence, no extra text).'
           });
           continue;
         }
