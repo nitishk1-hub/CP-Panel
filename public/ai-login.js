@@ -22,11 +22,13 @@
   function showError(node, message) {
     node.textContent = message;
     node.classList.remove('hidden');
+    node.closest('form')?.querySelectorAll('input').forEach(i => i.setAttribute('aria-invalid', 'true'));
   }
 
   function clearError(node) {
     node.textContent = '';
     node.classList.add('hidden');
+    node.closest('form')?.querySelectorAll('input').forEach(i => i.removeAttribute('aria-invalid'));
   }
 
   const eyeIcon = document.getElementById('eye-icon');
