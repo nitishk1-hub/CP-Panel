@@ -377,3 +377,30 @@ body { background: var(--canvas); }
 .icon-toggle{border-radius:10px}
 .login-foot,.foot-note{color:var(--text-3);font-size:10.5px}
 @media(prefers-reduced-motion:reduce){.primary-btn,.field input{transition:none}}
+
+/* ==========================================================================
+   FINAL IDENTITY OVERRIDE (December 2026)
+   Supersedes the legacy "Workbench entry" palette so the console identity wins.
+   ========================================================================== */
+:root{
+  --canvas:#0a0f16;
+  --surface:#121a28;
+  --surface-2:#182233;
+  --border:#243146;
+  --border-strong:#35455f;
+  --text-1:#e8edf5;
+  --text-2:#9db0c7;
+  --text-3:#67788f;
+  --accent:#608cff;
+  --accent-hover:#4f7cf5;
+  --accent-soft:rgba(96,140,255,.16);
+}
+body{background:var(--canvas)}
+.login-shell{background:radial-gradient(1200px 600px at 70% -10%,rgba(96,140,255,.09),transparent 60%),var(--canvas)}
+.login-card{background:var(--surface);border:1px solid var(--border);border-radius:20px;box-shadow:0 24px 64px rgba(0,0,0,.45)}
+.login-mark{background:var(--surface-2);color:var(--accent);border:1px solid var(--border-strong)}
+.primary-btn{background:var(--accent);color:#fff}
+.primary-btn:hover:not(:disabled){background:var(--accent-hover)}
+.primary-btn:disabled{opacity:.55}
+.secondary-btn{background:transparent;color:var(--text-1);border:1px solid var(--border-strong)}
+.field input{background:var(--surface-2);border-color:var(--border-strong);color:var(--text-1)}

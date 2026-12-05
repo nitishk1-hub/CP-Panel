@@ -1746,8 +1746,8 @@ summary:hover{background:var(--surface-2)}
 #messages{padding-top:22px}
 .msg,.message-row{border-radius:var(--radius-ui)}
 .bubble,.msg-body{font-size:13.5px;line-height:1.7}
-.bubble :is(pre){border-radius:12px;border:1px solid var(--border);background:#0a0f18;font-size:12px;line-height:1.75}
-.bubble :is(code):not(pre code){background:var(--surface-3);border-radius:5px;padding:1.5px 6px;font-size:12.2px}
+.msg-bubble :is(pre), .msg-body :is(pre){border-radius:12px;border:1px solid var(--border);background:#0a0f18;font-size:12px;line-height:1.75}
+.msg-bubble :is(code):not(pre code), .msg-body :is(code):not(pre code){background:var(--surface-3);border-radius:5px;padding:1.5px 6px;font-size:12.2px}
 .rag-pill,.active-chips .chip,#active-chips .chip{border-radius:var(--radius-pill);border-color:var(--border-strong)}
 .agent-step,[class*="agent-step"]{border-radius:12px}
 
@@ -1791,3 +1791,29 @@ summary:hover{background:var(--surface-2)}
   .new-chat-btn,.model-trigger,.menu-trigger,.composer-icon-btn,.composer-card,.send-btn{transition:none}
   .topbar,.lightbox{backdrop-filter:none;-webkit-backdrop-filter:none}
 }
+
+/* ==========================================================================
+   FINAL IDENTITY OVERRIDE (December 2026)
+   Supersedes the legacy "Conversation workspace" palette so the console
+   identity wins everywhere in the AI workbench.
+   ========================================================================== */
+:root{
+  --canvas:#0a0f16;
+  --surface:#121a28;
+  --surface-2:#182233;
+  --surface-3:#1f2c40;
+  --border:#243146;
+  --border-strong:#35455f;
+  --text-1:#e8edf5;
+  --text-2:#9db0c7;
+  --text-3:#67788f;
+  --accent:#608cff;
+  --accent-hover:#4f7cf5;
+  --accent-soft:rgba(96,140,255,.16);
+}
+.sidebar{background:var(--canvas)}
+.topbar{background:var(--surface);border-bottom:1px solid var(--border)}
+.composer-card{background:var(--surface-2);border-color:var(--border-strong)}
+.messages-scroll,.messages-inner{background:var(--canvas)}
+.msg .msg-body,.msg .msg-bubble{background:var(--surface);border:1px solid var(--border)}
+.model-option:hover,[role="menuitemcheckbox"]:hover{background:var(--surface-3)}
