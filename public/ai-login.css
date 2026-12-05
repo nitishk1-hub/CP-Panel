@@ -284,7 +284,7 @@ body {
    ========================================================================== */
 
 /* Card: warmer depth + hairline top highlight */
-.auth-card {
+.login-card {
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
 }
 
@@ -314,11 +314,11 @@ input:focus-visible,
 @keyframes login-error-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
 
 /* Card entrance on page load (one orchestrated moment) */
-.auth-card { animation: card-in 200ms cubic-bezier(.22,.61,.36,1); }
+.login-card { animation: card-in 200ms cubic-bezier(.22,.61,.36,1); }
 @keyframes card-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
 /* Reduced motion: disable everything decorative */
 @media (prefers-reduced-motion: reduce) {
-  .auth-card, .form-error, [role="alert"] { animation: none; }
+  .login-card, .form-error, [role="alert"] { animation: none; }
   .primary-btn, .field input { transition: none; }
 }
