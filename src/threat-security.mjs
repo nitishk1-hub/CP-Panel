@@ -19,7 +19,7 @@ export function createThreatSecurity({dataDir,webProvider,ids,response,edge,exec
     if(snapshot.ids.prepared)await ids.action('stop',log);
     let warning=null;
     try{await webProvider.mode('off',snapshot.web?.revision,log);}catch(e){warning='Ingress bypassed and capture stopped; provider policy update failed: '+e.message;}
-    await saveState({mode:'off',changedAt:new Date().toISOString()});lastError=warning;
+    await saveState({mode:'off',changedAt:new Date().toISOString(),rollbackAttention:null});lastError=warning;
     if(watching)syncWatchCadence('off');
     log('Protection off: local ingress bypasses inspection, capture and timed response are stopped.');return;
    }
@@ -33,7 +33,7 @@ export function createThreatSecurity({dataDir,webProvider,ids,response,edge,exec
     await response.enable();
    }else await response.disable();
    await edge.apply(requested);
-   await saveState({mode:requested,changedAt:new Date().toISOString()});lastError=null;
+   await saveState({mode:requested,changedAt:new Date().toISOString(),rollbackAttention:null});lastError=null;
    if(watching)syncWatchCadence(requested);
    log('Mode verified. Coverage includes only ingress routed through the configured local gateway.');
   }catch(error){
