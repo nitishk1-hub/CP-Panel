@@ -127,7 +127,7 @@ test('runAgentStream nudges an action request into tool execution', async () => 
     await runAgentStream({
       req, res, sandbox, knowledge, gatewayUrl: gwUrl,
       mgmtTokenPath: '/nonexistent/token',
-      body: {model: 'cp-lgb-coder', maxSteps: 5, messages: [{role: 'user', content: 'check kernel'}]}
+      body: {model: 'cp-lgb-coder', maxSteps: 5, confirm: true, messages: [{role: 'user', content: 'check kernel'}]}
     });
     assert.equal(vmCalls, 1, 'The nudge should make the agent execute the requested command');
     const out = written.join('');
@@ -169,6 +169,23 @@ test('dry-run plan mode previews tool calls without executing them', async () =>
     write(chunk) { written.push(String(chunk)); },
     end() { this.writableEnded = true; }
   });
+
+  try {
+    await runAgentStream({
+      req, res, sandbox, knowledge, gatewayUrl: gwUrl, mgmtTokenPath: '/nonexistent/token',
+      body: {model: 'cp-lgb-coder', maxSteps: 3, dryRun: true, messages: [{role: 'user', content: 'clean old builds in the VM'}]}
+    });
+    assert.equal(vmCalls, 0, 'dry-run must not execute VM commands');
+    const out = written.join('');
+    assert(out.includes('DRY-RUN'), 'step output must be a plan preview');
+    assert(out.includes('agent_plan'), 'a plan summary event must be emitted');
+    assert(out.includes('rm -rf /tmp/old-builds'), 'plan must list the intended command');
+    assert(out.includes('[DONE]'));
+  } finally {
+    mockLlm.closeAllConnections();
+    await new Promise(r => mockLlm.close(r));
+  }
+});
 
   try {
     await runAgentStream({
