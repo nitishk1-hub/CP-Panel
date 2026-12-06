@@ -29,8 +29,37 @@ function extractToolObject(text) {
   }
 }
 
+function extractToolArray(text) {
+  const start = text.indexOf('[');
+  if (start === -1) return null;
+  let depth = 0, inStr = false, esc = false, end = -1;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (esc) { esc = false; continue; }
+    if (ch === '\\' && inStr) { esc = true; continue; }
+    if (ch === '"') { inStr = !inStr; continue; }
+    if (inStr) continue;
+    if (ch === '[' || ch === '{') depth++;
+    else if (ch === ']' || ch === '}') { depth--; if (depth === 0) { end = i; break; } }
+  }
+  if (end === -1) return null;
+  try {
+    const arr = JSON.parse(text.slice(start, end + 1));
+    if (!Array.isArray(arr)) return null;
+    const calls = arr.filter(o => o && typeof o === 'object' && typeof o.tool === 'string');
+    return calls.length ? calls : null;
+  } catch { return null; }
+}
+
 export function parseToolCall(text) {
   const raw = String(text || '').trim();
+  const batchIdx = raw.indexOf('TOOL_CALLS:');
+  if (batchIdx !== -1) {
+    let after = raw.slice(batchIdx + 'TOOL_CALLS:'.length).trim();
+    after = after.replace(/^```(?:json)?\s*/i, '').replace(/\s*```[\s\S]*$/, '').trim();
+    const arr = extractToolArray(after);
+    if (arr) return {batch: arr};
+  }
   const markerIdx = raw.indexOf('TOOL_CALL:');
   if (markerIdx !== -1) {
     let after = raw.slice(markerIdx + 'TOOL_CALL:'.length).trim();
@@ -149,6 +178,8 @@ Available tools:
    TOOL_CALL: {"tool":"fetch","url":"https://example.com"}
 5. Local Ubuntu & Kali Knowledge Base (documentation only):
    TOOL_CALL: {"tool":"kb_search","query":"Ubuntu package inventory"}
+For independent READ-ONLY lookups (kb_search/fetch only), you may emit one batch:
+   TOOL_CALLS: [{"tool":"kb_search","query":"..."},{"tool":"fetch","url":"https://..."}]
 
 HOW TO WORK:
 - For any request to run, install, configure, inspect, check, test, scan, browse, download, or change something, call a tool to actually do it.
@@ -326,7 +357,38 @@ ${dryRun ? '- PLAN PREVIEW MODE: tools will NOT execute. Each call returns what 
       const reply = await callLlm(scratchMessages, {streamToClient: false, maxTokens: Math.max(512, Math.min(1024, maxTokens))});
       if (ac.signal.aborted) break;
 
-      const toolCall = parseToolCall(reply);
+      const parsed = parseToolCall(reply);
+      const batchCalls = parsed?.batch && Array.isArray(parsed.batch) ? parsed.batch.slice(0, 4) : null;
+      const toolCall = batchCalls ? null : parsed;
+      if (batchCalls) {
+        const readOnly = new Set(['kb_search','fetch']);
+        const allowed = batchCalls.filter(c => readOnly.has(String(c.tool||'').toLowerCase()));
+        if (!allowed.length) {
+          scratchMessages.push({role:'assistant', content:`TOOL_CALLS: ${JSON.stringify(batchCalls)}`});
+          scratchMessages.push({role:'user', content:'TOOL_CALLS batch is only allowed for read-only tools (kb_search, fetch). Emit a single TOOL_CALL: {...} for mutating/VM/browser actions.'});
+          continue;
+        }
+        emit({agent_step: {step, status: 'running', tool: 'parallel', label: `Parallel read-only tools (${allowed.length})`}});
+        const results = await Promise.allSettled(allowed.map(c => runTool(c)));
+        const obsParts = [];
+        for (let i=0;i<allowed.length;i++){
+          const c = allowed[i]; const r = results[i];
+          const sig = JSON.stringify(c); if (seenCalls.has(sig)) continue; seenCalls.add(sig);
+          if (r.status === 'fulfilled') {
+            const tr = r.value;
+            emit({agent_step:{step,status:'done',tool:tr.tool,label:tr.label,ok:tr.ok,elapsedMs:tr.elapsedMs,output:tr.output,screenshot:tr.screenshot||null}});
+            obsParts.push(`[${tr.tool}] ${tr.observation}`);
+          } else {
+            emit({agent_step:{step,status:'error',tool:c.tool,label:`${c.tool}`,ok:false,output:r.reason?.message||'Tool failed'}});
+            obsParts.push(`[${c.tool}] Tool error: ${r.reason?.message||'execution failed'}`);
+          }
+        }
+        const obsText = obsParts.join('\n\n').slice(0, 8000) || '(no output)';
+        lastObservation = obsText;
+        scratchMessages.push({role:'assistant', content:`TOOL_CALLS: ${JSON.stringify(allowed)}`});
+        scratchMessages.push({role:'user', content:`OBSERVATION (Step ${step}/${maxSteps} parallel read-only results):\n${obsText}\n\nIf you have enough information, provide the concise final answer now. Otherwise emit the next TOOL_CALL: {...}.`});
+        continue;
+      }
       if (!toolCall) {
         // A small model may answer an action request with instructions instead of executing.
         // Nudge it once, then fall back to its answer if it still refuses to use a tool.

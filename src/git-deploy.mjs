@@ -261,6 +261,39 @@ export function createGitDeploy({dataDir, notifications = null, fetchImpl = fetc
       if (!pipeline) throw bad('Deploy pipeline not found', 404);
       return await executeDeploy(pipeline, {trigger: 'manual'}, log);
     },
+    async rollback(id, log = () => {}) {
+      const list = await readPipelines();
+      const pipeline = list.find(x => x.id === id);
+      if (!pipeline) throw bad('Deploy pipeline not found', 404);
+      const prev = (pipeline.history || []).find(h => h.status === 'succeeded' && h.commit);
+      if (!prev) throw bad('No previous successful deploy commit found for rollback', 409);
+      const fake = {...pipeline};
+      // run a minimal rollback using executeDeploy-like steps
+      if (activeDeploys.has(pipeline.id)) throw bad(`Deploy already running for ${pipeline.name}`, 409);
+      activeDeploys.add(pipeline.id);
+      const t0 = Date.now(); const logs=[]; const appendLog=l=>{const msg=`[${new Date().toISOString().slice(11,19)}] ${l}`;logs.push(msg);log(msg);};
+      let status='failed', errorMsg='';
+      try {
+        const workDir = path.resolve(pipeline.workDir);
+        appendLog(`Rolling back "${pipeline.name}" to ${prev.commit} in ${workDir}`);
+        await runExec('git', ['fetch', '--all', '--prune'], {cwd: workDir, timeout: 60000});
+        await runExec('git', ['checkout', pipeline.branch], {cwd: workDir, timeout: 15000});
+        await runExec('git', ['reset', '--hard', prev.commit], {cwd: workDir, timeout: 15000});
+        if (pipeline.deployCmd && pipeline.deployCmd.trim()) { appendLog(`Running deploy command: ${pipeline.deployCmd}`); const out = await runShell(pipeline.deployCmd, workDir, 180000); if (out) appendLog(out.slice(-2000)); }
+        if (pipeline.healthUrl && pipeline.healthUrl.trim()) {
+          appendLog(`Verifying health endpoint: ${pipeline.healthUrl}`);
+          let healthy=false; for(let attempt=1;attempt<=5;attempt++){ try{ const resp=await fetchImpl(pipeline.healthUrl,{signal:AbortSignal.timeout(5000)}); if(resp.ok){healthy=true;appendLog(`Health check passed (HTTP ${resp.status})`);break;} appendLog(`Health attempt ${attempt}: HTTP ${resp.status}`);}catch(e){appendLog(`Health attempt ${attempt}: ${e.message}`);} await new Promise(r=>setTimeout(r,1500)); }
+          if(!healthy) throw Error(`Health check failed for ${pipeline.healthUrl}`);
+        }
+        status='succeeded'; appendLog(`Rollback succeeded in ${Date.now()-t0}ms.`);
+      } catch(err){ errorMsg=err?.message||'Rollback failed'; appendLog(`ERROR: ${errorMsg}`); }
+      finally {
+        activeDeploys.delete(pipeline.id);
+        const entry={at:new Date().toISOString(),trigger:'rollback',status,rolledBack:status==='succeeded',commit:prev.commit,durationMs:Date.now()-t0,error:errorMsg,output:logs.join('\n').slice(-12000)};
+        await withLock(async()=>{ const l=await readPipelines(); const idx=l.findIndex(x=>x.id===pipeline.id); if(idx>=0){ l[idx].lastDeploy=entry; l[idx].history=[entry,...(l[idx].history||[])].slice(0,20); await savePipelines(l);} });
+      }
+      return {ok: status==='succeeded', status, commit: prev.commit, error: errorMsg, logs: logs.join('\n')};
+    },
     async handleWebhook({pipelineId, rawBody, signatureHeader, payload}, startJob = null) {
       const list = await readPipelines();
       const pipeline = list.find(x => x.id === pipelineId);
