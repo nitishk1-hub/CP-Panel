@@ -61,11 +61,11 @@ export async function testMcpServer(server) {
   }, {timeoutMs: 20000});
 }
 
-export async function callMcpTool(server, toolName, args = {}) {
+export async function callMcpTool(server, toolName, args = {}, {timeoutMs = 60000} = {}) {
   return withClient(server, async (client) => {
     const result = await client.callTool({name: String(toolName), arguments: (args && typeof args === 'object') ? args : {}});
     return result;
-  }, {timeoutMs: 60000});
+  }, {timeoutMs});
 }
 
 export function mcpToolName(server, tool) {

@@ -302,7 +302,7 @@ ${dryRun ? '- PLAN PREVIEW MODE: tools will NOT execute. Each call returns what 
         const msg = `APPROVAL REQUIRED: ${mcpDef.server.name}/${mcpDef.toolName} was NOT executed. Summarize what it would do with ${JSON.stringify(args).slice(0, 500)} and ask the user to approve (Approve & run).`;
         return {tool: toolName, label: `[approval-required] MCP ${mcpDef.toolName}`, ok: false, elapsedMs: Date.now()-t0, output: msg, observation: msg};
       }
-      const r = await callMcpTool(mcpDef.server, mcpDef.toolName, args);
+      const r = await callMcpTool(mcpDef.server, mcpDef.toolName, args, {timeoutMs: /scan|exploit|brute|crack|attack|assess/i.test(mcpDef.toolName) ? 300000 : 60000});
       const text = typeof r === 'string' ? r : JSON.stringify(r, null, 2);
       return {tool: toolName, label: `MCP ${mcpDef.server.name}: ${mcpDef.toolName}`, ok: !r?.isError, elapsedMs: Date.now()-t0, output: text.slice(0,4000), observation: text.slice(0,3500)};
     }
@@ -398,10 +398,59 @@ ${dryRun ? '- PLAN PREVIEW MODE: tools will NOT execute. Each call returns what 
     throw new Error(`Unknown agent tool: ${tool}`);
   }
 
+  const NO_EXEC_NOTICE = '**No tools were executed — there are no verified findings to report.**\n\nThe model\'s draft answer was suppressed because an execution request finished without any tool-backed results; reporting invented ports, hosts or counts would be fabrication. Check connections with `/mcp`, or ask a direct task such as `scan <host> with nmap`.';
+
+  // ---- Deterministic MCP scan pipeline ----
+  // When the user names a target and asks for a scan/recon and an MCP nmap tool
+  // is connected, plan/execute it directly instead of relying on a small model
+  // to drive the tool loop. The report is rendered from the RAW tool output, so
+  // findings can never be fabricated by the LLM.
+  const scanIntent = /\b(scan|scanning|recon|reconnaissance|enumerate|enumeration|nmap|portscan|port scan|vulnerability (?:scan|assessment))\b/i.test(lastMsg.content);
+  const targetMatch = lastMsg.role === 'user' && lastMsg.content.match(/(?:https?:\/\/)?([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+|\d{1,3}(?:\.\d{1,3}){3})(?:[\/:?#][^\s]*)?/i);
+  const scanTarget = targetMatch && /^[a-z0-9.-]+$/i.test(targetMatch[1]) ? targetMatch[1] : null;
+  const nmapDef = mcpToolDefs.find(t => t.toolName === 'nmap_scan') || mcpToolDefs.find(t => t.toolName === 'nmap_advanced_scan');
+  if (scanIntent && scanTarget && nmapDef && (actionRequest || requestedDryRun)) {
+    const call = {tool: nmapDef.name, arguments: {target: scanTarget, scan_type: '-sV'}};
+    if (dryRun) {
+      emit({agent_step: {step: 1, status: 'done', tool: call.tool, label: `[plan] MCP nmap_scan ${scanTarget}`, ok: true, output: `DRY-RUN (not executed): would call ${nmapDef.server.name}/nmap_scan with ${JSON.stringify(call.arguments)}`}});
+      emit({choices: [{delta: {content: `**Scan plan ready — approval required.**\n\n- Target: \`${scanTarget}\`\n- Tool: ${nmapDef.server.name} → \`nmap_scan\` (service/version detection, \`-sV\`)\n- Nothing has been executed yet.\n\nReview and press **Approve & run** to perform the scan; the report will be generated from the real tool output.`}}]});
+      emit({agent_plan: {mode: approvalRequired ? 'approval-required' : 'dry-run', steps: 1, calls: [call], rerun: {dryRun: false, confirm: true}, approvalRequired}});
+    } else {
+      emit({agent_step: {step: 1, status: 'running', tool: call.tool, label: `MCP nmap_scan: ${scanTarget}`}});
+      let toolRes;
+      try { toolRes = await runTool(call); }
+      catch (err) { toolRes = {tool: call.tool, label: `MCP nmap_scan: ${scanTarget}`, ok: false, elapsedMs: 0, output: `Tool error: ${err?.message || 'execution failed'}`}; }
+      emit({agent_step: {step: 1, status: toolRes.ok ? 'done' : 'error', tool: toolRes.tool, label: toolRes.label, ok: toolRes.ok, elapsedMs: toolRes.elapsedMs, output: toolRes.output}});
+      const out = String(toolRes.output || '');
+      const openPorts = (out.match(/\d+\/(?:tcp|udp)\s+open/g) || []).length;
+      const report = [
+        `## Scan report — ${scanTarget}`,
+        '',
+        `- **Tool**: ${nmapDef.server.name} → nmap_scan (-sV service/version detection)`,
+        `- **Status**: ${toolRes.ok ? 'executed' : 'FAILED'}${toolRes.elapsedMs ? ` in ${(toolRes.elapsedMs / 1000).toFixed(1)}s` : ''}`,
+        openPorts ? `- **Open ports detected**: ${openPorts} (counted from raw output)` : '',
+        '',
+        '### Raw tool output',
+        '```',
+        out.slice(0, 6000) || '(empty output)',
+        '```',
+        '',
+        '_Report generated deterministically from the actual MCP tool output — no model-authored findings._'
+      ].filter(Boolean).join('\n');
+      emit({choices: [{delta: {content: report}}]});
+    }
+    if (!res.destroyed && !res.writableEnded) {
+      res.write('data: [DONE]\n\n');
+      res.end();
+    }
+    return;
+  }
+
   try {
     let lastObservation = '';
     let finalAlreadySent = false;
     let nudged = false;
+    let executedTools = 0;
     let malformedRetries = 0;
     const seenCalls = new Set();
     const plannedCalls = [];
@@ -430,6 +479,7 @@ ${dryRun ? '- PLAN PREVIEW MODE: tools will NOT execute. Each call returns what 
           const sig = JSON.stringify(c); if (seenCalls.has(sig)) continue; seenCalls.add(sig);
           if (r.status === 'fulfilled') {
             const tr = r.value;
+            executedTools++;
             emit({agent_step:{step,status:'done',tool:tr.tool,label:tr.label,ok:tr.ok,elapsedMs:tr.elapsedMs,output:tr.output,screenshot:tr.screenshot||null}});
             obsParts.push(`[${tr.tool}] ${tr.observation}`);
           } else {
@@ -473,9 +523,12 @@ ${dryRun ? '- PLAN PREVIEW MODE: tools will NOT execute. Each call returns what 
           finalAlreadySent = true;
           break;
         }
-        // Model decided no further tools are needed — emit its final answer cleanly
+        // Model decided no further tools are needed — emit its final answer cleanly.
+        // Anti-fabrication guard: an execution request that never ran a tool must
+        // not produce a free-form "report" of invented findings.
         emit({agent_step: {step, status: 'done', tool: 'planner', label: `Completed in ${step - 1} tool step(s)`, ok: true}});
-        if (reply) emit({choices: [{delta: {content: reply}}]});
+        const safeReply = (actionRequest && executedTools === 0) ? NO_EXEC_NOTICE : reply;
+        if (safeReply) emit({choices: [{delta: {content: safeReply}}]});
         finalAlreadySent = true;
         break;
       }
@@ -502,6 +555,7 @@ ${dryRun ? '- PLAN PREVIEW MODE: tools will NOT execute. Each call returns what 
       let obsText;
       try {
         const toolRes = await runTool(toolCall);
+        if (!dryRun) executedTools++;
         emit({
           agent_step: {
             step,
@@ -538,7 +592,15 @@ ${dryRun ? '- PLAN PREVIEW MODE: tools will NOT execute. Each call returns what 
     }
 
     if (!finalAlreadySent && !ac.signal.aborted) {
-      await callLlm(scratchMessages, {streamToClient: true, maxTokens: 1024});
+      if (actionRequest && executedTools === 0) {
+        // Nothing executed: never let the model author an ungrounded "report".
+        emit({choices: [{delta: {content: NO_EXEC_NOTICE}}]});
+      } else {
+        if (actionRequest) {
+          scratchMessages.push({role: 'user', content: 'Write the final answer STRICTLY from the OBSERVATION tool outputs above. Do not invent hosts, subdomains, ports, counts, files or findings. If a result is missing or a tool failed, say so explicitly.'});
+        }
+        await callLlm(scratchMessages, {streamToClient: true, maxTokens: 1024});
+      }
     }
     if (dryRun && plannedCalls.length && !res.destroyed && !res.writableEnded) {
       emit({agent_plan: {mode: approvalRequired ? 'approval-required' : 'dry-run', steps: plannedCalls.length, calls: plannedCalls, rerun: {dryRun: false, confirm: true}, approvalRequired}});

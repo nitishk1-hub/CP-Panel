@@ -284,3 +284,110 @@ test('MCP tool calls validate required args and gate non-read-only tools behind 
     await new Promise(r => mockLlm.close(r));
   }
 });
+
+// ---- Deterministic MCP scan pipeline + anti-fabrication guards ----
+import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
+import {StreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import {z} from 'zod';
+
+function startMockMcp(toolImpl) {
+  return http.createServer(async (req, res) => {
+    if (req.method !== 'POST') { res.writeHead(405).end(); return; }
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    const mcp = new McpServer({name: 'mock-hexstrike', version: '1.0.0'});
+    mcp.registerTool('nmap_scan', {description: 'Run nmap', inputSchema: {target: z.string(), scan_type: z.string().optional()}}, toolImpl);
+    const transport = new StreamableHTTPServerTransport({sessionIdGenerator: undefined, enableJsonResponse: true});
+    res.on('close', () => { transport.close(); mcp.close(); });
+    await mcp.connect(transport);
+    await transport.handleRequest(req, res, body);
+  });
+}
+
+function agentHarness() {
+  const req = new EventEmitter();
+  const written = [];
+  const res = Object.assign(new EventEmitter(), {
+    destroyed: false, writableEnded: false, writeHead() {},
+    write(chunk) { written.push(String(chunk)); },
+    end() { this.writableEnded = true; }
+  });
+  return {req, res, written};
+}
+
+const NMAP_LAST_TOOLS = [{name: 'nmap_scan', description: 'Run nmap', inputSchema: {type: 'object', properties: {target: {type: 'string'}, scan_type: {type: 'string'}}, required: ['target']}}];
+
+test('scan request with MCP nmap produces a deterministic approval plan without calling the LLM', async () => {
+  let llmTurns = 0;
+  const mockLlm = http.createServer((req, res) => { req.resume(); req.on('end', () => { llmTurns++; res.writeHead(200, {'Content-Type': 'text/event-stream'}); res.write('data: {"choices":[{"delta":{"content":"TOOL_CALL: {\\"tool\\":\\"vm_exec\\",\\"command\\":\\"echo hi\\"}"}}]}\n\n'); res.write('data: [DONE]\n\n'); res.end(); }); });
+  await new Promise(r => mockLlm.listen(0, '127.0.0.1', r));
+  const {req, res, written} = agentHarness();
+  try {
+    await runAgentStream({
+      req, res, sandbox: {}, knowledge: {}, gatewayUrl: `http://127.0.0.1:${mockLlm.address().port}`, mgmtTokenPath: '/nonexistent/token',
+      mcpServers: [{id: 'hex', name: 'HexStrike', url: 'http://127.0.0.1:1/mcp', transport: 'http', lastTools: NMAP_LAST_TOOLS}],
+      body: {model: 'cp-lgb-uncensored', messages: [{role: 'user', content: 'Perform scan on 192.0.2.10 and generate a report'}]}
+    });
+    const out = written.join('');
+    assert.equal(llmTurns, 0, 'deterministic plan must not consult the LLM');
+    assert(out.includes('Scan plan ready'), 'plan text must be emitted');
+    assert(out.includes('agent_plan') && out.includes('approval-required'), 'approval plan event required');
+    assert(out.includes('192.0.2.10'), 'plan must name the extracted target');
+    assert(out.includes('[DONE]'));
+  } finally { mockLlm.closeAllConnections(); await new Promise(r => mockLlm.close(r)); }
+});
+
+test('approved scan executes the real MCP tool and reports raw output, never LLM-authored findings', async () => {
+  let llmTurns = 0;
+  const mockLlm = http.createServer((req, res) => { req.resume(); req.on('end', () => { llmTurns++; res.writeHead(200, {'Content-Type': 'text/event-stream'}); res.write('data: {"choices":[{"delta":{"content":"fabricated"}}]}\n\n'); res.write('data: [DONE]\n\n'); res.end(); }); });
+  await new Promise(r => mockLlm.listen(0, '127.0.0.1', r));
+  let mcpCalls = 0;
+  const mockMcp = startMockMcp(async ({target}) => {
+    mcpCalls++;
+    return {content: [{type: 'text', text: `Nmap scan report for ${target}\n22/tcp open ssh\n80/tcp open http\nService detection performed.`}]};
+  });
+  await new Promise(r => mockMcp.listen(0, '127.0.0.1', r));
+  const {req, res, written} = agentHarness();
+  try {
+    await runAgentStream({
+      req, res, sandbox: {}, knowledge: {}, gatewayUrl: `http://127.0.0.1:${mockLlm.address().port}`, mgmtTokenPath: '/nonexistent/token',
+      mcpServers: [{id: 'hex', name: 'HexStrike', url: `http://127.0.0.1:${mockMcp.address().port}/mcp`, transport: 'http', lastTools: NMAP_LAST_TOOLS}],
+      body: {model: 'cp-lgb-uncensored', confirm: true, messages: [{role: 'user', content: 'Perform scan on 192.0.2.10 and generate a report'}]}
+    });
+    const out = written.join('');
+    assert.equal(llmTurns, 0, 'deterministic report must not consult the LLM');
+    assert.equal(mcpCalls, 1, 'the MCP tool must actually execute once');
+    assert(out.includes('Scan report — 192.0.2.10'), 'report header required');
+    assert(out.includes('22/tcp open ssh'), 'raw tool output must appear in the report');
+    assert(out.includes('Open ports detected**: 2'), 'port count must be derived from real output');
+    assert(out.includes('deterministically'), 'report must state its deterministic provenance');
+    assert(!out.includes('fabricated'));
+  } finally {
+    mockLlm.closeAllConnections(); await new Promise(r => mockLlm.close(r));
+    mockMcp.closeAllConnections(); await new Promise(r => mockMcp.close(r));
+  }
+});
+
+test('execution request with zero tool runs suppresses fabricated model reports', async () => {
+  const mockLlm = http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      res.writeHead(200, {'Content-Type': 'text/event-stream'});
+      res.write(`data: ${JSON.stringify({choices: [{delta: {content: 'Recon report: 1000 open ports found on sub1.example.com'}}]})}\n\n`);
+      res.write('data: [DONE]\n\n');
+      res.end();
+    });
+  });
+  await new Promise(r => mockLlm.listen(0, '127.0.0.1', r));
+  const {req, res, written} = agentHarness();
+  try {
+    await runAgentStream({
+      req, res, sandbox: {}, knowledge: {}, gatewayUrl: `http://127.0.0.1:${mockLlm.address().port}`, mgmtTokenPath: '/nonexistent/token',
+      body: {model: 'cp-lgb-uncensored', confirm: true, maxSteps: 3, messages: [{role: 'user', content: 'Perform scan on 192.0.2.10'}]}
+    });
+    const out = written.join('');
+    assert(out.includes('No tools were executed'), 'fabrication guard notice required');
+    assert(!out.includes('1000 open ports'), 'invented findings must never reach the user');
+  } finally { mockLlm.closeAllConnections(); await new Promise(r => mockLlm.close(r)); }
+});
