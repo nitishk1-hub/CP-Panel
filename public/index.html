@@ -33,12 +33,12 @@
   </div>
 
   <nav aria-label="Main navigation">
-    <div class="nav-group-label" data-short="WORK">Workspace</div>
+    <div class="nav-group-label" data-short="WORK" data-icon="work">Workspace</div>
     <button data-view="overview" class="nav-link active" aria-label="Overview" title="Host telemetry and quick status">
       <span data-icon="overview"></span><span class="nav-text">Overview</span>
     </button>
 
-    <div class="nav-group-label" data-admin data-short="INFRA">Infrastructure</div>
+    <div class="nav-group-label" data-admin data-short="INFRA" data-icon="infra">Infrastructure</div>
     <button class="nav-link" data-view="docker" aria-label="Docker" title="Containers, Compose, images and volumes">
       <span data-icon="docker"></span><span class="nav-text">Docker</span><span class="nav-count" id="container-count"></span>
     </button>
@@ -92,7 +92,7 @@
       <span data-icon="git"></span><span class="nav-text">Git Server</span>
     </button>
 
-    <div class="nav-group-label" data-admin data-short="AI">AI &amp; Observability</div>
+    <div class="nav-group-label" data-admin data-short="AI" data-icon="ai">AI &amp; Observability</div>
     <button class="nav-link" data-view="ai-engine" data-admin aria-label="AI Engine" title="Local CP-LGB workers, models and Knowledge Base">
       <span data-icon="gpu"></span><span class="nav-text">AI Engine</span>
     </button>
@@ -128,7 +128,7 @@
       <button class="nav-link nav-child" data-view="monitoring" data-monitoring-nav="health" aria-label="Health &amp; Repairs" title="System health, SMART disks and self-repairs"><span data-icon="check"></span><span class="nav-text">Health &amp; Repairs</span></button>
     </div>
 
-    <div class="nav-group-label" data-short="ADMIN">Administration</div>
+    <div class="nav-group-label" data-short="ADMIN" data-icon="admin">Administration</div>
     <button class="nav-link" data-view="system" aria-label="System" title="Firewall, terminal, files, backups and network">
       <span data-icon="server"></span><span class="nav-text">System</span>
     </button>

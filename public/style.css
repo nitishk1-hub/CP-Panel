@@ -4457,3 +4457,13 @@ body.nav-compact #sidebar .nav-group-label .nav-group-name{display:none}
 body.nav-compact #sidebar .nav-group-label::after{content:attr(data-short);font-size:8px;font-weight:700;letter-spacing:1.2px;color:#5c6b85;text-transform:uppercase}
 body.nav-compact #sidebar .nav-group-label[data-admin]{border-top:1px solid rgba(255,255,255,.06);margin:8px 8px 0;padding-top:10px}
 body.nav-compact #sidebar .nav-group-label:first-of-type{margin-top:0;border-top:0;padding-top:6px}
+
+/* Group label icons — consistent with nav item icons */
+.nav-group-label[data-icon]{display:flex;align-items:center;gap:8px}
+.nav-group-label [data-icon]{width:16px;height:16px;flex-shrink:0;color:#64748b}
+.nav-group-label:hover [data-icon]{color:var(--nav-gold,var(--primary))}
+
+/* Compact mode: show group icon centered instead of short text */
+body.nav-compact #sidebar .nav-group-label::after{content:none}
+body.nav-compact #sidebar .nav-group-label[data-icon]{justify-content:center;padding:12px 4px 6px}
+body.nav-compact #sidebar .nav-group-label[data-icon] [data-icon]{width:18px;height:18px}
