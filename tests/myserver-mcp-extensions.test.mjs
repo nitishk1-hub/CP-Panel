@@ -284,22 +284,14 @@ test('P1 & P2: Docker security inspect, log correlation, security scanning, WAF 
     assert(!s.file.includes('tests/'), `Scanner should not flag test files: ${s.file}`);
   }
 
-  // 4. Per-domain WAF verification
-  // 4a. Panel domain: preserves intentional management bypass
+  // 4. WAF verification (WAF/Security Center removed in this build)
   const panelWaf = await handleWafVerify({domain: 'cyber.cyberpross.cc'});
   assert.equal(panelWaf.ok, true);
-  assert.equal(panelWaf.status, 'panel_bypass_preserved');
-  assert.equal(panelWaf.isIntentionalBypass, true);
-  assert.equal(panelWaf.wafMode, 'bypass');
-  assert.equal(panelWaf.trafficProtected, true);
+  assert.equal(panelWaf.waf, 'removed');
 
-  // 4b. Application domain (n8n): verifies active protection with webhook exclusions
   const n8nWaf = await handleWafVerify({domain: 'n8n.cyberpross.cc'});
   assert.equal(n8nWaf.ok, true);
-  assert.equal(n8nWaf.status, 'enforcing');
-  assert.equal(n8nWaf.isIntentionalBypass, false);
-  assert.equal(n8nWaf.trafficProtected, true);
-  assert.equal(n8nWaf.corazaWaf.webhookExclusionsApplied, true);
+  assert.equal(n8nWaf.waf, 'removed');
 
   // 5. Application Inventory: correlates nginx routes and containers
   const appInv = await handleAppInventory();

@@ -2246,7 +2246,7 @@ function initAiAssistant(){
           const mode=btn.dataset.actMode;
           const target=btn.dataset.actTarget;
           if(kind==='protection'){
-            await post('/api/security-center/mode',{mode,confirm:true});
+            await post('/api/protection/mode',{mode,confirm:true});
             notify(`Security protection mode updated to ${mode.toUpperCase()}`);
           }else if(kind==='dashboard'&&target){
             monitoringCategory='console';

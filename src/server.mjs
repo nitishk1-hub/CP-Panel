@@ -10,9 +10,6 @@ import {createMCPHTTP} from './mcp-http.mjs';
 import {createPanelAccess,panelUpstream} from './panel-access.mjs';
 import {createAIAccess,authorizeAI} from './ai-access.mjs';
 import {runAICommand} from './ai-command.mjs';
-import {createSecurityCenter} from './security-center/index.mjs';
-import {securityTile} from './security-center/tiles.mjs';
-import {csvCell} from './security-center/events.mjs';
 import {createTasks} from './tasks.mjs';
 import {createDatabases} from './databases.mjs';
 import {createThreatSecurity} from './threat-security.mjs';
@@ -82,7 +79,8 @@ export function resolveClientKey(peer,headers={}){
   if(typeof xff==='string'){const parts=xff.split(',').map(s=>s.trim()).filter(Boolean);const last=parts[parts.length-1];if(last&&last.length<=45&&/^[0-9a-fA-F:.]+$/.test(last))return last;}
   return peer;
 }
-export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join(root,'var'),port=8787,fileRoot=process.env.PANEL_FILE_ROOT||'/',dockerMaintenance=createDockerMaintenance(),dockerWorkspace,cloudflareService,grafanaService,hostService,websiteService,wireguardService,automaticVerification=true,readinessService,registryService,wafService,networkGuardService,networkIDSService,threatSecurityService,databaseService,taskService,securityCenterService,panelAccessRequest,webEngineService,aiEngineService,ftpService,knowledgeService,sandboxService}={}) {
+function csvCell(v){if(v===null||v===undefined)return '';const s=String(v);if(/[",\n\r]/.test(s))return '"'+s.replace(/"/g,'""')+'"';return s;}
+export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join(root,'var'),port=8787,fileRoot=process.env.PANEL_FILE_ROOT||'/',dockerMaintenance=createDockerMaintenance(),dockerWorkspace,cloudflareService,grafanaService,hostService,websiteService,wireguardService,automaticVerification=true,readinessService,registryService,wafService,networkGuardService,networkIDSService,threatSecurityService,databaseService,taskService,panelAccessRequest,webEngineService,aiEngineService,ftpService,knowledgeService,sandboxService}={}) {
   await fs.mkdir(dataDir,{recursive:true,mode:0o700});
   if(process.env.PANEL_REQUIRE_SETUP==='1'){let seeded;try{seeded=JSON.parse(await fs.readFile(path.join(dataDir,'users.json'),'utf8'));}catch{}if(!Array.isArray(seeded)||!seeded.some(u=>u.enabled&&u.role==='admin'&&(u.authSource||'local')==='local'&&!u.mustChangePassword))throw new Error('Complete the installer before starting the production service.');}
   await ensureStateSchema(dataDir);
@@ -146,14 +144,13 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
   const firewall=firewallManager(),fileManager=createFileManager({fileRoot,dataDir});
   const wireguard=wireguardService||createWireGuard({dataDir});
   const websites=websiteService||createWebsites({dataDir,validatePublished:async(site,engine,roots)=>{
-    const config=path.join(dataDir,'security-center/coraza/Caddyfile'),coraza=await fs.access(config).then(()=>({config}),()=>null);
+    const coraza=null;
     return validateDeployment({coraza,files:site.type==='static'?[{path:path.join(roots.app,'public'),...(engine.kind==='native'&&engine.workerUser?{reader:engine.workerUser}:{})}]:[],upstreams:site.type==='proxy'?[site.upstream]:[],http:[{url:'http://127.0.0.1:'+site.listenPort+'/',host:site.domains[0],statuses:[200,201,204,301,302,307,308]}]});
   }});
   const webEngine=webEngineService||createWebEngine({dataDir});
   const databases=databaseService||createDatabases();
   const registries=registryService||createDockerRegistries({dataDir});
   const threat=threatSecurityService||createThreatSecurity({dataDir,notify:(p)=>notifications.dispatchAlert(p)});
-  const securityCenter=securityCenterService||createSecurityCenter({dataDir,threat});
   const securityLimits=new Map();
   const workspace=dockerWorkspace||createDockerWorkspace({dataDir});
   const appsCatalog=createAppsCatalog({workspace,websites,jobs});
@@ -178,7 +175,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
         dockerSnapshot({includeStats:false}).catch(()=>null),
         websites.inventory().catch(()=>null),
         grafana.status().catch(()=>null),
-        securityCenter.overview().catch(()=>null),
+        null,
         getGiteaAuthHeaders().then(headers=>fetch('http://127.0.0.1:3000/api/v1/user/repos',{headers,signal:AbortSignal.timeout(2000)})).then(r=>r.ok?r.json():[]).catch(()=>[]),
         fetch('http://127.0.0.1:5001/v2/_catalog',{signal:AbortSignal.timeout(2000)}).then(r=>r.ok?r.json():{}).catch(()=>({})),
         aiEngine.overview().catch(()=>null),
@@ -366,7 +363,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
         const token=await grafana.getPromToken();
         if(req.headers.authorization!=='Bearer '+token)return send(401,{error:'Invalid Prometheus datasource token'});
         const promData=await grafana.handlePromApi(url,async()=>{
-          const [m,d,s]=await Promise.all([metrics().catch(()=>null),dockerSnapshot({includeStats:false}).catch(()=>({containers:[]})),securityCenter.overview().catch(()=>({counts:[]}))]);
+          const [m,d,s]=await Promise.all([metrics().catch(()=>null),dockerSnapshot({includeStats:false}).catch(()=>({containers:[]})),({counts:[]})]);
           return {metrics:m,docker:d,security:s};
         });
         return send(200,promData);
@@ -435,7 +432,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
           const [m,d,s,lgbProm,sbProm]=await Promise.all([
             metrics(),
             dockerSnapshot({includeStats:false}).catch(()=>({containers:[]})),
-            securityCenter.overview().catch(()=>({counts:[]})),
+            ({counts:[]}),
             fetch('http://127.0.0.1:17400/metrics',{signal:AbortSignal.timeout(2500)}).then(r=>r.ok?r.text():'').catch(()=>''),
             fetch('http://127.0.0.1:17420/metrics',{signal:AbortSignal.timeout(2500)}).then(r=>r.ok?r.text():'').catch(()=>'')
           ]);
@@ -449,7 +446,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
           if(endpoint==='/ai-settings'){const result=await grafana.saveAiSettings(b);await audit('grafana.ai.settings.updated');return send(200,result);}
           if(endpoint==='/ai'){
             const result=await grafana.askAi(b,async()=>{
-              const [m,d,s]=await Promise.all([metrics().catch(()=>null),dockerSnapshot({includeStats:false}).catch(()=>({containers:[]})),securityCenter.overview().catch(()=>({counts:[]}))]);
+              const [m,d,s]=await Promise.all([metrics().catch(()=>null),dockerSnapshot({includeStats:false}).catch(()=>({containers:[]})),({counts:[]})]);
               return {metrics:m,docker:d,security:s};
             });
             await audit('grafana.ai.query');
@@ -459,7 +456,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
             req.setTimeout(0);res.setTimeout(0);
             await audit('grafana.ai.stream');
             await grafana.streamAi(b,async()=>{
-              const [m,d,s]=await Promise.all([metrics().catch(()=>null),dockerSnapshot({includeStats:false}).catch(()=>({containers:[]})),securityCenter.overview().catch(()=>({counts:[]}))]);
+              const [m,d,s]=await Promise.all([metrics().catch(()=>null),dockerSnapshot({includeStats:false}).catch(()=>({containers:[]})),({counts:[]})]);
               return {metrics:m,docker:d,security:s};
             },res);
             return;
@@ -812,30 +809,6 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
       if(req.method==='POST'&&url.pathname==='/api/account/mfa/confirm'){const b=await body(req),result=await identity.confirmMfa(user.id,b.code);await audit('account.mfa.enabled');cookie('',0);return send(200,result);}
       if(req.method==='POST'&&url.pathname==='/api/account/mfa/disable'){const b=await body(req),result=await identity.disableMfa(user.id,b.currentPassword,b.code);await audit('account.mfa.disabled');cookie('',0);return send(200,result);}
       if(url.pathname.startsWith('/api/network-security/')||url.pathname.startsWith('/api/waf/')){admin();return send(410,{error:'Legacy security controls were retired. Use WAF & IDS.'});}
-      if(url.pathname.startsWith('/api/security-center/')){
-       admin();const ep=url.pathname.slice('/api/security-center/'.length),now=Date.now(),key=user.id,limit=securityLimits.get(key)||{at:now,count:0};if(now-limit.at>60000){limit.at=now;limit.count=0;}if(++limit.count>180)throw bad('Security request limit reached; retry shortly',429);for(const [k,v]of securityLimits.entries())if(now-v.at>60000)securityLimits.delete(k);if(securityLimits.size>100){const oldest=[...securityLimits.keys()].sort((x,y)=>securityLimits.get(x).at-securityLimits.get(y).at)[0];if(oldest!==undefined)securityLimits.delete(oldest);}securityLimits.set(key,limit);
-       if(req.method==='GET'){
-        if(ep==='status')return send(200,await securityCenter.overview({force:url.searchParams.get('refresh')==='1'||url.searchParams.get('force')==='1'}));
-        if(ep==='traffic')return send(200,await securityCenter.traffic());
-        if(ep==='rules')return send(200,await securityCenter.ruleCatalog.list(Object.fromEntries(url.searchParams)));
-        if(ep==='events')return send(200,{events:await securityCenter.events(Object.fromEntries(url.searchParams))});
-        if(ep==='incident')return send(200,await securityCenter.incident(url.searchParams.get('id')));
-        if(ep==='export'){const events=await securityCenter.events({...Object.fromEntries(url.searchParams),limit:1000});await audit('security.events.exported');res.setHeader('Content-Disposition','attachment; filename="security-events.'+(url.searchParams.get('format')==='csv'?'csv':'json')+'"');if(url.searchParams.get('format')!=='csv')return send(200,{events,limit:1000});const keys=['id','occurred_at','engine','source','destination','protocol','rule_id','rule_name','severity','verdict','domain'];res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8'});res.end([keys.map(csvCell).join(','),...events.map(e=>keys.map(k=>csvCell(e[k])).join(','))].join('\r\n'));return;}
-        const tile=ep.match(/^tiles\/(\d{1,2})\/(\d{1,4})\/(\d{1,4})\.pbf$/);if(tile){try{const bytes=await securityTile(...tile.slice(1).map(Number));res.writeHead(200,{'Content-Type':'application/x-protobuf','Cache-Control':'private, max-age=86400'});res.end(bytes);return;}catch{res.writeHead(404,{'Content-Type':'application/x-protobuf'});res.end(Buffer.alloc(0));return;}}
-        if(ep==='stream'){res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store','X-Accel-Buffering':'no'});res.write('event: ready\ndata: {}\n\n');const unsubscribe=securityCenter.subscribe(event=>{if(res.writableLength>65536)return res.end();res.write('event: security\ndata: '+JSON.stringify(event)+'\n\n');});const heartbeat=setInterval(()=>{if(identity.resolve(supplied)?.role!=='admin')return res.end();res.write(': heartbeat\n\n');},15000);heartbeat.unref();res.on('close',()=>{clearInterval(heartbeat);unsubscribe();});return;}
-       }
-       if(req.method==='POST'){const b=await body(req);if(b.confirm!==true)throw bad('Confirm this security change');
-        if(ep==='incident'){await audit('security.investigation.updated');return send(200,await securityCenter.annotate(b.id,b,user.username));}
-        if(ep==='settings'){await audit('security.retention.updated');return send(200,await securityCenter.updateSettings(b));}
-        if(ep==='geoip/update'){await audit('security.geoip.updated');return send(202,jobs.start('Update local GeoIP databases',log=>securityCenter.geoip.update(log)));}
-        if(ep==='ids/local-rules'){await audit('security.ids.local_rules');return send(202,jobs.start('Validate custom network signatures',log=>threat.ids.localRules(b.rules,log)));}
-        if(ep==='ids/telemetry'){await audit('security.ids.telemetry');return send(202,jobs.start('Update bounded network metadata',log=>threat.ids.setTelemetry(b.enabled,log)));}
-        if(ep==='coraza/test'){await audit('security.coraza.verified');return send(202,jobs.start('Verify Coraza signatures',log=>securityCenter.coraza.test(log)));}
-        if(ep==='coraza/policy'){await audit('security.coraza.policy');return send(202,jobs.start('Validate and apply Coraza policy',log=>securityCenter.coraza.policy(b,log)));}
-        if(ep==='coraza/exclude-rule'){await audit('security.coraza.exclude_rule');return send(202,jobs.start('Exempt Coraza rule '+b.ruleId+' for '+b.domain,log=>securityCenter.coraza.excludeRule(b,log)));}
-        if(ep==='crowdsec/decision'){await audit('security.crowdsec.decision.'+String(b.action).slice(0,20));return send(200,await securityCenter.crowdsec.decision(b));}
-       }throw bad('Unknown Security Center operation',404);
-      }
       if(url.pathname.startsWith('/api/protection/')){
        admin();const endpoint=url.pathname.slice('/api/protection/'.length);
        if(req.method==='GET'&&endpoint==='status')return send(200,await threat.status());
@@ -844,7 +817,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
         const b=await body(req);if(b.confirm!==true)throw bad('Review and explicitly confirm this security operation');
         if(endpoint==='credentials')return send(410,{error:'The retired vendor console is no longer used. Manage native protection inside the panel.'});
         if(endpoint==='mode'){if(!['off','monitor','block'].includes(b.mode))throw bad('Choose off, monitor or block');await audit('protection.mode.'+b.mode);return send(202,jobs.start('Protection: '+b.mode,log=>threat.mode(b.mode,b.revision,log)));}
-        if(endpoint==='allowlist'){const r=await threat.response.setAllowlist(b.ip,b.action);const updatedList=(await threat.response.status()).allowlist||[];await securityCenter.coraza.syncAllowlist(updatedList).catch(()=>{});await audit('protection.allowlist.changed');return send(200,r);}
+        if(endpoint==='allowlist'){const r=await threat.response.setAllowlist(b.ip,b.action);const updatedList=(await threat.response.status()).allowlist||[];await audit('protection.allowlist.changed');return send(200,r);}
         if(endpoint==='unban'){await audit('protection.ip.released');return send(200,await threat.response.unban(b.ip));}
         if(endpoint==='ids-update'){await audit('protection.signatures.updated');return send(202,jobs.start('Update detection signatures',log=>threat.ids.update(log)));}
         if(endpoint==='test'){await audit('protection.test');return send(202,jobs.start('Verify security detection',async log=>{const w=await threat.web.test();log(JSON.stringify(w));if((await threat.ids.status()).active)await threat.ids.test(log);else log('Packet capture is stopped; IDS verification skipped.');}));}
@@ -1148,13 +1121,12 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
   const interactiveTerminal=attachTerminal({server,identity,fileRoot,publicURL:()=>publicURL,audit:writeAudit});
   if(automaticVerification&&process.getuid?.()===0&&root.startsWith('/opt/server-panel/'))server.once('listening',()=>{void (async()=>{if(await fs.access(path.join(dataDir,'maintenance.json')).then(()=>true,()=>false))return;const options=await webEngine.readOptions();if(!options.autoInstall)return;const inventory=await websites.inventory(true);if(inventory.engine)return;jobs.start('Automatic web-engine installation',async log=>{const result=await webEngine.install(log);if(publicURL&&!(await webEngine.registeredRoutes()).some(r=>r.domain===publicURL.hostname))await webEngine.recover([{domain:publicURL.hostname,type:'proxy',upstream:`http://127.0.0.1:${server.address().port}`}],log);return result;});})().catch(()=>{});});
   if(automaticVerification)threat.watch?.();
-  if(automaticVerification&&process.env.PANEL_ENABLE_SECURITY_CENTER==='1'&&process.getuid?.()===0&&root.startsWith('/opt/server-panel/'))server.once('listening',()=>securityCenter.start());
   server.on('close',()=>{firewall.close();verification.close();threat.close?.();});
   if(automaticVerification&&process.getuid?.()===0&&process.env.PANEL_REQUIRE_SETUP==='1'&&root.startsWith('/opt/server-panel/'))server.once('listening',()=>verification.start());
   server.on('clientError',(error,socket)=>{if(!socket.writable||socket.writableEnded)return;const overflow=error.code==='HPE_HEADER_OVERFLOW',status=overflow?431:400,message=overflow?'Browser cookies or request headers exceed the panel limit. Clear site data for this panel domain and sign in again.':'Malformed HTTP request';const bytes=Buffer.from(JSON.stringify({error:message}));socket.end('HTTP/1.1 '+status+' '+(overflow?'Request Header Fields Too Large':'Bad Request')+'\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: '+bytes.length+'\r\n\r\n'+bytes);});
   server.requestTimeout=120000;server.headersTimeout=10000;server.maxHeadersCount=100;
   server.on('close',()=>{jobs.close().catch(()=>{});});
-  const closeServer=server.close.bind(server);server.close=callback=>closeServer(()=>{if(knowledgeSyncTimer)clearInterval(knowledgeSyncTimer);if(capacityTimer)clearInterval(capacityTimer);if(typeof capacityInitialTimer!=='undefined')clearTimeout(capacityInitialTimer);cronManager.stopScheduler();uptimeMonitor.stop();knowledge.close();aiChatStore.close();findingsStore.close();Promise.allSettled([jobs.close(),securityCenter.close(),auditStore.close()]).then(()=>callback?.());});
+  const closeServer=server.close.bind(server);server.close=callback=>closeServer(()=>{if(knowledgeSyncTimer)clearInterval(knowledgeSyncTimer);if(capacityTimer)clearInterval(capacityTimer);if(typeof capacityInitialTimer!=='undefined')clearTimeout(capacityInitialTimer);cronManager.stopScheduler();uptimeMonitor.stop();knowledge.close();aiChatStore.close();findingsStore.close();Promise.allSettled([jobs.close(),auditStore.close()]).then(()=>callback?.());});
   return {server,initialCredentials:identity.initialCredentials,port,async shutdown(){interactiveTerminal.closeAll();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}};
 }
 if(process.argv[1] && await fs.realpath(process.argv[1]).catch(()=>path.resolve(process.argv[1]))===await fs.realpath(fileURLToPath(import.meta.url)).catch(()=>fileURLToPath(import.meta.url))) {

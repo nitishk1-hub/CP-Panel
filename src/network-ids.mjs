@@ -1,8 +1,8 @@
-import {validateLocalRules} from './security-center/rules.mjs';
 import net from 'node:net';
 import dgram from 'node:dgram';
 import {fileURLToPath} from 'node:url';
 import crypto from 'node:crypto';
+function validateLocalRules(text){if(typeof text!=='string')throw bad('Provide rule text');const lines=text.split('\n');const sids=new Set();for(const raw of lines){const l=raw.trim();if(!l||l.startsWith('#'))continue;if(/include\s/.test(l))throw bad('Local rules must not reference external include files');if(/\blua:\S/.test(l))throw bad('Lua directives are not allowed in local rules');const m=l.match(/\bsid:\s*(\d+)/);if(m){const id=Number(m[1]);if(id<1000000||id>2000000)throw bad('Local rule SIDs must be in the 1000000–2000000 range');if(sids.has(id))throw bad('Duplicate local rule SID: '+id);sids.add(id);}}return text;}
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import YAML from 'yaml';

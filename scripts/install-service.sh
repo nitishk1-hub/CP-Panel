@@ -112,9 +112,6 @@ UNIT
 chmod 0644 /etc/systemd/system/server-panel.service
 systemctl daemon-reload
 # Optional provisioning is explicit; its failure leaves a resumable marker.
-if [[ $profile = security ]]; then
- /opt/server-panel/bin/node /opt/server-panel/app/scripts/prepare-protection.mjs /var/lib/server-panel
-fi
 /opt/server-panel/bin/node /opt/server-panel/app/scripts/setup-operation-agent.mjs --apply
 systemctl enable server-panel.service
 if [[ $start_mode = direct ]]; then

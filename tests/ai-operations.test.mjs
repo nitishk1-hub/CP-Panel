@@ -65,14 +65,11 @@ test('handleGit validates actions and executes on local checkout', async () => {
   await assert.rejects(handleGit({action: 'pull', directory: process.cwd()}), /requires explicit confirm: true/);
 });
 
-test('handleSecurityInspect returns structured security state', async () => {
+test('handleSecurityInspect returns structured security state (WAF removed)', async () => {
   const res = await handleSecurityInspect({target: 'all'});
   assert(res.checkedAt);
-  assert(res.coraza);
-  assert.equal(res.coraza.listeningPort, 19180);
-  assert(res.crowdsec);
-  assert.equal(res.crowdsec.listeningPort, 19580);
-  assert(Array.isArray(res.crowdsec.bouncers));
+  assert.equal(res.coraza, undefined);
+  assert.equal(res.crowdsec, undefined);
 });
 
 test('handleNetworkInspect returns listening ports and firewall', async () => {

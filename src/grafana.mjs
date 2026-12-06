@@ -169,33 +169,9 @@ export function grafanaDashboard(){
  };
 }
 
-export function grafanaSecurityDashboard(){
- const ds={type:'prometheus',uid:'cyberpross-prometheus'};
- return {
-  uid:'cyberpross-security-center',
-  title:'CyberPross Security Center & WAF/IDS',
-  tags:['cyberpross','security','waf','coraza','suricata','crowdsec'],
-  timezone:'browser',
-  schemaVersion:39,
-  refresh:'15s',
-  time:{from:'now-6h',to:'now'},
-  panels:[
-   {id:1,type:'stat',title:'Protection Mode (2=Block, 1=Monitor, 0=Off)',datasource:ds,gridPos:{h:5,w:4,x:0,y:0},targets:[{datasource:ds,expr:'cyberpross_security_protection_mode',refId:'A'}]},
-   {id:2,type:'stat',title:'Total Events (24h)',datasource:ds,gridPos:{h:5,w:4,x:4,y:0},targets:[{datasource:ds,expr:'cyberpross_security_events_24h',refId:'A'}]},
-   {id:3,type:'stat',title:'Coraza WAF Blocks (24h)',datasource:ds,gridPos:{h:5,w:4,x:8,y:0},targets:[{datasource:ds,expr:'cyberpross_security_waf_blocks_24h',refId:'A'}]},
-   {id:4,type:'stat',title:'Suricata IDS Alerts (24h)',datasource:ds,gridPos:{h:5,w:4,x:12,y:0},targets:[{datasource:ds,expr:'cyberpross_security_ids_alerts_24h',refId:'A'}]},
-   {id:5,type:'stat',title:'CrowdSec Active Bans',datasource:ds,gridPos:{h:5,w:4,x:16,y:0},targets:[{datasource:ds,expr:'cyberpross_security_crowdsec_decisions',refId:'A'}]},
-   {id:6,type:'stat',title:'Security DB Size (MiB)',datasource:ds,gridPos:{h:5,w:4,x:20,y:0},targets:[{datasource:ds,expr:'cyberpross_security_db_megabytes',refId:'A'}]},
-   {id:7,type:'timeseries',title:'Hourly Security Events & Confirmed WAF Blocks (24h)',datasource:ds,gridPos:{h:9,w:12,x:0,y:5},targets:[{datasource:ds,expr:'cyberpross_security_events_hourly',legendFormat:'Hourly Events',refId:'A'},{datasource:ds,expr:'cyberpross_security_blocked_hourly',legendFormat:'Hourly Blocked',refId:'B'}]},
-   {id:8,type:'timeseries',title:'Live Engine Activity (Coraza WAF vs Suricata IDS vs CrowdSec)',datasource:ds,gridPos:{h:9,w:12,x:12,y:5},targets:[{datasource:ds,expr:'cyberpross_security_waf_blocks_24h',legendFormat:'Coraza WAF Blocked',refId:'A'},{datasource:ds,expr:'cyberpross_security_waf_monitored_24h',legendFormat:'Coraza WAF Monitored',refId:'B'},{datasource:ds,expr:'cyberpross_security_ids_alerts_24h',legendFormat:'Suricata IDS Alerts',refId:'C'},{datasource:ds,expr:'cyberpross_security_crowdsec_decisions',legendFormat:'CrowdSec Active Bans',refId:'D'}]}
-  ]
- };
-}
-
 export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerStream,request=fetch,isAdministrator=()=>process.getuid?.()===0,healthRetries=25,healthRetryDelayMs=800,localAi=null,localAiStream=null,diagTools=null,knowledgeSearch=null}={}){
  const dir=path.join(dataDir,'grafana'),settingsFile=path.join(dir,'settings.json'),envFile=path.join(dir,'grafana.env'),promTokenFile=path.join(dir,'prom.token'),aiFile=path.join(dir,'ai.json');
  const dashboardFile=path.join(dir,'dashboards','cyberpross-overview.json');
- const securityDashboardFile=path.join(dir,'dashboards','cyberpross-security.json');
  let cache=null,stamp=0,promTokenCache=null;
  const seriesHistory=[];
 
@@ -396,7 +372,6 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
   await fs.writeFile(datasourceFile,datasourceYaml,{mode:0o644});
   await fs.writeFile(providerFile,providerYaml,{mode:0o644});
   await fs.writeFile(dashboardFile,JSON.stringify(grafanaDashboard(),null,2),{mode:0o644});
-  await fs.rm(securityDashboardFile,{force:true}).catch(()=>{});
   if(aiCfg.apiKey){
    const isOR=aiCfg.provider==='openrouter'||aiCfg.apiKey.startsWith('sk-or-v1-')||aiCfg.apiKey.startsWith('sk-or-');
    const llmUrl=isOR?'https://openrouter.ai/api/v1':(aiCfg.baseUrl||'https://api.openai.com');
@@ -474,7 +449,6 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
    localURL:`http://127.0.0.1:${settings.grafanaPort}`,
    embedURL:'/api/grafana/proxy/d/cyberpross-server-overview/cyberpross-server-overview?orgId=1&kiosk=tv',
    dashboardURL:'/api/grafana/proxy/d/cyberpross-server-overview/cyberpross-server-overview?orgId=1',
-   securityDashboardURL:'/api/grafana/proxy/d/cyberpross-security-center/cyberpross-security-center?orgId=1',
    consoleURL:'/api/grafana/proxy/?orgId=1',
    embeddedURL:'/api/grafana/proxy/?orgId=1',
    adminUser:settings.adminUser,
