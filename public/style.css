@@ -4430,11 +4430,28 @@ body.nav-icons-only [class$="-subnav"]{display:none}
 
 /* ==========================================================================
    MINIMIZED RAIL CLEANUP (December 2026)
-   Icon-only navigation: hide submenu chevrons/children, show short-form
-   section labels (data-short) so the 64px rail stays clean and readable.
+   Icon-only navigation: show short-form section labels (data-short) so the
+   64px rail stays clean. Submenus appear as flyouts on hover over parent
+   links, and chevrons remain clickable to explicitly open/close them.
    ========================================================================== */
-body.nav-compact #sidebar .nav-tree-chevron{display:none}
-body.nav-compact #sidebar [class$="-subnav"]{display:none!important}
+body.nav-compact #sidebar .nav-tree-chevron{display:inline-flex}
+body.nav-compact #sidebar .nav-link[data-view]:not(.nav-child){position:relative}
+body.nav-compact #sidebar .nav-link[data-view]:not(.nav-child):hover > [class$="-subnav"],
+body.nav-compact #sidebar [class$="-subnav"].nav-open{
+  display:grid!important;
+  position:absolute;
+  top:0;
+  left:var(--rail-width);
+  width:min(280px,calc(100vw - var(--rail-width) - 10px));
+  z-index:50;
+  background:#070c18;
+  border:1px solid #1e293b;
+  box-shadow:10px 0 40px #0006;
+  margin:0;
+  padding:6px 0;
+}
+body.nav-compact #sidebar [class$="-subnav"]{display:none}
+body.nav-compact #sidebar [class$="-subnav"].nav-closed{display:none}
 body.nav-compact #sidebar .nav-group-label{justify-content:center;padding:12px 4px 6px;margin:0;letter-spacing:0}
 body.nav-compact #sidebar .nav-group-label .nav-group-name{display:none}
 body.nav-compact #sidebar .nav-group-label::after{content:attr(data-short);font-size:8px;font-weight:700;letter-spacing:1.2px;color:#5c6b85;text-transform:uppercase}
