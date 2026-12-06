@@ -410,6 +410,12 @@
             </div>
             <div class="ws-pane">
               <div class="ws-pane-head"><span>Skill editor</span><div class="ws-inline-actions"><button id="skill-generate-btn" class="small-btn" type="button">Generate from chat</button><button id="skill-save-btn" class="small-btn primary" type="button">Save</button></div></div>
+              <div class="ws-inline-actions" style="margin:0 0 10px 0;gap:8px;flex-wrap:wrap">
+                <span class="muted" style="font-size:12px">Kali templates:</span>
+                <button id="skill-template-kali-recon" class="small-btn" type="button">Recon</button>
+                <button id="skill-template-kali-web" class="small-btn" type="button">Web App</button>
+                <button id="skill-template-kali-mcp" class="small-btn" type="button">HexStrike MCP</button>
+              </div>
               <input id="skill-id" type="hidden">
               <label class="ws-field"><span>Name</span><input id="skill-name" type="text" placeholder="Skill name"></label>
               <label class="ws-field"><span>Description</span><input id="skill-description" type="text" placeholder="What this skill does"></label>
@@ -429,6 +435,10 @@
             </div>
             <div class="ws-pane">
               <div class="ws-pane-head"><span>MCP server</span><div class="ws-inline-actions"><button id="mcp-test-btn" class="small-btn" type="button">Test</button><button id="mcp-save-btn" class="small-btn primary" type="button">Save</button></div></div>
+              <div class="ws-inline-actions" style="margin:0 0 10px 0;gap:8px;flex-wrap:wrap">
+                <span class="muted" style="font-size:12px">Quick connect:</span>
+                <button id="mcp-template-hexstrike" class="small-btn" type="button">HexStrike Kali (local)</button>
+              </div>
               <input id="mcp-id" type="hidden">
               <label class="ws-field"><span>Name</span><input id="mcp-name" type="text" placeholder="My MCP server"></label>
               <label class="ws-field"><span>URL</span><input id="mcp-url" type="text" placeholder="https://.../mcp"></label>

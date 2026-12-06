@@ -228,11 +228,24 @@
 
   // Sidebar collapse & mobile drawer
   function isMobile() { return window.innerWidth <= 860; }
+  function syncSidebarForViewport() {
+    if (isMobile()) {
+      el.app.classList.remove('sidebar-collapsed');
+      el.sidebar.classList.remove('mobile-open');
+      el.sidebarBackdrop.classList.add('hidden');
+    } else {
+      el.sidebar.classList.remove('mobile-open');
+      el.sidebarBackdrop.classList.add('hidden');
+    }
+  }
   function openSidebar() {
     if (isMobile()) {
+      el.app.classList.remove('sidebar-collapsed');
       el.sidebar.classList.add('mobile-open');
       el.sidebarBackdrop.classList.remove('hidden');
     } else {
+      el.sidebar.classList.remove('mobile-open');
+      el.sidebarBackdrop.classList.add('hidden');
       el.app.classList.remove('sidebar-collapsed');
     }
   }
@@ -242,11 +255,22 @@
       el.sidebarBackdrop.classList.add('hidden');
     } else {
       el.app.classList.add('sidebar-collapsed');
+      el.sidebar.classList.remove('mobile-open');
+      el.sidebarBackdrop.classList.add('hidden');
     }
   }
   el.sidebarOpen.addEventListener('click', openSidebar);
   el.sidebarClose.addEventListener('click', closeSidebar);
   el.sidebarBackdrop.addEventListener('click', closeSidebar);
+  window.addEventListener('resize', () => {
+    // Keep states exclusive when crossing breakpoint.
+    if (isMobile()) {
+      el.app.classList.remove('sidebar-collapsed');
+    } else {
+      el.sidebar.classList.remove('mobile-open');
+      el.sidebarBackdrop.classList.add('hidden');
+    }
+  });
 
   // API Helper
   async function apiJson(url, opts = {}) {
@@ -973,7 +997,9 @@
           dryRun: useAgent && prefs.planMode === true,
           confirm: approvalConfirm,
           attachments: attached,
-          messages: thread.messages.slice(0, -1).map(m => ({role: m.role, content: m.content}))
+          messages: thread.messages.slice(0, -1).map(m => ({role: m.role, content: m.content})),
+          skillIds: (workspaceState.settings?.enabledSkillIds || []),
+          mcpServerIds: (workspaceState.settings?.enabledMcpServerIds || [])
         })
       });
 
@@ -1429,6 +1455,83 @@
       list.appendChild(btn);
     }
   }
+  const KALI_SKILL_TEMPLATES = [
+    {
+      name: 'Kali Recon & Enumeration',
+      description: 'Authorized recon workflow using Kali/HexStrike tools with scope confirmation and evidence logging.',
+      trigger: 'recon scan enumerate ports services subdomains nmap',
+      tags: ['kali','pentest','recon'],
+      content: `# Kali Recon & Enumeration
+
+## When to use
+- User asks for recon, scanning, enumeration, asset discovery, or service fingerprinting on an authorized target.
+
+## Mandatory rules
+- Confirm authorization and exact scope (IPs/domains/URLs) before any active command.
+- Stay in scope. No pivots/exploitation/bruteforce without explicit approval.
+- Prefer read-only scans first; log commands and key outputs.
+
+## Procedure
+1. Confirm target, ownership/permission, and allowed test window.
+2. Start with passive/low-impact discovery (subdomains, DNS, HTTP tech) when applicable.
+3. Run service discovery (nmap version scan on approved ports/hosts).
+4. Enumerate only discovered in-scope services (web dirs, SMB/LDAP/etc.) with safe defaults.
+5. Summarize findings with evidence, severity, and next safe actions.
+6. Ask before any exploit, credential attack, or noisy/high-rate action.
+
+## Output format
+- Scope & authorization
+- Commands run (exact)
+- Findings/evidence
+- Risks/priorities
+- Recommended next steps (requiring approval when impactful)`
+    },
+    {
+      name: 'Kali Web App Assessment',
+      description: 'Authorized web app testing flow (httpx/katana/nuclei/ffuf/sqlmap) with approval gates.',
+      trigger: 'web app pentest nuclei ffuf sqlmap xss sqli httpx',
+      tags: ['kali','web','pentest'],
+      content: `# Kali Web App Assessment
+
+## When to use
+- User asks to test an authorized web application/API.
+
+## Mandatory rules
+- Confirm authorization and exact in-scope URLs/domains/accounts.
+- Do not perform destructive/exploitative actions without explicit approval.
+
+## Procedure
+1. Validate scope and test credentials/accounts (if provided).
+2. Map surface: httpx tech detection + crawl (katana) for in-scope targets.
+3. Run safe nuclei templates first (low/medium/high) and review results.
+4. Enumerate endpoints/content with ffuf/gobuster using conservative rate limits.
+5. For suspected injection points, use targeted validation; get approval before sqlmap exploitation/os-shell.
+6. Report reproducible findings, impact, and remediation.
+
+## Guardrails
+- Never exfiltrate data outside approved workspace.
+- Redact secrets/tokens from evidence.`
+    },
+    {
+      name: 'Kali Tool Runner (HexStrike MCP)',
+      description: 'Use connected HexStrike/Kali MCP tools for authorized security tasks.',
+      trigger: 'hexstrike kali mcp nmap nuclei sqlmap tools',
+      tags: ['kali','mcp','hexstrike'],
+      content: `# Kali Tool Runner (HexStrike MCP)
+
+## When to use
+- A Kali/HexStrike MCP server is connected and the user asks to run security tools.
+
+## Procedure
+1. Confirm target authorization/scope.
+2. Select the most specific MCP tool (nmap_scan, nuclei_scan, ffuf_scan, etc.) instead of generic shell when possible.
+3. Start with non-destructive scans; capture tool output.
+4. If a tool fails or is unavailable, report the exact error and fallback option.
+5. Require explicit approval before exploitation/bruteforce/high-impact actions.
+6. Provide a concise report with evidence and next approved step.`
+    }
+  ];
+
   function fillSkillForm(s={}) {
     document.getElementById('skill-id').value = s.id || '';
     document.getElementById('skill-name').value = s.name || '';
@@ -1555,12 +1658,27 @@
   el.workspaceBtn?.addEventListener('click', () => openWorkspace('skills'));
   el.workspaceClose?.addEventListener('click', closeWorkspace);
   el.workspaceModal?.addEventListener('click', (e) => { if (e.target === el.workspaceModal) closeWorkspace(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !el.workspaceModal?.classList.contains('hidden')) closeWorkspace(); });
   document.querySelectorAll('.modal-tab[data-ws-tab]').forEach(btn => btn.addEventListener('click', () => switchWsTab(btn.dataset.wsTab)));
   document.getElementById('skill-new-btn')?.addEventListener('click', () => fillSkillForm({}));
+  document.getElementById('skill-template-kali-recon')?.addEventListener('click', () => { fillSkillForm(KALI_SKILL_TEMPLATES[0]); showToast('Kali recon template loaded. Review and save.'); });
+  document.getElementById('skill-template-kali-web')?.addEventListener('click', () => { fillSkillForm(KALI_SKILL_TEMPLATES[1]); showToast('Kali web-app template loaded. Review and save.'); });
+  document.getElementById('skill-template-kali-mcp')?.addEventListener('click', () => { fillSkillForm(KALI_SKILL_TEMPLATES[2]); showToast('HexStrike MCP template loaded. Review and save.'); });
   document.getElementById('skill-save-btn')?.addEventListener('click', () => saveSkill().catch(err=>showToast(err.message)));
   document.getElementById('skill-delete-btn')?.addEventListener('click', () => deleteSkill().catch(err=>showToast(err.message)));
   document.getElementById('skill-generate-btn')?.addEventListener('click', () => generateSkillFromChat().catch(err=>showToast(err.message)));
   document.getElementById('mcp-new-btn')?.addEventListener('click', () => fillMcpForm({}));
+  document.getElementById('mcp-template-hexstrike')?.addEventListener('click', () => {
+    fillMcpForm({
+      name: 'HexStrike Kali MCP',
+      url: 'http://127.0.0.1:8844/mcp',
+      transport: 'http',
+      description: 'Local HexStrike MCP (kali-agent container) exposing Kali/security tools over streamable HTTP.',
+      enabled: true,
+      shared: true
+    });
+    showToast('HexStrike MCP template loaded. Save, then Test to verify/connect.');
+  });
   document.getElementById('mcp-save-btn')?.addEventListener('click', () => saveMcp().catch(err=>showToast(err.message)));
   document.getElementById('mcp-delete-btn')?.addEventListener('click', () => deleteMcp().catch(err=>showToast(err.message)));
   document.getElementById('mcp-test-btn')?.addEventListener('click', () => testMcp().catch(err=>showToast(err.message)));

@@ -1460,6 +1460,11 @@ textarea:focus-visible {
   .app-shell {
     grid-template-columns: minmax(0, 1fr);
   }
+  .app-shell.sidebar-collapsed .sidebar {
+    transform: translateX(-100%);
+    pointer-events: none;
+    border-right-color: var(--border);
+  }
   .sidebar {
     position: fixed;
     top: 0;
@@ -1468,12 +1473,14 @@ textarea:focus-visible {
     width: var(--sidebar-w);
     z-index: 40;
     transform: translateX(-100%);
+    pointer-events: none;
   }
   .sidebar.mobile-open {
     transform: translateX(0);
     pointer-events: auto;
   }
-  .app-shell:not(.sidebar-collapsed) .sidebar-open-btn {
+  .app-shell:not(.sidebar-collapsed) .sidebar-open-btn,
+  .app-shell.sidebar-collapsed .sidebar-open-btn {
     display: grid;
   }
   .starter-grid {
