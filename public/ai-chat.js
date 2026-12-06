@@ -971,12 +971,46 @@
     autoResize();
     renderMessages(true);
 
-    const useAgent = !/^\/kali(?:\s|$)/i.test(text) && (prefs.agentMode || /^\/agent\b/i.test(text));
+    // Deterministic MCP status command — live connection test, no LLM involved.
+    if (/^\/mcp\b/i.test(text)) {
+      const statusMsg = {role: 'assistant', content: 'Checking MCP connections…', model: 'workspace', agentSteps: []};
+      thread.messages.push(statusMsg);
+      renderMessages();
+      setStreamingUi(true, 'Testing MCP connections…');
+      try {
+        const status = await apiJson('/api/ai-engine/workspace/mcp/status');
+        statusMsg.content = renderMcpStatusMarkdown(status);
+        loadWorkspace().catch(() => {});
+      } catch (err) {
+        statusMsg.content = '';
+        statusMsg.error = err.message || 'MCP status check failed.';
+      } finally {
+        setStreamingUi(false);
+        renderMessages();
+        await persistThread(thread);
+      }
+      return;
+    }
+
+    // Tool/MCP intents always run through the agent (with approval gates),
+    // even when the agent toggle is off — plain chat has no tool access.
+    const toolIntent = /\b(mcp|hexstrike)\b/i.test(text)
+      || /\b(nmap|nuclei|sqlmap|ffuf|gobuster|hydra|nikto|metasploit|msfconsole|subfinder|httpx|katana|masscan|wfuzz|dirb|searchsploit|enum4linux|whatweb)\b/i.test(text)
+      || (/\b(scan|recon|enumerat\w*|pentest|vulnerability assessment)\b/i.test(text) && /\b(perform|run|start|execute|do|launch|generate)\b/i.test(text));
+    const useAgent = !/^\/kali(?:\s|$)/i.test(text) && (prefs.agentMode || /^\/agent\b/i.test(text) || toolIntent);
+    // Agent runs need a capable lane: tiny/disabled local lanes are upgraded
+    // to Dolphin 3B (the uncensored lane kept enabled on this host).
+    const weakLanes = ['cp-lgb-uncensored-fast', 'cp-lgb-fast', 'cp-lgb-gpu', 'cp-lgb-coder', 'cp-lgb-deep', 'cp-lgb-parallel', 'cp-lgb'];
+    const runModel = useAgent && weakLanes.includes(prefs.model) ? 'cp-lgb-uncensored' : prefs.model;
+    assistantMsg.model = runModel;
+    if (useAgent && toolIntent && !prefs.agentMode && !/^\/agent\b/i.test(text)) {
+      showToast('Tool request detected — running in Agent mode. Impactful actions need your approval.');
+    }
     const endpoint = useAgent ? '/api/ai-engine/agent' : '/api/ai-engine/chat';
     const approvalConfirm = useAgent && thread.pendingApproval === true;
     if (approvalConfirm) thread.pendingApproval = false;
     activeAbort = new AbortController();
-    setStreamingUi(true, useAgent ? (approvalConfirm ? 'Running approved plan…' : 'Agent planning…') : `Generating on ${MODEL_META[prefs.model]?.short || prefs.model}…`);
+    setStreamingUi(true, useAgent ? (approvalConfirm ? 'Running approved plan…' : `Agent planning… · ${MODEL_META[runModel]?.short || runModel}`) : `Generating on ${MODEL_META[prefs.model]?.short || prefs.model}…`);
 
     const t0 = performance.now();
     let tokenCount = 0;
@@ -988,7 +1022,7 @@
         credentials: 'same-origin',
         signal: activeAbort.signal,
         body: JSON.stringify({
-          model: prefs.model,
+          model: runModel,
           concise: prefs.concise,
           useRag: prefs.useRag,
           autoExecute: !useAgent,
@@ -1213,7 +1247,7 @@
       const cmd = (btn.dataset.cmd || '').trim();
       const wantsUrl = btn.dataset.urlArg === '1';
       const existingArg = el.promptInput.value
-        .replace(/^\/(kali|vm|browse|fetch|deep|gpu|fast|coder|parallel|auto|agent)\b\s*/i, '')
+        .replace(/^\/(kali|vm|browse|fetch|deep|gpu|fast|coder|parallel|auto|agent|mcp)\b\s*/i, '')
         .trimStart();
       let nextValue;
       if (wantsUrl) {
@@ -1441,6 +1475,8 @@
     workspaceState.settings = settingsRes || {};
     workspaceState.skills = skillsRes.skills || [];
     workspaceState.mcpServers = mcpRes.servers || [];
+    const configuredMcp = workspaceState.mcpServers.filter(s => s.enabled !== false).length;
+    if (el.workspaceBtn) el.workspaceBtn.title = `AI Workspace — skills, defaults & ${configuredMcp} MCP server(s)`;
     renderSkills(); renderMcp(); renderWorkspaceSettings();
   }
   function renderSkills() {
@@ -1564,6 +1600,23 @@
     const msgs = (activeThread?.messages || []).map(m => ({role:m.role, content:m.content, agentSteps:m.agentSteps||[]}));
     const res = await apiJson('/api/ai-engine/workspace/skills/generate', {method:'POST', body: JSON.stringify({messages: msgs, name: activeThread?.title || ''})});
     if (res?.draft) { fillSkillForm(res.draft); switchWsTab('skills'); showToast('Skill draft generated. Review and save.'); }
+  }
+  function renderMcpStatusMarkdown(status) {
+    const servers = status?.servers || [];
+    if (!servers.length) return '**No MCP servers are enabled for your workspace.**\n\nAdd one in Workspace → MCP servers (admins) — e.g. the HexStrike Kali MCP quick-connect.';
+    const lines = ['## MCP connection status', ''];
+    for (const s of servers) {
+      lines.push(`### ${s.ok ? '🟢' : '🔴'} ${s.name}`);
+      lines.push(`- URL: \`${s.url}\` (${s.transport})`);
+      lines.push(`- Connection: ${s.ok ? `**OK** — ${s.toolCount} tools exposed` : `**FAILED** — ${s.error || 'unknown error'}`}`);
+      if (s.ok && s.tools?.length) {
+        const shown = s.tools.slice(0, 80).map(t => `\`${t}\``).join(', ');
+        lines.push(`- Tools (${s.tools.length}): ${shown}${s.tools.length > 80 ? `, … +${s.tools.length - 80} more` : ''}`);
+      }
+      lines.push('');
+    }
+    lines.push('_Live test performed just now. Tool tasks run in Agent mode; impactful actions require your approval._');
+    return lines.join('\n');
   }
   function renderMcp() {
     const list = document.getElementById('mcp-list'); if (!list) return;

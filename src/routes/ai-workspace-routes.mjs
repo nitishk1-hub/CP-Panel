@@ -105,6 +105,23 @@ export async function handleAiWorkspaceRoutes({req, res, url, user, admin, body,
   if (req.method === 'GET' && ep === '/mcp/servers') {
     return send(200, {servers: aiWorkspace.listMcpServers(user.username)}), true;
   }
+  // Deterministic live status of all enabled MCP servers (no LLM involved).
+  if (req.method === 'GET' && ep === '/mcp/status') {
+    const enabled = aiWorkspace.getEnabledMcpServers(user.username);
+    const servers = [];
+    for (const srv of enabled.slice(0, 8)) {
+      try {
+        const result = await testMcpServer(srv);
+        aiWorkspace.setMcpServerStatus(user.username, srv.id, {status: `ok:${result.toolCount} tools`, tools: result.tools});
+        servers.push({id: srv.id, name: srv.name, url: srv.url, transport: srv.transport || 'http', ok: true, toolCount: result.toolCount, tools: result.tools.map(t => t.name)});
+      } catch (e) {
+        const msg = String(e?.message || e).slice(0, 300);
+        try { aiWorkspace.setMcpServerStatus(user.username, srv.id, {status: `error:${msg}`.slice(0, 500), tools: []}); } catch {}
+        servers.push({id: srv.id, name: srv.name, url: srv.url, transport: srv.transport || 'http', ok: false, toolCount: 0, tools: [], error: msg});
+      }
+    }
+    return send(200, {checkedAt: Date.now(), servers}), true;
+  }
   if (req.method === 'POST' && ep === '/mcp/servers') {
     if (!canManageShared(user)) throw bad('Only admins can add MCP servers', 403);
     const b = await body(req);

@@ -195,7 +195,7 @@ Available tools:
    TOOL_CALL: {"tool":"fetch","url":"https://example.com"}
 5. Local Ubuntu & Kali Knowledge Base (documentation only):
    TOOL_CALL: {"tool":"kb_search","query":"Ubuntu package inventory"}
-${mcpLines ? mcpLines + '\n' : ''}For independent READ-ONLY lookups (kb_search/fetch only), you may emit one batch:
+${mcpLines ? mcpLines + '\nMCP tools (mcp__*) come from connected external servers (e.g. HexStrike Kali security tooling). Prefer the most specific MCP tool for security tasks. Only test targets the user explicitly authorized; exploitation, brute-force and destructive actions need explicit user confirmation. If asked what MCP tools are available, list them from the tool definitions above instead of guessing.\n' : ''}For independent READ-ONLY lookups (kb_search/fetch only), you may emit one batch:
    TOOL_CALLS: [{"tool":"kb_search","query":"..."},{"tool":"fetch","url":"https://..."}]
 
 HOW TO WORK:
@@ -216,6 +216,10 @@ ${dryRun ? '- PLAN PREVIEW MODE: tools will NOT execute. Each call returns what 
   ];
 
   async function callLlm(messages, {streamToClient = false, maxTokens: callMaxTokens = maxTokens} = {}) {
+    // Always request SSE from the gateway: headers arrive immediately, so slow
+    // CPU inference (large MCP tool prompts, lazy worker cold starts) never
+    // trips Node fetch's ~300s headers timeout on non-streaming responses.
+    // Internal planning calls aggregate the stream without forwarding it.
     const resp = await fetch(`${gatewayUrl.replace(/\/+$/, '')}/api/v1/playground`, {
       method: 'POST',
       headers: {
@@ -225,7 +229,7 @@ ${dryRun ? '- PLAN PREVIEW MODE: tools will NOT execute. Each call returns what 
       signal: ac.signal,
       body: JSON.stringify({
         model,
-        stream: streamToClient,
+        stream: true,
         temperature: 0.1,
         max_tokens: callMaxTokens,
         messages
@@ -234,10 +238,6 @@ ${dryRun ? '- PLAN PREVIEW MODE: tools will NOT execute. Each call returns what 
     if (!resp.ok) {
       const txt = await resp.text().catch(() => '');
       throw new Error(txt || `CP-LGB error (${resp.status})`);
-    }
-    if (!streamToClient) {
-      const json = await resp.json();
-      return String(json?.choices?.[0]?.message?.content || '').trim();
     }
     const reader = resp.body.getReader();
     const dec = new TextDecoder();
@@ -259,12 +259,12 @@ ${dryRun ? '- PLAN PREVIEW MODE: tools will NOT execute. Each call returns what 
           const delta = parsed?.choices?.[0]?.delta?.content;
           if (typeof delta === 'string' && delta.length) {
             full += delta;
-            emit({choices: [{delta: {content: delta}}]});
+            if (streamToClient) emit({choices: [{delta: {content: delta}}]});
           }
         } catch {}
       }
     }
-    return full;
+    return full.trim();
   }
 
   async function runTool(call) {

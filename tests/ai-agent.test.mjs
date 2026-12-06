@@ -31,7 +31,9 @@ test('runAgentStream executes multi-step tools and trips duplicate-call circuit 
       turn++;
       if (payload.stream) {
         res.writeHead(200, {'Content-Type': 'text/event-stream'});
-        res.write('data: {"choices":[{"delta":{"content":"Final verified report."}}]}\n\n');
+        // Turn 1: call vm_exec; Turn 2: repeat exact same call -> circuit breaker should stop loop!
+        const content = turn <= 2 ? 'TOOL_CALL: {"tool":"vm_exec","command":"uname -a"}' : 'Final verified report.';
+        res.write(`data: ${JSON.stringify({choices: [{delta: {content}}]})}\n\n`);
         res.write('data: [DONE]\n\n');
         res.end();
         return;
@@ -98,8 +100,10 @@ test('runAgentStream nudges an action request into tool execution', async () => 
     req.on('end', () => {
       const content = replies[Math.min(turn, replies.length - 1)];
       turn++;
-      res.writeHead(200, {'Content-Type': 'application/json'});
-      res.end(JSON.stringify({choices: [{message: {content}}]}));
+      res.writeHead(200, {'Content-Type': 'text/event-stream'});
+      res.write(`data: ${JSON.stringify({choices: [{delta: {content}}]})}\n\n`);
+      res.write('data: [DONE]\n\n');
+      res.end();
     });
   });
   await new Promise(r => mockLlm.listen(0, '127.0.0.1', r));
@@ -149,8 +153,10 @@ test('action requests require approval and return an execution plan', async () =
         ? 'TOOL_CALL: {"tool":"vm_exec","command":"uname -a"}'
         : 'Plan ready for review.';
       turn++;
-      res.writeHead(200, {'Content-Type': 'application/json'});
-      res.end(JSON.stringify({choices: [{message: {content}}]}));
+      res.writeHead(200, {'Content-Type': 'text/event-stream'});
+      res.write(`data: ${JSON.stringify({choices: [{delta: {content}}]})}\n\n`);
+      res.write('data: [DONE]\n\n');
+      res.end();
     });
   });
   await new Promise(r => mockLlm.listen(0, '127.0.0.1', r));
@@ -180,8 +186,10 @@ test('dry-run plan mode previews tool calls without executing them', async () =>
         ? 'TOOL_CALL: {"tool":"vm_exec","command":"rm -rf /tmp/old-builds"}'
         : 'Plan ready for review.';
       turn++;
-      res.writeHead(200, {'Content-Type': 'application/json'});
-      res.end(JSON.stringify({choices: [{message: {content}}]}));
+      res.writeHead(200, {'Content-Type': 'text/event-stream'});
+      res.write(`data: ${JSON.stringify({choices: [{delta: {content}}]})}\n\n`);
+      res.write('data: [DONE]\n\n');
+      res.end();
     });
   });
   await new Promise(r => mockLlm.listen(0, '127.0.0.1', r));
