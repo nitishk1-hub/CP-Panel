@@ -120,6 +120,7 @@
   let pendingAttachments = [];
   let activeAbort = null;
   let isStreaming = false;
+  let engineOffline = false;
   let searchFilter = '';
   let toastTimer = null;
   let dragDepth = 0;
@@ -1015,7 +1016,16 @@
     const endpoint = useAgent ? '/api/ai-engine/agent' : '/api/ai-engine/chat';
     const approvalConfirm = useAgent && thread.pendingApproval === true;
     if (approvalConfirm) thread.pendingApproval = false;
+    if (engineOffline) {
+      assistantMsg.error = 'AI stack is stopped. Start it from Overview → Resource controls or System → Resources & AI before sending messages.';
+      setStreamingUi(false);
+      renderMessages();
+      await persistThread(thread);
+      return;
+    }
     activeAbort = new AbortController();
+    const timeoutSignal = AbortSignal.timeout(30000);
+    const fetchSignal = AbortSignal.any([activeAbort.signal, timeoutSignal]);
     setStreamingUi(true, useAgent ? (approvalConfirm ? 'Running approved plan…' : `Agent planning… · ${MODEL_META[runModel]?.short || runModel}`) : `Generating on ${MODEL_META[prefs.model]?.short || prefs.model}…`);
 
     const t0 = performance.now();
@@ -1026,7 +1036,7 @@
         method: 'POST',
         headers: {'Content-Type': 'application/json', 'X-Panel-Intent': 'manage'},
         credentials: 'same-origin',
-        signal: activeAbort.signal,
+        signal: fetchSignal,
         body: JSON.stringify({
           model: runModel,
           concise: prefs.concise,
@@ -1170,12 +1180,13 @@
       syncControls();
 
       const [ov, kb, sb] = await Promise.all([
-        fetch('/api/ai-engine/overview', {credentials: 'same-origin'}).then(r => r.ok ? r.json() : null).catch(() => null),
-        fetch('/api/ai-engine/knowledge', {credentials: 'same-origin'}).then(r => r.ok ? r.json() : null).catch(() => null),
-        fetch('/api/ai-engine/sandbox/status', {credentials: 'same-origin'}).then(r => r.ok ? r.json() : null).catch(() => null)
+        fetch('/api/ai-engine/overview', {credentials: 'same-origin', signal: AbortSignal.timeout(5000)}).then(r => r.ok ? r.json() : null).catch(() => null),
+        fetch('/api/ai-engine/knowledge', {credentials: 'same-origin', signal: AbortSignal.timeout(5000)}).then(r => r.ok ? r.json() : null).catch(() => null),
+        fetch('/api/ai-engine/sandbox/status', {credentials: 'same-origin', signal: AbortSignal.timeout(5000)}).then(r => r.ok ? r.json() : null).catch(() => null)
       ]);
 
       if (ov && !ov.offline) {
+        engineOffline = false;
         el.statusDot.className = 'status-dot dot-online';
         el.statusShort.textContent = 'Ready';
         el.statusLabel.textContent = `CP-LGB v${ov.version || '0.2'} online`;
@@ -1187,6 +1198,7 @@
           el.workerPills.appendChild(chip);
         }
       } else {
+        engineOffline = true;
         el.statusDot.className = 'status-dot dot-offline';
         el.statusShort.textContent = 'Offline';
         el.statusLabel.textContent = 'CP-LGB engine offline';
@@ -1213,6 +1225,7 @@
       }
       return true;
     } catch {
+      engineOffline = true;
       el.statusDot.className = 'status-dot dot-offline';
       el.statusShort.textContent = 'Offline';
       el.statusLabel.textContent = 'Status unavailable';
@@ -1465,6 +1478,8 @@
     if (!el.workspaceModal) return;
     el.workspaceModal.classList.remove('hidden');
     switchWsTab(tab);
+    const banner = document.getElementById('ws-offline-banner');
+    if (banner) banner.classList.toggle('hidden', !engineOffline);
     loadWorkspace().catch(err => showToast(err.message || 'Failed to load workspace'));
   }
   function closeWorkspace() { el.workspaceModal?.classList.add('hidden'); }
@@ -1473,17 +1488,21 @@
     ['skills','mcp','settings'].forEach(t => { const n=document.getElementById('ws-tab-'+t); if(n) n.classList.toggle('hidden', t!==tab); });
   }
   async function loadWorkspace() {
-    const [settingsRes, skillsRes, mcpRes] = await Promise.all([
+    const [settingsRes, skillsRes, mcpRes] = await Promise.allSettled([
       apiJson('/api/ai-engine/workspace/settings'),
       apiJson('/api/ai-engine/workspace/skills'),
       apiJson('/api/ai-engine/workspace/mcp/servers')
     ]);
-    workspaceState.settings = settingsRes || {};
-    workspaceState.skills = skillsRes.skills || [];
-    workspaceState.mcpServers = mcpRes.servers || [];
+    workspaceState.settings = settingsRes.status === 'fulfilled' ? settingsRes.value : {};
+    workspaceState.skills = skillsRes.status === 'fulfilled' ? (skillsRes.value.skills || []) : [];
+    workspaceState.mcpServers = mcpRes.status === 'fulfilled' ? (mcpRes.value.servers || []) : [];
     const configuredMcp = workspaceState.mcpServers.filter(s => s.enabled !== false).length;
     if (el.workspaceBtn) el.workspaceBtn.title = `AI Workspace — skills, defaults & ${configuredMcp} MCP server(s)`;
     renderSkills(); renderMcp(); renderWorkspaceSettings();
+    const failed = [settingsRes, skillsRes, mcpRes].filter(r => r.status === 'rejected');
+    if (failed.length && engineOffline) {
+      showToast('AI stack is stopped. Start it from Overview → Resource controls or System → Resources & AI.');
+    }
   }
   function renderSkills() {
     const list = document.getElementById('skill-list'); if (!list) return;

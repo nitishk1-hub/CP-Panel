@@ -1832,6 +1832,8 @@ summary:hover{background:var(--surface-2)}
 .modal-head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; padding:16px 18px; border-bottom:1px solid var(--border); }
 .modal-title { font-size:16px; font-weight:600; color:var(--text-1); }
 .modal-sub { font-size:12px; color:var(--text-3); margin-top:4px; }
+.ws-offline-banner { font-size:12px; color:var(--text-1); background:rgba(239,91,103,.15); border:1px solid rgba(239,91,103,.35); border-radius:10px; padding:8px 12px; margin-top:8px; display:flex; align-items:center; gap:8px; }
+.ws-offline-banner.hidden { display:none; }
 .modal-tabs { display:flex; gap:8px; padding:10px 18px; border-bottom:1px solid var(--border); }
 .modal-tab { background:transparent; border:1px solid var(--border); color:var(--text-2); padding:8px 12px; border-radius:10px; cursor:pointer; font-size:13px; }
 .modal-tab.active { background:var(--accent-soft); border-color:rgba(79,140,255,.35); color:var(--text-1); }
