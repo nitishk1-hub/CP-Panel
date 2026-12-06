@@ -1470,7 +1470,8 @@
   function closeWorkspace() { el.workspaceModal?.classList.add('hidden'); }
   function switchWsTab(tab) {
     document.querySelectorAll('.modal-tab[data-ws-tab]').forEach(b => b.classList.toggle('active', b.dataset.wsTab === tab));
-    ['skills','mcp','settings'].forEach(t => { const n=document.getElementById('ws-tab-'+t); if(n) n.classList.toggle('hidden', t!==tab); });
+    ['skills','mcp','settings','resources'].forEach(t => { const n=document.getElementById('ws-tab-'+t); if(n) n.classList.toggle('hidden', t!==tab); });
+    if (tab === 'resources') refreshWorkspaceResources().catch(err => showToast(err.message || 'Failed to load resource status'));
   }
   async function loadWorkspace() {
     const [settingsRes, skillsRes, mcpRes] = await Promise.all([
@@ -1713,6 +1714,69 @@
     showToast('Workspace settings saved.');
   }
 
+  function fmtBytes(bytes) {
+    const n = Number(bytes || 0);
+    if (!Number.isFinite(n) || n <= 0) return '0 B';
+    const units = ['B','KB','MB','GB','TB']; let i=0,v=n; while(v>=1024&&i<units.length-1){v/=1024;i++;}
+    return `${v>=10||i===0?v.toFixed(0):v.toFixed(1)} ${units[i]}`;
+  }
+  async function refreshWorkspaceResources() {
+    const statusEl = document.getElementById('ws-ai-stack-status');
+    const memEl = document.getElementById('ws-mem-status');
+    try {
+      const [stack, mem] = await Promise.all([apiJson('/api/system/ai-stack/status'), apiJson('/api/system/memory')]);
+      if (statusEl) {
+        const rows = (stack.units||[]).map(u => `<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.06)"><span><strong>${escapeHtml(u.name)}</strong> <span class="muted">${escapeHtml(u.activeState)}</span></span><span class="muted">${u.mainPid ? 'pid '+u.mainPid : ''}</span></div>`).join('');
+        statusEl.innerHTML = `<div style="margin-bottom:6px"><strong>${stack.stopped ? 'Stopped' : 'Running'}</strong> <span class="muted">(${stack.running}/${stack.total} active)</span></div>${rows || '<div class="muted">No units found.</div>'}`;
+      }
+      if (memEl) {
+        memEl.innerHTML = `<div><strong>Available:</strong> ${fmtBytes(mem.available)} &nbsp; <strong>Used:</strong> ${fmtBytes(mem.used)} &nbsp; <strong>Cache+buffers:</strong> ${fmtBytes(mem.cache)} &nbsp; <strong>Total:</strong> ${fmtBytes(mem.total)}</div>`;
+      }
+      const stopBtn = document.getElementById('ws-ai-stop-btn');
+      const startBtn = document.getElementById('ws-ai-start-btn');
+      if (stopBtn) stopBtn.disabled = !!stack.stopped;
+      if (startBtn) startBtn.disabled = !stack.stopped && stack.running === stack.total;
+      return {stack, mem};
+    } catch (err) {
+      if (statusEl) statusEl.textContent = `Status unavailable: ${err.message}`;
+      if (memEl) memEl.textContent = `Memory unavailable: ${err.message}`;
+      throw err;
+    }
+  }
+  async function controlAiStackFromWorkspace(action) {
+    const stopping = action === 'stop';
+    const ok = window.confirm(stopping
+      ? 'Stop AI stack (cp-lgb, cp-sandbox, cp-ai-vm)? This frees RAM/CPU but active AI chats/agent runs may fail until started. Kali/HexStrike container is NOT stopped.'
+      : 'Start AI stack (cp-lgb, cp-sandbox)? Models may take time to load on first request.');
+    if (!ok) return;
+    const btn = document.getElementById(stopping ? 'ws-ai-stop-btn' : 'ws-ai-start-btn');
+    if (btn) { btn.disabled = true; btn.textContent = stopping ? 'Stopping…' : 'Starting…'; }
+    try {
+      const r = await apiJson('/api/system/ai-stack/control', {method:'POST', body: JSON.stringify({action, confirm:true})});
+      showToast((stopping ? 'AI stack stopped. ' : 'AI stack started. ') + (r.results||[]).map(x=>`${String(x.unit).replace('.service','')}:${x.after}`).join(', '));
+    } catch (err) { showToast(err.message || 'AI stack action failed'); }
+    finally {
+      if (btn) btn.textContent = stopping ? 'Stop AI & tools' : 'Start AI stack';
+      await refreshWorkspaceResources().catch(()=>{});
+    }
+  }
+  async function clearDiskCacheFromWorkspace() {
+    const ok = window.confirm('Clear disk cache now? Runs sync + drop_caches=3. Frees reclaimable filesystem cache only; does NOT stop apps or unload model RAM. Disk reads may be briefly slower while caches rebuild.');
+    if (!ok) return;
+    const btn = document.getElementById('ws-clear-cache-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Clearing…'; }
+    try {
+      const r = await apiJson('/api/system/memory/drop-caches', {method:'POST', body: JSON.stringify({confirm:true})});
+      const freed = r.freed?.cacheBytes || 0;
+      const avail = r.freed?.availableBytesDelta || 0;
+      showToast(`Disk cache cleared. Cache ${freed>0?'-':'+'}${fmtBytes(Math.abs(freed))}, MemAvailable ${avail>=0?'+':''}${fmtBytes(Math.abs(avail))}.`);
+    } catch (err) { showToast(err.message || 'Cache clear failed'); }
+    finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Clear disk cache'; }
+      await refreshWorkspaceResources().catch(()=>{});
+    }
+  }
+
   // Workspace wiring
   el.workspaceBtn?.addEventListener('click', () => openWorkspace('skills'));
   el.workspaceClose?.addEventListener('click', closeWorkspace);
@@ -1742,6 +1806,10 @@
   document.getElementById('mcp-delete-btn')?.addEventListener('click', () => deleteMcp().catch(err=>showToast(err.message)));
   document.getElementById('mcp-test-btn')?.addEventListener('click', () => testMcp().catch(err=>showToast(err.message)));
   document.getElementById('ws-save-settings-btn')?.addEventListener('click', () => saveWorkspaceSettings().catch(err=>showToast(err.message)));
+  document.getElementById('ws-ai-refresh-btn')?.addEventListener('click', () => refreshWorkspaceResources().catch(err=>showToast(err.message)));
+  document.getElementById('ws-ai-stop-btn')?.addEventListener('click', () => controlAiStackFromWorkspace('stop'));
+  document.getElementById('ws-ai-start-btn')?.addEventListener('click', () => controlAiStackFromWorkspace('start'));
+  document.getElementById('ws-clear-cache-btn')?.addEventListener('click', () => clearDiskCacheFromWorkspace());
 
   // Boot
   (async () => {

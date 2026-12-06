@@ -22,6 +22,84 @@ async function aiConnectionsPage(){
  bind('ai-create',()=>{openModal('Create AI connection',`<form id="ai-create-form"><div class="modal-body"><label>Connection name<input name="name" required maxlength="80" placeholder="My AI assistant" autocomplete="off"></label><label>Expires after (days)<input name="days" type="number" min="1" max="365" value="30" required></label><p>Permissions</p><label class="checkbox-label"><input type="checkbox" checked disabled>Read panel information</label><label class="checkbox-label"><input name="manage" type="checkbox">Manage applications and server settings</label><label class="checkbox-label"><input name="command" type="checkbox">Run host commands (full server access)</label><p class="field-help">The token is shown once. Revoking it stops future API calls; it does not undo completed changes or cancel running commands.</p><p class="form-error" role="alert"></p></div><div class="form-actions"><button class="button" type="submit">Create connection</button></div></form>`);form('ai-create-form',async()=>{const f=$('#ai-create-form'),scopes=['read'];if(f.elements.manage.checked)scopes.push('manage');if(f.elements.command.checked)scopes.push('command');const c=await post('/api/ai/connections',{name:f.elements.name.value,days:Number(f.elements.days.value),scopes,confirm:true});const config={mcpServers:{cyberpross:{command:d.node,args:[d.bridge],env:{CYBERPROSS_URL:d.origin,CYBERPROSS_TOKEN:c.token}}}};openModal('Save your MCP configuration',`<div class="modal-body"><p>Copy this configuration now. The token cannot be displayed again.</p><label>Client configuration<textarea id="ai-client-config" rows="15" readonly spellcheck="false">${esc(JSON.stringify(config,null,2))}</textarea></label><p class="field-help">This configuration runs on the panel server. For a remote client, launch the same command over your existing SSH connection. Do not publish this token or paste it into a chat.</p></div><div class="form-actions">${button('ai-config-copy','Copy configuration',null)}${button('ai-config-done','Done',null,'primary')}</div>`,'editor');bind('ai-config-copy',async()=>{await navigator.clipboard.writeText($('#ai-client-config').value);notify('Configuration copied.');});bind('ai-config-done',async()=>{modal.close();await aiConnectionsPage();});});});
 }
 
+async function resourcesPage(){
+  const id=generation;
+  let status=null, mem=null;
+  try{ [status, mem] = await Promise.all([api('/api/system/ai-stack/status'), api('/api/system/memory')]); }
+  catch(e){ if(id!==generation||view!=='system'||sub!=='resources')return; $('#system-content').innerHTML=empty('Resource controls unavailable', e.message, 'cpu'); return; }
+  if(id!==generation||view!=='system'||sub!=='resources')return;
+  const units=(status.units||[]).map(u=>{
+    const tone=u.activeState==='active'?'green':(u.activeState==='failed'?'red':'amber');
+    return `<tr><td><strong>${esc(u.name)}</strong><small class="muted mono">${esc(u.unit)}</small></td><td>${pill(u.activeState||'unknown',tone)}</td><td>${esc(u.subState||'—')}</td><td class="mono">${u.mainPid||'—'}</td></tr>`;
+  }).join('');
+  $('#system-content').innerHTML=`
+  <div class="system-status-strip">
+    <div><span>AI stack</span><strong>${pill(status.stopped?'Stopped':'Running', status.stopped?'amber':'green')}</strong></div>
+    <div><span>Services active</span><strong>${status.running}/${status.total}</strong></div>
+    <div><span>RAM available</span><strong id="res-mem-available">${bytes(mem.available||0)}</strong></div>
+    <div><span>Disk cache</span><strong id="res-mem-cache">${bytes(mem.cache||0)}</strong></div>
+  </div>
+  <div class="card management-card">
+    <div class="toolbar">
+      <div>
+        <h2>AI stack &amp; sandbox control</h2>
+        <p class="field-help">Full stop/start for CP-LGB (AI engine/models), cp-sandbox, and cp-ai-vm. Does <strong>not</strong> stop the kali-agent Docker container or HexStrike.</p>
+      </div>
+      <div class="row-actions">
+        <button id="res-ai-stop" class="button danger small" type="button"${status.stopped?' disabled':''}>Stop AI &amp; tools</button>
+        <button id="res-ai-start" class="button secondary small" type="button"${!status.stopped&&status.running===status.total?' disabled':''}>Start AI stack</button>
+        <button id="res-ai-refresh" class="button secondary small" type="button">Refresh</button>
+      </div>
+    </div>
+    <div class="table-wrap"><table class="management-table"><thead><tr><th>SERVICE</th><th>STATE</th><th>DETAIL</th><th>PID</th></tr></thead><tbody id="res-ai-units">${units||'<tr><td colspan="4">No AI services found.</td></tr>'}</tbody></table></div>
+    <div class="card-pad field-help">Stopping frees model RAM/CPU used by loaded llama.cpp workers. Active AI chats/agent runs may fail until started again. Kali/HexStrike MCP remains managed manually.</div>
+  </div>
+  <div class="card management-card">
+    <div class="toolbar">
+      <div>
+        <h2>Memory (RAM)</h2>
+        <p class="field-help">Manual disk-cache clear only. It does <strong>not</strong> unload model memory or stop apps.</p>
+      </div>
+      <div class="row-actions">
+        <button id="res-clear-cache" class="button secondary small" type="button">${icon('trash')}Clear disk cache</button>
+      </div>
+    </div>
+    <div class="card-pad">
+      <div class="system-status-strip" style="margin:0">
+        <div><span>Total RAM</span><strong id="res-mem-total">${bytes(mem.total||0)}</strong></div>
+        <div><span>Used</span><strong id="res-mem-used">${bytes(mem.used||0)}</strong></div>
+        <div><span>Available</span><strong id="res-mem-available2">${bytes(mem.available||0)}</strong></div>
+        <div><span>Cache + buffers</span><strong id="res-mem-cache2">${bytes(mem.cache||0)}</strong></div>
+      </div>
+      <p id="res-mem-note" class="field-help u-mt-10">“Clear disk cache” runs <code>sync</code> then <code>drop_caches=3</code> (page cache, dentries, inodes). Use it to reclaim filesystem cache; it can briefly slow disk reads while cache rebuilds.</p>
+    </div>
+  </div>`;
+  async function reloadRes(){ if(view==='system'&&sub==='resources') return resourcesPage(); }
+  bind('res-ai-refresh', reloadRes);
+  bind('res-ai-stop', async ()=>{
+    if(!await confirmOperation('Stop AI & tools?','Fully stop cp-lgb, cp-sandbox, and cp-ai-vm to free RAM/CPU. Active AI chats, agent runs, and sandbox tasks will fail until started. Kali/HexStrike container is not touched.','Stop AI & tools')) return;
+    const r=await post('/api/system/ai-stack/control',{action:'stop',confirm:true});
+    notify('AI stack stopped. '+r.results.map(x=>`${x.unit.replace('.service','')}:${x.after}`).join(', '));
+    await reloadRes();
+  });
+  bind('res-ai-start', async ()=>{
+    if(!await confirmOperation('Start AI stack?','Start cp-lgb and cp-sandbox. The 3B model loads lazily on first request and may take a moment.','Start AI stack')) return;
+    const r=await post('/api/system/ai-stack/control',{action:'start',confirm:true});
+    notify('AI stack started. '+r.results.map(x=>`${x.unit.replace('.service','')}:${x.after}`).join(', '));
+    await reloadRes();
+  });
+  bind('res-clear-cache', async ()=>{
+    if(!await confirmOperation('Clear disk cache?','Runs sync and drops Linux page/dentry/inode caches (drop_caches=3). This frees reclaimable filesystem cache but does NOT stop apps or unload model RAM. Disk reads may be briefly slower while caches rebuild.','Clear disk cache')) return;
+    const btn=document.getElementById('res-clear-cache'); if(btn){btn.disabled=true; btn.textContent='Clearing…';}
+    try{
+      const r=await post('/api/system/memory/drop-caches',{confirm:true});
+      const freed=r.freed?.cacheBytes||0; const avail=r.freed?.availableBytesDelta||0;
+      notify(`Disk cache cleared. Cache ${freed>0?'−':'+'}${bytes(Math.abs(freed))}, MemAvailable ${avail>=0?'+':''}${bytes(Math.abs(avail))}.`);
+      await reloadRes();
+    }catch(e){ notify(e.message); if(btn){btn.disabled=false; btn.textContent='Clear disk cache';} }
+  });
+}
+
 async function panelAccessPage(){const id=generation,d=await api('/api/panel-access');if(id!==generation||view!=='system'||sub!=='access')return;$('#system-content').innerHTML=`<div class="card management-card"><div class="card-header"><h2>Panel address</h2></div><form id="panel-access-form" class="card-pad"><label>Public HTTPS address<input id="panel-public-origin" type="url" placeholder="https://panel.example.com" value="${esc(d.origin||'')}" required></label><p class="field-help">Point your domain’s proxy or Cloudflare route at this panel first. Verification checks that HTTPS reaches this exact panel, then applies the address to login, session cookies, API security and terminal connections together. No restart is required.</p><p class="field-help">Local access remains available. When a website is configured here to proxy to this panel, its HTTPS address is verified automatically after the routing is applied.</p><p class="form-error" role="alert"></p><div class="form-actions"><button class="button" type="submit">Verify & apply address</button></div><div id="panel-access-result" role="status" aria-live="polite"></div></form></div>`;form('panel-access-form',async()=>{const origin=$('#panel-public-origin').value;if(!await confirmOperation('Apply panel address?','This changes the trusted HTTPS address for login, APIs and terminal access. Existing terminal sessions will close.','Verify & apply'))return;const result=await post('/api/panel-access',{origin,confirm:true});$('#panel-access-result').innerHTML=`<p>Address verified and applied. <a href="${esc(result.origin)}">Open your panel</a></p>`;});}
 
 async function showOAuthConsent(){const id=new URLSearchParams(location.search).get('oauth_request');if(!id)return false;setHeading('Authorize AI connection');const d=await api('/api/ai/oauth/request?id='+encodeURIComponent(id));content.innerHTML=`<div class="card management-card"><div class="card-header"><h2>Allow this AI client to connect?</h2></div><form id="oauth-consent-form" class="card-pad"><dl class="oauth-consent-details"><div><dt>Client name (provided by the client)</dt><dd>${esc(d.clientName)}</dd></div><div><dt>Callback address</dt><dd class="mono">${esc(d.redirectUri)}</dd></div><div><dt>Panel resource</dt><dd>${esc(d.resource)}</dd></div></dl><p>Select the permissions you want to grant. Approve only a client you recognize.</p><label class="checkbox-label"><input type="checkbox" checked disabled>Read panel information and configuration</label>${d.scopes.includes('manage')?'<label class="checkbox-label"><input id="oauth-manage" type="checkbox">Manage applications and server settings</label>':''}${d.scopes.includes('command')?'<label class="checkbox-label"><input id="oauth-command" type="checkbox">Run host commands (full root access)</label>':''}<p class="field-help">Access tokens expire after 10 minutes. The client can renew authorization using a rotating refresh token until you revoke it or it expires. Command permission grants full host access. You can revoke connections in System → AI connections.</p><p class="form-error" role="alert"></p><div class="form-actions">${button('oauth-deny','Deny',null)}<button class="button" type="submit">Approve selected permissions</button></div></form></div>`;bind('oauth-deny',async()=>{const r=await post('/api/ai/oauth/consent',{request:id,allow:false});location.assign(r.redirect);});form('oauth-consent-form',async()=>{const scopes=['read'];if($('#oauth-manage')?.checked)scopes.push('manage');if($('#oauth-command')?.checked)scopes.push('command');const r=await post('/api/ai/oauth/consent',{request:id,allow:true,scopes,confirm:true});location.assign(r.redirect);});return true;}
