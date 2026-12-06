@@ -3150,3 +3150,143 @@ body.nav-icons-only [class$="-subnav"]{display:none}
 @media(prefers-reduced-motion:reduce){
   .nav-tree-chevron{transition:none}
 }
+
+
+/* ==========================================================================
+   NAV VISIBILITY FIX — explicit overrides to ensure all labels are visible
+   ========================================================================== */
+
+/* Sidebar group labels — always visible */
+#sidebar .nav-group-label {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  padding: 14px 20px 8px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 1.4px !important;
+  color: #94a3b8 !important;
+  text-transform: uppercase !important;
+  flex-shrink: 0 !important;
+  cursor: default !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+
+#sidebar .nav-group-label [data-icon] {
+  width: 16px !important;
+  height: 16px !important;
+  flex-shrink: 0 !important;
+  color: #64748b !important;
+}
+
+/* Nav link text — always visible */
+#sidebar nav button.nav-link {
+  color: #c7d2e0 !important;
+}
+
+#sidebar nav button.nav-link .nav-text {
+  color: #c7d2e0 !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+
+#sidebar nav button.nav-link [data-icon] {
+  color: #64748b !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+
+#sidebar nav button.nav-link:hover {
+  background: rgba(255, 255, 255, 0.05) !important;
+  color: #fff !important;
+}
+
+#sidebar nav button.nav-link.active {
+  background: rgba(69, 112, 240, 0.15) !important;
+  color: #fff !important;
+}
+
+/* Subnav children — always visible when subnav is shown */
+#sidebar nav .nav-child {
+  color: #94a3b8 !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+
+#sidebar nav .nav-child [data-icon] {
+  color: #94a3b8 !important;
+}
+
+#sidebar nav .nav-child:hover {
+  background: rgba(255, 255, 255, 0.03) !important;
+  color: #fff !important;
+}
+
+#sidebar nav .nav-child.active {
+  background: rgba(69, 112, 240, 0.15) !important;
+  color: #9bb5ff !important;
+}
+
+#sidebar nav .nav-child.active [data-icon] {
+  color: #4570f0 !important;
+}
+
+/* Subnav containers — default hidden, shown when active */
+[class$="-subnav"] {
+  display: none !important;
+}
+
+[class$="-subnav"].nav-open {
+  display: grid !important;
+}
+
+[class$="-subnav"].nav-closed {
+  display: none !important;
+}
+
+/* Auto-show subnav for active view */
+body[data-view="docker"] .docker-subnav,
+body[data-view="websites"] .website-subnav,
+body[data-view="databases"] .database-subnav,
+body[data-view="monitoring"] .monitoring-subnav,
+body[data-view="ai-engine"] .ai-engine-subnav,
+body[data-view="ftp"] .ftp-subnav,
+body[data-view="system"] .system-subnav,
+body[data-view="waf"] .security-subnav {
+  display: grid !important;
+}
+
+/* Compact rail mode — hide text, show icons */
+body.nav-compact #sidebar .nav-text,
+body.sidebar-collapsed #sidebar .nav-text,
+body.nav-compact #sidebar .nav-count,
+body.sidebar-collapsed #sidebar .nav-count {
+  display: none !important;
+}
+
+/* Chevron visibility */
+.nav-tree-chevron {
+  display: inline-flex !important;
+  margin-left: auto;
+  width: 16px;
+  height: 16px;
+  color: #64748b !important;
+  flex-shrink: 0 !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+
+.nav-tree-chevron svg {
+  width: 12px !important;
+  height: 12px !important;
+}
+
+.nav-tree-chevron.nav-tree-toggle {
+  cursor: pointer !important;
+}
+
+.nav-tree-chevron.nav-tree-toggle:hover {
+  color: #4570f0 !important;
+}
+
