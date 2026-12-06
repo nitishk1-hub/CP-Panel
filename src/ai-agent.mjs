@@ -174,12 +174,17 @@ export async function runAgentStream({
       const discovered = cached || await testMcpServer(srv);
       for (const t of (discovered.tools || []).slice(0, 40)) {
         const name = mcpToolName(srv, t);
-        mcpToolDefs.push({name, server: srv, toolName: t.name, description: String(t.description || '').slice(0, 180), inputSchema: t.inputSchema || {}});
+        const schema = (t.inputSchema && typeof t.inputSchema === 'object') ? t.inputSchema : {};
+        const props = (schema.properties && typeof schema.properties === 'object') ? schema.properties : {};
+        const required = Array.isArray(schema.required) ? schema.required.map(String).slice(0, 6) : [];
+        const sampleArgs = {};
+        for (const k of required) sampleArgs[k] = `<${(props[k] && props[k].type) || 'value'}>`;
+        mcpToolDefs.push({name, server: srv, toolName: t.name, description: String(t.description || '').slice(0, 180), inputSchema: schema, required, sampleArgs});
       }
     } catch {}
   }
   const mcpLines = mcpToolDefs.length
-    ? mcpToolDefs.map((t,i)=>`${6+i}. MCP tool ${t.name}: ${t.description || t.toolName}\n   TOOL_CALL: {"tool":"${t.name}","arguments":{}}`).join('\n')
+    ? mcpToolDefs.map((t,i)=>`${6+i}. MCP tool ${t.name}: ${t.description || t.toolName}${t.required.length ? `\n   Required arguments: ${t.required.join(', ')}` : ''}\n   TOOL_CALL: {"tool":"${t.name}","arguments":${JSON.stringify(t.sampleArgs)}}`).join('\n')
     : '';
   const systemPrompt = `You are the CyberPross execution agent on private hardware. Your job is to complete the user's task inside the provided isolated Ubuntu KVM VM and sandboxed browser, not to merely describe commands.
 You may call ONE tool per turn by outputting ONLY a single line starting with TOOL_CALL: followed by valid JSON:
@@ -195,7 +200,7 @@ Available tools:
    TOOL_CALL: {"tool":"fetch","url":"https://example.com"}
 5. Local Ubuntu & Kali Knowledge Base (documentation only):
    TOOL_CALL: {"tool":"kb_search","query":"Ubuntu package inventory"}
-${mcpLines ? mcpLines + '\nMCP tools (mcp__*) come from connected external servers (e.g. HexStrike Kali security tooling). Prefer the most specific MCP tool for security tasks. Only test targets the user explicitly authorized; exploitation, brute-force and destructive actions need explicit user confirmation. If asked what MCP tools are available, list them from the tool definitions above instead of guessing.\n' : ''}For independent READ-ONLY lookups (kb_search/fetch only), you may emit one batch:
+${mcpLines ? mcpLines + '\nMCP tools (mcp__*) come from connected external servers (e.g. HexStrike Kali security tooling). Prefer the most specific MCP tool for security tasks. Only test targets the user explicitly authorized; exploitation, brute-force and destructive actions need explicit user confirmation. If asked what MCP tools are available, answer with text listing them from the definitions above — do NOT emit a TOOL_CALL for capability questions. Fill every required argument with a real value from the user request; never send empty arguments or <placeholders>.\n' : ''}For independent READ-ONLY lookups (kb_search/fetch only), you may emit one batch:
    TOOL_CALLS: [{"tool":"kb_search","query":"..."},{"tool":"fetch","url":"https://..."}]
 
 HOW TO WORK:
@@ -277,6 +282,25 @@ ${dryRun ? '- PLAN PREVIEW MODE: tools will NOT execute. Each call returns what 
       if (dryRun) {
         const described = `DRY-RUN (not executed): would call MCP tool ${mcpDef.server.name}/${mcpDef.toolName} with ${JSON.stringify(args).slice(0, 2000)}`;
         return {tool: toolName, label: `[plan] MCP ${mcpDef.toolName}`, ok: true, elapsedMs: Date.now()-t0, output: described, observation: described + '\nThis was a plan preview. No MCP tool ran and nothing changed.'};
+      }
+      // Validate required arguments before touching the MCP server: small models
+      // sometimes copy the example shape with empty/placeholder values.
+      const missing = (mcpDef.required || []).filter(k => {
+        const v = args[k];
+        return v === undefined || v === null || String(v).trim() === '' || /^<[^>]*>$/.test(String(v).trim());
+      });
+      if (missing.length) {
+        const msg = `Missing required argument(s) for ${mcpDef.toolName}: ${missing.join(', ')}. Nothing was executed. Re-emit the TOOL_CALL with real values from the user's request. Schema: ${JSON.stringify(mcpDef.inputSchema).slice(0, 800)}`;
+        return {tool: toolName, label: `MCP ${mcpDef.toolName}: missing arguments`, ok: false, elapsedMs: Date.now()-t0, output: msg, observation: msg};
+      }
+      // Approval gate: non-read-only MCP tools (scans, exploits, brute force…)
+      // never execute without an explicit confirm, even if the request was
+      // phrased as a question rather than an imperative task.
+      const readOnlyMcp = /health|status|dashboard|version|help|^list_|^get_/i.test(mcpDef.toolName);
+      if (!readOnlyMcp && body.confirm !== true) {
+        emit({agent_plan: {mode: 'approval-required', steps: 1, calls: [{tool: toolName, arguments: args}], rerun: {dryRun: false, confirm: true}, approvalRequired: true, note: `MCP tool ${mcpDef.server.name}/${mcpDef.toolName} needs approval before execution.`}});
+        const msg = `APPROVAL REQUIRED: ${mcpDef.server.name}/${mcpDef.toolName} was NOT executed. Summarize what it would do with ${JSON.stringify(args).slice(0, 500)} and ask the user to approve (Approve & run).`;
+        return {tool: toolName, label: `[approval-required] MCP ${mcpDef.toolName}`, ok: false, elapsedMs: Date.now()-t0, output: msg, observation: msg};
       }
       const r = await callMcpTool(mcpDef.server, mcpDef.toolName, args);
       const text = typeof r === 'string' ? r : JSON.stringify(r, null, 2);
