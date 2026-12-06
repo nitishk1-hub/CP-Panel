@@ -407,30 +407,11 @@ function initNavTree(){
   if(!nav||nav.dataset.treeReady)return;
   nav.dataset.treeReady='1';
 
-  // 1) Wrap each labelled group into a collapsible section.
-  [...nav.querySelectorAll('.nav-group-label')].forEach((label,index)=>{
-    if(label.tagName!=='BUTTON'){
-      const btn=document.createElement('button');
-      btn.type='button';btn.className='nav-group-label';
-      for(const [k,v] of Object.entries(label.dataset))btn.dataset[k]=v;
-      btn.dataset.section=label.textContent.trim().toLowerCase().replace(/[^a-z0-9]+/g,'-');
-      btn.innerHTML=`<span class="nav-group-name">${esc(label.textContent)}</span><span class="nav-tree-chevron">${NAV_CHEV}</span>`;
-      label.replaceWith(btn);label=btn;
-    }
-    const name=label.dataset.section;
-    const body=document.createElement('div');
-    body.className='nav-section-body';body.id=`nav-section-${index}`;
-    label.setAttribute('aria-controls',body.id);
-    let next=label.nextElementSibling;
-    while(next&&!next.classList.contains('nav-group-label')){const take=next;next=next.nextElementSibling;body.appendChild(take);}
-    label.after(body);
-  });
-
-  // 2) Add chevron toggles to parent links that own a subnav.
+  // Add chevron toggles to parent links that own a subnav.
   [...nav.querySelectorAll('.nav-link[data-view]:not(.nav-child)')].forEach(link=>{
     const sub=subnavFor(link.dataset.view);
     if(!sub)return;
-    if(!sub.id)sub.id=`subnav-${link.dataset.view}`;
+    if(!sub.id)sub.id='subnav-'+link.dataset.view;
     if(link.querySelector('.nav-tree-chevron'))return;
     const chev=document.createElement('span');
     chev.className='nav-tree-chevron nav-tree-toggle';
@@ -441,62 +422,39 @@ function initNavTree(){
   });
 
   const collapsed=()=>navJSON(NAV_TREE_KEY);
-  const sections=()=>navJSON(NAV_SECTIONS_KEY);
 
-  function apply(){
-    const col=collapsed(),sec=sections(),activeView=document.body.dataset.view||'';
-    for(const sub of nav.querySelectorAll('[class$="-subnav"]')){
-      const view=(sub.className.match(/([a-z-]+)-subnav/)||[])[1];
-      const link=parentLinkFor(view);if(!link)continue;
-      // Explicit collapse is respected even on the active section; navigating
-      // into a section clears its collapse (handled in the click delegate).
-      void activeView;
-      const show=!col[view];
-      sub.classList.toggle('nav-open',show);
-      sub.classList.toggle('nav-closed',!show);
-      link.setAttribute('aria-expanded',show?'true':'false');
-    }
-    for(const label of nav.querySelectorAll('.nav-group-label[data-section]')){
-      const body=document.getElementById(label.getAttribute('aria-controls'));if(!body)continue;
-      const hide=sec[label.dataset.section]===true;
-      body.hidden=hide;label.setAttribute('aria-expanded',hide?'false':'true');
-    }
-  }
-
-  function toggleSubnav(view,force){
-    const col=collapsed();
-    const isCol=col[view]===true;
-    const next=typeof force==='boolean'?force:!isCol;
-    if(next)col[view]=true;else delete col[view];
-    navSave(NAV_TREE_KEY,col);apply();
-  }
-  function activeIs(view){return document.body.dataset.view===view;}
-  function toggleSection(name,force){
-    const sec=sections();
-    const hide=typeof force==='boolean'?force:sec[name]!==true?true:false;
-    if(hide)sec[name]=true;else delete sec[name];
-    navSave(NAV_SECTIONS_KEY,sec);apply();
-  }
-
-  // 3) Capture-phase routing: chevron clicks toggle without navigating;
-  //    clicking the already-active parent collapses its submenu.
+  // Chevron click: toggle submenu open/closed state (persisted).
   nav.addEventListener('click',e=>{
     const chev=e.target.closest('.nav-tree-toggle');
     if(chev){e.preventDefault();e.stopPropagation();toggleSubnav(chev.dataset.for);return;}
-    const group=e.target.closest('.nav-group-label');
-    if(group){e.preventDefault();e.stopPropagation();toggleSection(group.dataset.section);return;}
-    const link=e.target.closest('.nav-link[data-view]:not(.nav-child)');
-    if(link&&subnavFor(link.dataset.view)&&activeIs(link.dataset.view)){
-      const col=collapsed();
-      if(!col[link.dataset.view]){e.preventDefault();e.stopPropagation();toggleSubnav(link.dataset.view,true);return;}
-    }
-    // Normal navigation: let the existing handlers run; expand the target section.
-    if(link&&subnavFor(link.dataset.view)){const col=collapsed();if(col[link.dataset.view]){delete col[link.dataset.view];navSave(NAV_TREE_KEY,col);}}
   },true);
 
-  // 4) Keep the tree in sync with route changes.
-  new MutationObserver(apply).observe(document.body,{attributes:true,attributeFilter:['data-view']});
-  apply();
+  // Keep submenus open for the currently active view.
+  const col=collapsed();
+  const subs=nav.querySelectorAll('[class$="-subnav"]');
+  subs.forEach(sub=>{
+    const view=sub.className.match(/([a-z-]+)-subnav/);
+    if(!view)return;
+    const v=view[1];
+    const link=parentLinkFor(v);if(!link)return;
+    const show=!col[v];
+    sub.classList.toggle('nav-open',show);
+    sub.classList.toggle('nav-closed',!show);
+    link.setAttribute('aria-expanded',show?'true':'false');
+  });
+}
+
+
+function toggleSubnav(view,force){
+  const col=collapsed();
+  const isCol=col[view]===true;
+  const next=typeof force==='boolean'?force:!isCol;
+  if(next)col[view]=true;else delete col[view];
+  navSave(NAV_TREE_KEY,col);
+  const sub=document.getElementById(`subnav-${view}`);
+  const link=document.querySelector(`#sidebar nav .nav-link[data-view="${view}"]:not(.nav-child)`);
+  if(sub){sub.classList.toggle('nav-open',next);sub.classList.toggle('nav-closed',!next);}
+  if(link){link.setAttribute('aria-expanded',next?'true':'false');}
 }
 
 icons();startTaskMonitor();startAutomaticUpdates();initAiAssistant();initCommandPalette();applyAppearanceSettings();initNavTree();
