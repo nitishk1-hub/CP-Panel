@@ -971,8 +971,14 @@
     autoResize();
     renderMessages(true);
 
-    // Deterministic MCP status command — live connection test, no LLM involved.
-    if (/^\/mcp\b/i.test(text)) {
+    // Deterministic MCP status: /mcp command, or capability/status questions
+    // about MCP/HexStrike — answered from a live connection test, never an LLM.
+    const mcpInfoQuestion = /\b(mcp|hexstrike)\b/i.test(text) && (
+      (/\b(working|status|capable|capabilities|capability|tools?|available|exposed|connected|connection|list)\b/i.test(text)
+        && /^(what|which|is|are|does|do|can|could|how|tell|list|show|check|test|verify)\b/i.test(text))
+      || /\b(connection test|test the connection|tools (?:are )?exposed|capable of)\b/i.test(text)
+    );
+    if (/^\/mcp\b/i.test(text) || mcpInfoQuestion) {
       const statusMsg = {role: 'assistant', content: 'Checking MCP connections…', model: 'workspace', agentSteps: []};
       thread.messages.push(statusMsg);
       renderMessages();
