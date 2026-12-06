@@ -3173,11 +3173,21 @@ body.nav-icons-only [class$="-subnav"]{display:none}
   visibility: visible !important;
 }
 
-#sidebar .nav-group-label [data-icon] {
+#sidebar .nav-group-icon {
   width: 16px !important;
   height: 16px !important;
   flex-shrink: 0 !important;
   color: #64748b !important;
+}
+
+#sidebar .nav-group-text {
+  color: #94a3b8 !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 1.4px !important;
+  text-transform: uppercase !important;
+  opacity: 1 !important;
+  visibility: visible !important;
 }
 
 /* Nav link text — always visible */
