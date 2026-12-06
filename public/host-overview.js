@@ -11,12 +11,15 @@ async function refreshAiStackStatus(targetId='ai-stack-status'){
       + ' ' + s.units.map(u=>`<span class="muted tiny" title="${esc(u.unit)}">${esc(u.name.replace('cp-',''))}:${esc(u.activeState)}</span>`).join(' <span class="muted tiny">·</span> ');
     const btn=document.getElementById('ai-stack-toggle');
     if(btn){ btn.dataset.state=s.stopped?'stopped':'running'; btn.innerHTML=(s.stopped?icon('play'):'') + (s.stopped?'Start AI stack':'Stop AI & tools'); btn.className='button secondary small '+(s.stopped?'':'danger'); btn.disabled=false; }
+    const rbtn=document.getElementById('ai-stack-restart');
+    if(rbtn){ rbtn.disabled=s.stopped; rbtn.textContent=s.stopped?'Start AI stack':icon('cpu')+'Restart AI & tools'; }
+    const sbtn=document.getElementById('ai-stack-start');
+    if(sbtn){ sbtn.disabled=!s.stopped&&s.running===s.total; sbtn.textContent=!s.stopped&&s.running===s.total?'Running':'Start AI stack'; }
   }catch(e){ if(el) el.innerHTML='<span class="muted tiny">AI stack status unavailable</span>'; }
 }
-async function toggleAiStack(){
+async function controlAiStackOverview(action){
   const btn=document.getElementById('ai-stack-toggle'); if(!btn) return;
-  const stopping = btn.dataset.state !== 'stopped';
-  const action = stopping ? 'stop' : 'start';
+  const stopping = action === 'stop';
   const title = stopping ? 'Stop AI & tools?' : 'Start AI stack?';
   const desc = stopping
     ? 'This will fully stop cp-lgb, cp-sandbox, and cp-ai-vm to free RAM/CPU. Active AI chats, agent runs, and sandbox tasks will fail until started again. Kali/HexStrike container is not touched.'
@@ -29,9 +32,8 @@ async function toggleAiStack(){
   }catch(e){ notify(e.message); }
   await refreshAiStackStatus();
 }
-async function restartAiStack(){
-  const btn=document.getElementById('ai-stack-restart');
-  if(!btn) return;
+async function restartAiStackOverview(){
+  const btn=document.getElementById('ai-stack-restart'); if(!btn) return;
   if(!await confirmOperation('Restart AI & tools?','This will restart cp-lgb and cp-sandbox (and cp-ai-vm if running) to reload the AI engine, sandbox, and models. Active AI chats and agent runs may fail during the restart.')) return;
   btn.disabled=true; btn.textContent='Restarting…';
   try{
@@ -40,7 +42,7 @@ async function restartAiStack(){
   }catch(e){ notify(e.message); }
   await refreshAiStackStatus();
 }
-async function clearDiskCache(){
+async function clearDiskCacheOverview(){
   if(!await confirmOperation('Clear disk cache?','Runs sync and drops Linux page/dentry/inode caches (drop_caches=3). This can free reclaimable file cache but does NOT stop apps or unload model RAM. Disk reads may be briefly slower while caches rebuild.','Clear disk cache')) return;
   const btn=document.getElementById('clear-ram-cache-btn'); if(btn){btn.disabled=true; btn.textContent='Clearing…';}
   try{
@@ -157,7 +159,7 @@ async function hostOverview(id){samples.length=0;const obs=await api('/api/grafa
  bind('view-all-websites',()=>{websiteTab='sites';websiteCategory='all';route('websites');});bind('view-containers',()=>route('docker'));bind('view-tunnel',()=>{sub='tunnel';route('system');});bind('view-monitoring-card',()=>{monitoringCategory='console';route('monitoring');});bind('overview-monitoring-open',()=>{monitoringCategory='console';route('monitoring');});bind('overview-ops-open',()=>route('tasks'));
  if($('#overview-poll-mode'))$('#overview-poll-mode').onchange=action(async()=>{const pollMode=$('#overview-poll-mode').value;await post('/api/grafana/settings',{pollMode,confirm:true});notify('Panel polling updated to '+pollMode+'.');await hostOverview(generation);});
  bind('show-system-mounts',()=>{showSystemMounts=$('#show-system-mounts').checked;$('#mounted-drives').innerHTML=mountedDrives();applyMeters();});
- bind('ai-stack-toggle',toggleAiStack); bind('ai-stack-restart',restartAiStack); bind('clear-ram-cache-btn',clearDiskCache); if(me.role==='admin')refreshAiStackStatus();
+ bind('ai-stack-toggle',async()=>{const btn=document.getElementById('ai-stack-toggle');await controlAiStackOverview(btn.dataset.state==='stopped'?'start':'stop');}); bind('ai-stack-restart',restartAiStackOverview); bind('clear-ram-cache-btn',clearDiskCacheOverview); if(me.role==='admin')refreshAiStackStatus();
  let updating=false,ticks=0;
  const update=async(force=false)=>{if(updating||(!force&&document.hidden))return;updating=true;try{const m=await api('/api/metrics');if(id!==generation)return;const n=m.network,gs=m.gpus?.summary;samples.push({time:m.time,cpu:m.cpu,ram:m.memory.used/m.memory.total*100,rx:n.receiveRate,tx:n.sendRate,gpuTemp:gs?.maxTemperatureC??null,gpuMem:gs?.memoryPercent??null,gpuUtil:gs?.avgUtilizationPercent??null});if(samples.length>60)samples.shift();for(const [key,value,detail]of [['cpu',m.cpu,`${m.cores} logical cores`],['memory',m.memory.used/m.memory.total*100,`${size(m.memory.used)} / ${size(m.memory.total)}`]]){$('#'+key+'-value').innerHTML=value.toFixed(1)+'<span>%</span>';$('#'+key+'-bar').style.width=percent(value)+'%';$('#'+key+'-detail').textContent=detail;}
  for(const [key,value,total]of [['download',n.receiveRate,n.received],['upload',n.sendRate,n.sent]]){$('#'+key+'-value').textContent=rate(value);$('#'+key+'-detail').textContent=total===null||total===undefined?'Collecting interface samples':bytes(total)+' since boot';$('#'+key+'-bar').style.width='0';}

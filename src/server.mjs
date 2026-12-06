@@ -62,7 +62,7 @@ import {createFtpService} from './ftp.mjs';
 import {createUptimeMonitor} from './uptime-monitor.mjs';
 import {createCapacityForecast} from './capacity-forecast.mjs';
 import {createTimeline} from './timeline.mjs';
-import {aiStackStatus,controlAiStack,readMeminfo,dropCaches} from './system-resources.mjs';
+import {handleSystemResourcesRoutes} from './routes/system-resources-routes.mjs';
 import {createGitDeploy} from './git-deploy.mjs';
 import {readSmartHealth,runLocalBackupRestoreDrill} from './smart-health.mjs';
 import {auditContainerIsolation} from './container-audit.mjs';
@@ -1126,26 +1126,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
       if(req.method==='GET'&&url.pathname==='/api/users'){admin();return send(200,identity.list());}
       if(req.method==='POST'&&url.pathname==='/api/users'){admin();const b=await body(req);const u=await identity.create(b);await audit('user.created');return send(201,u);}
       if(req.method==='POST'&&url.pathname==='/api/users/disable'){admin();const b=await body(req);await identity.disable(b.id);await audit('user.disabled');return send(200,{ok:true});}
-      if(req.method==='GET' && url.pathname==='/api/system/ai-stack/status'){admin();return send(200,await aiStackStatus());}
-      if(req.method==='POST' && url.pathname==='/api/system/ai-stack/control'){
-        admin();
-        const b=await body(req);
-        if(b.confirm!==true)throw bad('Confirm the AI stack action');
-        const action=String(b.action||'');
-        if(!['stop','start','restart'].includes(action))throw bad('Invalid AI stack action');
-        const result=await controlAiStack(action);
-        await audit(action==='stop'?'ai_stack.stopped':action==='start'?'ai_stack.started':'ai_stack.restarted',{results:result.results.map(r=>({unit:r.unit,ok:r.ok,before:r.before,after:r.after,skipped:r.skipped}))});
-        return send(200,result);
-      }
-      if(req.method==='GET' && url.pathname==='/api/system/memory'){admin();return send(200,await readMeminfo());}
-      if(req.method==='POST' && url.pathname==='/api/system/memory/drop-caches'){
-        admin();
-        const b=await body(req);
-        if(b.confirm!==true)throw bad('Confirm disk cache clear');
-        const result=await dropCaches();
-        await audit('system.memory.drop_caches',{freedCacheBytes:result.freed.cacheBytes,availableBefore:result.before.available,availableAfter:result.after.available});
-        return send(200,result);
-      }
+      if(await handleSystemResourcesRoutes({req,res,url,user,admin,body,send,audit}))return;
       if(req.method==='GET' && url.pathname==='/api/system')return send(200,await inventory());
       if(req.method==='GET' && url.pathname==='/api/plan')return send(200,deploymentPlan(await inventory()));
       if(req.method==='GET' && url.pathname==='/api/audit') {admin();return send(200,await auditStore.tail(Number(url.searchParams.get('limit'))||100));}

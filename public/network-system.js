@@ -24,86 +24,53 @@ async function aiConnectionsPage(){
 
 async function resourcesPage(){
   const id=generation;
-  let status=null, mem=null;
-  try{ [status, mem] = await Promise.all([api('/api/system/ai-stack/status'), api('/api/system/memory')]); }
+  let status=null, mem=null, history=null;
+  try{ [status, mem, history] = await Promise.all([
+    api('/api/system/ai-stack/status'),
+    api('/api/system/memory'),
+    api('/api/system/ai-stack/history').catch(() => ({history: []}))
+  ]); }
   catch(e){ if(id!==generation||view!=='system'||sub!=='resources')return; $('#system-content').innerHTML=empty('Resource controls unavailable', e.message, 'cpu'); return; }
   if(id!==generation||view!=='system'||sub!=='resources')return;
-  const units=(status.units||[]).map(u=>{
-    const tone=u.activeState==='active'?'green':(u.activeState==='failed'?'red':'amber');
-    return `<tr><td><strong>${esc(u.name)}</strong><small class="muted mono">${esc(u.unit)}</small></td><td>${pill(u.activeState||'unknown',tone)}</td><td>${esc(u.subState||'—')}</td><td class="mono">${u.mainPid||'—'}</td></tr>`;
-  }).join('');
+
+  SystemResourcesUI.renderAiStackStatus('res-ai-content', status);
+  SystemResourcesUI.renderMemoryStats('res-mem-content', mem);
+  SystemResourcesUI.renderActionHistory('res-history-content', history.history || []);
+
   $('#system-content').innerHTML=`
   <div class="system-status-strip">
     <div><span>AI stack</span><strong>${pill(status.stopped?'Stopped':'Running', status.stopped?'amber':'green')}</strong></div>
     <div><span>Services active</span><strong>${status.running}/${status.total}</strong></div>
-    <div><span>RAM available</span><strong id="res-mem-available">${bytes(mem.available||0)}</strong></div>
-    <div><span>Disk cache</span><strong id="res-mem-cache">${bytes(mem.cache||0)}</strong></div>
+    <div><span>RAM available</span><strong id="res-mem-available">${SystemResourcesUI.fmtBytes(mem.available)}</strong></div>
+    <div><span>Disk cache</span><strong id="res-mem-cache">${SystemResourcesUI.fmtBytes(mem.cache)}</strong></div>
   </div>
-  <div class="card management-card">
-    <div class="toolbar">
-      <div>
-        <h2>AI stack &amp; sandbox control</h2>
-        <p class="field-help">Full stop/start for CP-LGB (AI engine/models), cp-sandbox, and cp-ai-vm. Does <strong>not</strong> stop the kali-agent Docker container or HexStrike.</p>
-      </div>
-      <div class="row-actions">
-        <button id="res-ai-stop" class="button danger small" type="button"${status.stopped?' disabled':''}>Stop AI &amp; tools</button>
-        <button id="res-ai-restart" class="button secondary small" type="button"${status.stopped?' disabled':''}>Restart AI &amp; tools</button>
-        <button id="res-ai-start" class="button secondary small" type="button"${!status.stopped&&status.running===status.total?' disabled':''}>Start AI stack</button>
-        <button id="res-ai-refresh" class="button secondary small" type="button">Refresh</button>
-      </div>
-    </div>
-    <div class="table-wrap"><table class="management-table"><thead><tr><th>SERVICE</th><th>STATE</th><th>DETAIL</th><th>PID</th></tr></thead><tbody id="res-ai-units">${units||'<tr><td colspan="4">No AI services found.</td></tr>'}</tbody></table></div>
-    <div class="card-pad field-help">Stopping frees model RAM/CPU used by loaded llama.cpp workers. Active AI chats/agent runs may fail until started again. Kali/HexStrike MCP remains managed manually.</div>
-  </div>
-  <div class="card management-card">
-    <div class="toolbar">
-      <div>
-        <h2>Memory (RAM)</h2>
-        <p class="field-help">Manual disk-cache clear only. It does <strong>not</strong> unload model memory or stop apps.</p>
-      </div>
-      <div class="row-actions">
-        <button id="res-clear-cache" class="button secondary small" type="button">${icon('trash')}Clear disk cache</button>
-      </div>
-    </div>
-    <div class="card-pad">
-      <div class="system-status-strip" style="margin:0">
-        <div><span>Total RAM</span><strong id="res-mem-total">${bytes(mem.total||0)}</strong></div>
-        <div><span>Used</span><strong id="res-mem-used">${bytes(mem.used||0)}</strong></div>
-        <div><span>Available</span><strong id="res-mem-available2">${bytes(mem.available||0)}</strong></div>
-        <div><span>Cache + buffers</span><strong id="res-mem-cache2">${bytes(mem.cache||0)}</strong></div>
-      </div>
-      <p id="res-mem-note" class="field-help u-mt-10">“Clear disk cache” runs <code>sync</code> then <code>drop_caches=3</code> (page cache, dentries, inodes). Use it to reclaim filesystem cache; it can briefly slow disk reads while cache rebuilds.</p>
-    </div>
-  </div>`;
-  async function reloadRes(){ if(view==='system'&&sub==='resources') return resourcesPage(); }
-  bind('res-ai-refresh', reloadRes);
-  bind('res-ai-restart', async ()=>{
-    if(!await confirmOperation('Restart AI & tools?','This will restart cp-lgb and cp-sandbox (and cp-ai-vm if running) to reload the AI engine, sandbox, and models. Active AI chats and agent runs may fail during the restart.')) return;
-    const r=await post('/api/system/ai-stack/control',{action:'restart',confirm:true});
-    notify('AI stack restarted. '+r.results.map(x=>`${x.unit.replace('.service','')}:${x.after}`).join(', '));
-    await reloadRes();
-  });
-  bind('res-ai-stop', async ()=>{
-    if(!await confirmOperation('Stop AI & tools?','Fully stop cp-lgb, cp-sandbox, and cp-ai-vm to free RAM/CPU. Active AI chats, agent runs, and sandbox tasks will fail until started. Kali/HexStrike container is not touched.','Stop AI & tools')) return;
-    const r=await post('/api/system/ai-stack/control',{action:'stop',confirm:true});
-    notify('AI stack stopped. '+r.results.map(x=>`${x.unit.replace('.service','')}:${x.after}`).join(', '));
-    await reloadRes();
-  });
-  bind('res-ai-start', async ()=>{
-    if(!await confirmOperation('Start AI stack?','Start cp-lgb and cp-sandbox. The 3B model loads lazily on first request and may take a moment.','Start AI stack')) return;
-    const r=await post('/api/system/ai-stack/control',{action:'start',confirm:true});
-    notify('AI stack started. '+r.results.map(x=>`${x.unit.replace('.service','')}:${x.after}`).join(', '));
-    await reloadRes();
-  });
-  bind('res-clear-cache', async ()=>{
-    if(!await confirmOperation('Clear disk cache?','Runs sync and drops Linux page/dentry/inode caches (drop_caches=3). This frees reclaimable filesystem cache but does NOT stop apps or unload model RAM. Disk reads may be briefly slower while caches rebuild.','Clear disk cache')) return;
-    const btn=document.getElementById('res-clear-cache'); if(btn){btn.disabled=true; btn.textContent='Clearing…';}
-    try{
+  <div id="res-ai-content"></div>
+  <div id="res-mem-content"></div>
+  <div id="res-history-content"></div>`;
+
+  SystemResourcesUI.bindAiStackActions({
+    onStop: async ()=>{
+      const r=await post('/api/system/ai-stack/control',{action:'stop',confirm:true});
+      notify('AI stack stopped. '+r.results.map(x=>`${x.unit.replace('.service','')}:${x.after}`).join(', '));
+      await resourcesPage();
+    },
+    onStart: async ()=>{
+      const r=await post('/api/system/ai-stack/control',{action:'start',confirm:true});
+      notify('AI stack started. '+r.results.map(x=>`${x.unit.replace('.service','')}:${x.after}`).join(', '));
+      await resourcesPage();
+    },
+    onRestart: async ()=>{
+      const r=await post('/api/system/ai-stack/control',{action:'restart',confirm:true});
+      notify('AI stack restarted. '+r.results.map(x=>`${x.unit.replace('.service','')}:${x.after}`).join(', '));
+      await resourcesPage();
+    },
+    onClearCache: async ()=>{
       const r=await post('/api/system/memory/drop-caches',{confirm:true});
       const freed=r.freed?.cacheBytes||0; const avail=r.freed?.availableBytesDelta||0;
-      notify(`Disk cache cleared. Cache ${freed>0?'−':'+'}${bytes(Math.abs(freed))}, MemAvailable ${avail>=0?'+':''}${bytes(Math.abs(avail))}.`);
-      await reloadRes();
-    }catch(e){ notify(e.message); if(btn){btn.disabled=false; btn.textContent='Clear disk cache';} }
+      notify(`Disk cache cleared. Cache ${freed>0?'−':'+'}${SystemResourcesUI.fmtBytes(Math.abs(freed))}, MemAvailable ${avail>=0?'+':''}${SystemResourcesUI.fmtBytes(Math.abs(avail))}.`);
+      await resourcesPage();
+    },
+    onRefresh: async ()=>{ await resourcesPage(); }
   });
 }
 
