@@ -431,11 +431,20 @@ body.sidebar-collapsed:not(.auth-mode) main {
   letter-spacing: 0.8px;
 }
 
-/* Rail mode: hide text, center icon */
+/* Rail mode: brand centered icon only */
 body.nav-compact #sidebar .brand,
 body.sidebar-collapsed #sidebar .brand {
   justify-content: center;
   padding: 16px 0;
+  border-bottom: none;
+}
+
+body.nav-compact #sidebar .brand-symbol,
+body.sidebar-collapsed #sidebar .brand-symbol {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  box-shadow: 0 6px 16px rgba(69, 112, 240, 0.4);
 }
 
 body.nav-compact #sidebar .brand-text,
@@ -456,7 +465,7 @@ body.sidebar-collapsed #sidebar .server-selector {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 16px 12px;
+  padding: 12px 8px;
   flex: 1;
 }
 
@@ -512,18 +521,38 @@ body.sidebar-collapsed #sidebar .server-selector {
   color: var(--nav-accent);
 }
 
-/* Compact mode: icon only, centered */
+/* Compact mode: icon-only rail with generous touch targets */
 body.nav-compact #sidebar nav button.nav-link,
 body.sidebar-collapsed #sidebar nav button.nav-link {
   justify-content: center;
-  padding: 11px 0;
+  padding: 14px 0;
   border-radius: 10px;
+  position: relative;
 }
 
 body.nav-compact #sidebar nav button.nav-link [data-icon],
 body.sidebar-collapsed #sidebar nav button.nav-link [data-icon] {
-  width: 22px;
+  width: 24px;
+  height: 24px;
   justify-content: center;
+}
+
+body.nav-compact #sidebar nav button.nav-link .icon,
+body.sidebar-collapsed #sidebar nav button.nav-link .icon {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.8;
+}
+
+body.nav-compact #sidebar nav button.nav-link:hover,
+body.sidebar-collapsed #sidebar nav button.nav-link:hover {
+  background: var(--nav-hover);
+}
+
+body.nav-compact #sidebar nav button.nav-link.active,
+body.sidebar-collapsed #sidebar nav button.nav-link.active {
+  background: var(--nav-active);
+  box-shadow: inset 3px 0 0 var(--nav-accent);
 }
 
 /* Group labels — section headers (static, not clickable) */
@@ -553,11 +582,17 @@ body.sidebar-collapsed #sidebar nav button.nav-link [data-icon] {
   color: var(--nav-accent);
 }
 
-/* Rail mode: icon only, centered for group labels */
+/* Rail mode: group labels centered icon only */
 body.nav-compact #sidebar .nav-group-label,
 body.sidebar-collapsed #sidebar .nav-group-label {
   justify-content: center;
   padding: 14px 0 8px;
+}
+
+body.nav-compact #sidebar .nav-group-label [data-icon],
+body.sidebar-collapsed #sidebar .nav-group-label [data-icon] {
+  width: 18px;
+  height: 18px;
 }
 
 /* Subnav containers — expanded mode: inline below parent */
@@ -640,21 +675,27 @@ body.sidebar-collapsed #sidebar [class$="-subnav"].nav-open {
   position: absolute;
   top: 0;
   left: var(--nav-rail-width);
-  width: min(300px, calc(100vw - var(--nav-rail-width) - 12px));
+  width: min(320px, calc(100vw - var(--nav-rail-width) - 12px));
   z-index: 70;
   background: #0c111c;
   border: 1px solid var(--nav-line);
-  border-left: 1px solid var(--nav-accent);
-  box-shadow: 24px 0 60px rgba(0, 0, 0, 0.5);
+  border-left: 3px solid var(--nav-accent);
+  box-shadow: 24px 0 60px rgba(0, 0, 0, 0.55);
   margin: 0;
-  padding: 8px 0;
-  border-radius: 0 12px 12px 0;
-  backdrop-filter: blur(12px);
+  padding: 10px 0;
+  border-radius: 0 14px 14px 0;
+  backdrop-filter: blur(16px);
 }
 
 body.nav-compact #sidebar [class$="-subnav"],
 body.sidebar-collapsed #sidebar [class$="-subnav"] {
   display: none;
+}
+
+body.nav-compact #sidebar .nav-link.nav-link:hover .nav-child,
+body.sidebar-collapsed #sidebar .nav-link.nav-link:hover .nav-child {
+  padding: 9px 16px 9px 48px;
+  justify-content: flex-start;
 }
 
 /* Chevron indicators for submenu parents */
@@ -744,12 +785,20 @@ body.sidebar-collapsed #sidebar [class$="-subnav"] {
   background: var(--nav-hover);
 }
 
-/* Rail mode footer */
+/* Rail mode footer: centered avatar + buttons, no text */
 body.nav-compact #sidebar .aside-footer,
 body.sidebar-collapsed #sidebar .aside-footer {
   flex-direction: column;
   padding: 16px 0;
-  gap: 10px;
+  gap: 12px;
+  border-top: 1px solid var(--nav-line);
+}
+
+body.nav-compact #sidebar .aside-footer .avatar,
+body.sidebar-collapsed #sidebar .aside-footer .avatar {
+  width: 36px;
+  height: 36px;
+  font-size: 14px;
 }
 
 body.nav-compact #sidebar .identity-copy,
