@@ -401,7 +401,6 @@
         <button class="modal-tab active" data-ws-tab="skills" type="button">Skills</button>
         <button class="modal-tab" data-ws-tab="mcp" type="button">MCP servers</button>
         <button class="modal-tab" data-ws-tab="settings" type="button">Settings</button>
-        <button class="modal-tab" data-ws-tab="resources" type="button">Resources</button>
       </div>
       <div class="modal-body">
         <div id="ws-tab-skills" class="ws-tab">
@@ -468,24 +467,6 @@
           </div>
           <label class="ws-field"><span>Workspace system prompt (applied to agent runs)</span><textarea id="ws-system-prompt" rows="8" placeholder="Extra instructions for this workspace..."></textarea></label>
           <div class="ws-inline-actions"><button id="ws-save-settings-btn" class="small-btn primary" type="button">Save settings</button></div>
-        </div>
-        <div id="ws-tab-resources" class="ws-tab hidden">
-          <div class="ws-pane" style="max-width:860px">
-            <div class="ws-pane-head"><span>AI stack resource control</span><div class="ws-inline-actions"><button id="ws-ai-refresh-btn" class="small-btn" type="button">Refresh</button></div></div>
-            <p class="ws-hint">Full stop/start for <code>cp-lgb</code> (AI models), <code>cp-sandbox</code>, and <code>cp-ai-vm</code> to reduce RAM/CPU load. This does <strong>not</strong> stop the <code>kali-agent</code> Docker container or HexStrike MCP.</p>
-            <div id="ws-ai-stack-status" class="ws-tools" style="margin:10px 0">Loading status…</div>
-            <div class="ws-inline-actions" style="gap:8px;flex-wrap:wrap">
-              <button id="ws-ai-stop-btn" class="small-btn danger" type="button">Stop AI &amp; tools</button>
-              <button id="ws-ai-start-btn" class="small-btn" type="button">Start AI stack</button>
-            </div>
-            <div class="popover-divider" style="margin:14px 0"></div>
-            <div class="ws-pane-head"><span>RAM / disk cache</span></div>
-            <p class="ws-hint">Manual only. “Clear disk cache” runs <code>sync</code> and drops Linux page/dentry/inode caches (<code>drop_caches=3</code>). It frees reclaimable filesystem cache but does <strong>not</strong> unload model RAM or stop apps.</p>
-            <div id="ws-mem-status" class="ws-tools" style="margin:10px 0">Loading memory…</div>
-            <div class="ws-inline-actions" style="gap:8px;flex-wrap:wrap">
-              <button id="ws-clear-cache-btn" class="small-btn" type="button">Clear disk cache</button>
-            </div>
-          </div>
         </div>
       </div>
     </div>

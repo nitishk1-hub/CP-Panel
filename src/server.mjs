@@ -1132,9 +1132,9 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
         const b=await body(req);
         if(b.confirm!==true)throw bad('Confirm the AI stack action');
         const action=String(b.action||'');
-        if(!['stop','start'].includes(action))throw bad('Invalid AI stack action');
+        if(!['stop','start','restart'].includes(action))throw bad('Invalid AI stack action');
         const result=await controlAiStack(action);
-        await audit(action==='stop'?'ai_stack.stopped':'ai_stack.started',{results:result.results.map(r=>({unit:r.unit,ok:r.ok,before:r.before,after:r.after,skipped:r.skipped}))});
+        await audit(action==='stop'?'ai_stack.stopped':action==='start'?'ai_stack.started':'ai_stack.restarted',{results:result.results.map(r=>({unit:r.unit,ok:r.ok,before:r.before,after:r.after,skipped:r.skipped}))});
         return send(200,result);
       }
       if(req.method==='GET' && url.pathname==='/api/system/memory'){admin();return send(200,await readMeminfo());}

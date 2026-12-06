@@ -47,6 +47,7 @@ async function resourcesPage(){
       </div>
       <div class="row-actions">
         <button id="res-ai-stop" class="button danger small" type="button"${status.stopped?' disabled':''}>Stop AI &amp; tools</button>
+        <button id="res-ai-restart" class="button secondary small" type="button"${status.stopped?' disabled':''}>Restart AI &amp; tools</button>
         <button id="res-ai-start" class="button secondary small" type="button"${!status.stopped&&status.running===status.total?' disabled':''}>Start AI stack</button>
         <button id="res-ai-refresh" class="button secondary small" type="button">Refresh</button>
       </div>
@@ -76,6 +77,12 @@ async function resourcesPage(){
   </div>`;
   async function reloadRes(){ if(view==='system'&&sub==='resources') return resourcesPage(); }
   bind('res-ai-refresh', reloadRes);
+  bind('res-ai-restart', async ()=>{
+    if(!await confirmOperation('Restart AI & tools?','This will restart cp-lgb and cp-sandbox (and cp-ai-vm if running) to reload the AI engine, sandbox, and models. Active AI chats and agent runs may fail during the restart.')) return;
+    const r=await post('/api/system/ai-stack/control',{action:'restart',confirm:true});
+    notify('AI stack restarted. '+r.results.map(x=>`${x.unit.replace('.service','')}:${x.after}`).join(', '));
+    await reloadRes();
+  });
   bind('res-ai-stop', async ()=>{
     if(!await confirmOperation('Stop AI & tools?','Fully stop cp-lgb, cp-sandbox, and cp-ai-vm to free RAM/CPU. Active AI chats, agent runs, and sandbox tasks will fail until started. Kali/HexStrike container is not touched.','Stop AI & tools')) return;
     const r=await post('/api/system/ai-stack/control',{action:'stop',confirm:true});

@@ -51,7 +51,7 @@ export async function aiStackStatus() {
 }
 
 export async function controlAiStack(action) {
-  if (!['stop', 'start'].includes(action)) throw Object.assign(new Error('Invalid AI stack action'), {status: 400});
+  if (!['stop', 'start', 'restart'].includes(action)) throw Object.assign(new Error('Invalid AI stack action'), {status: 400});
   const order = action === 'stop'
     ? ['cp-ai-vm.service', 'cp-sandbox.service', 'cp-lgb.service']
     : ['cp-lgb.service', 'cp-sandbox.service']; // cp-ai-vm is on-demand; don't auto-start
@@ -65,6 +65,21 @@ export async function controlAiStack(action) {
     }
     if (action === 'start' && beforeState === 'active') {
       results.push({unit, action, ok: true, skipped: true, before: beforeState, after: beforeState, message: 'Already running'});
+      continue;
+    }
+    if (action === 'restart') {
+      // restart = stop then start; treat inactive units as stop+start too
+      const r1 = await run('systemctl', ['restart', unit], 60000);
+      const after = await run('systemctl', ['is-active', unit]);
+      results.push({
+        unit,
+        action: 'restart',
+        ok: r1.ok,
+        skipped: false,
+        before: beforeState,
+        after: after.stdout || 'unknown',
+        message: r1.ok ? 'restarted' : (r1.stderr || r1.stdout || 'Command failed').slice(0, 400)
+      });
       continue;
     }
     const r = await run('systemctl', [action, unit], 60000);

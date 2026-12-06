@@ -16,9 +16,9 @@
 - `src/ai-engine.mjs` — Gateway orchestrator, config, models, workers, health
 - `src/ai-agent.mjs` — Agent loop: `parseToolCall()`, `isActionRequest()`, `runAgentStream()`, tool execution, `maxSteps=6`
 - `src/ai-operations.mjs` — Operations runner: `automaticResult()`, host metrics, docker, apt, git, docker-build, security-inspect, network-inspect, test-runner, backup
-- `src/system-resources.mjs` — Admin resource controls: AI stack status/stop/start (`cp-lgb`, `cp-sandbox`, `cp-ai-vm`; excludes `kali-agent`/HexStrike) and manual RAM disk-cache clear (`sync` + `drop_caches=3`) with rate limit.
-- `public/ai-chat.js` — Chat UI, agent toggle, SSE rendering, `/agent` vs `/chat` routing; workspace modal includes Resources tab for AI stack stop/start + manual cache clear.
-- `public/ai-chat.html` — "Autonomous Agent" toggle and workspace Resources tab.
+- `src/system-resources.mjs` — Admin resource controls: AI stack status/stop/start/restart (`cp-lgb`, `cp-sandbox`, `cp-ai-vm`; excludes `kali-agent`/HexStrike) and manual RAM disk-cache clear (`sync` + `drop_caches=3`) with rate limit.
+- `public/ai-chat.js` — Chat UI, agent toggle, SSE rendering, `/agent` vs `/chat` routing.
+- `public/ai-chat.html` — "Autonomous Agent" toggle.
 - `tests/ai-agent.test.mjs` — Parser/action/nudge tests
 - `tests/vm-operations.test.mjs` — Chat scan guard and agent routing tests
 
@@ -26,7 +26,7 @@
 - `src/ai-engine.mjs` — `createAiEngine()` with `run`, `privileged`, `gpuMetrics`; workers config from `/etc/cp-lgb/config.toml`
 - `docs/AI-CONNECTIONS.md` — Remote MCP with OAuth
 - `/api/ai-engine/*` routes: overview, service, models, keys, aliases, benchmarks, config, updates, sandbox, knowledge
-- `/api/system/ai-stack/*` + `/api/system/memory/*` (admin): AI stack status/control and manual disk-cache clear; exposed in Overview resource controls, System → Resources & AI, and AI Workspace → Resources.
+- `/api/system/ai-stack/*` + `/api/system/memory/*` (admin): AI stack status/stop/start/restart and manual disk-cache clear; exposed in Overview resource controls and System → Resources & AI.
 
 ### Security Subsystem
 - `src/security-center.mjs` — IDs, rules, traffic, status
