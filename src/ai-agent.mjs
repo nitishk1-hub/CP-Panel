@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import {testMcpServer, callMcpTool, mcpToolName} from './mcp-client.mjs';
 
 function extractToolObject(text) {
   const start = text.indexOf('{');
@@ -92,7 +93,9 @@ export async function runAgentStream({
   mgmtTokenPath = '/var/lib/cp-lgb/mgmt.token',
   telemetryBlock = '',
   actor = '',
-  ownerKey = ''
+  ownerKey = '',
+  systemPromptExtra = '',
+  mcpServers = []
 }) {
   const rawMsgs = Array.isArray(body.messages)
     ? body.messages.filter(m => m && typeof m.content === 'string' && ['user', 'assistant'].includes(m.role)).slice(-12)
@@ -164,6 +167,20 @@ export async function runAgentStream({
     }
   };
 
+  const mcpToolDefs = [];
+  for (const srv of (Array.isArray(mcpServers) ? mcpServers : []).slice(0, 8)) {
+    try {
+      const cached = Array.isArray(srv.lastTools) && srv.lastTools.length ? {tools: srv.lastTools} : null;
+      const discovered = cached || await testMcpServer(srv);
+      for (const t of (discovered.tools || []).slice(0, 40)) {
+        const name = mcpToolName(srv, t);
+        mcpToolDefs.push({name, server: srv, toolName: t.name, description: String(t.description || '').slice(0, 180), inputSchema: t.inputSchema || {}});
+      }
+    } catch {}
+  }
+  const mcpLines = mcpToolDefs.length
+    ? mcpToolDefs.map((t,i)=>`${6+i}. MCP tool ${t.name}: ${t.description || t.toolName}\n   TOOL_CALL: {"tool":"${t.name}","arguments":{}}`).join('\n')
+    : '';
   const systemPrompt = `You are the CyberPross execution agent on private hardware. Your job is to complete the user's task inside the provided isolated Ubuntu KVM VM and sandboxed browser, not to merely describe commands.
 You may call ONE tool per turn by outputting ONLY a single line starting with TOOL_CALL: followed by valid JSON:
 
@@ -178,7 +195,7 @@ Available tools:
    TOOL_CALL: {"tool":"fetch","url":"https://example.com"}
 5. Local Ubuntu & Kali Knowledge Base (documentation only):
    TOOL_CALL: {"tool":"kb_search","query":"Ubuntu package inventory"}
-For independent READ-ONLY lookups (kb_search/fetch only), you may emit one batch:
+${mcpLines ? mcpLines + '\n' : ''}For independent READ-ONLY lookups (kb_search/fetch only), you may emit one batch:
    TOOL_CALLS: [{"tool":"kb_search","query":"..."},{"tool":"fetch","url":"https://..."}]
 
 HOW TO WORK:
@@ -191,7 +208,7 @@ HOW TO WORK:
 - Never claim a command ran unless a tool result confirms it.
 - Stay inside the isolated VM and sandbox. Do not attempt to access the panel host.
 ${dryRun ? '- PLAN PREVIEW MODE: tools will NOT execute. Each call returns what WOULD run. Emit the complete, ordered sequence of tool calls for the task so the operator can review it, then summarize the plan.' : ''}
-- ${concise ? 'Report observed results or errors directly. Omit proposed tool calls.' : 'Provide a clear, structured final answer based strictly on observed tool outputs.'}${telemetryBlock}`;
+- ${concise ? 'Report observed results or errors directly. Omit proposed tool calls.' : 'Provide a clear, structured final answer based strictly on observed tool outputs.'}${telemetryBlock}${systemPromptExtra ? '\n\nWorkspace instructions/skills (follow when relevant, never violate safety rules):\n' + String(systemPromptExtra).slice(0,12000) : ''}`;
 
   const scratchMessages = [
     {role: 'system', content: systemPrompt},
@@ -251,7 +268,20 @@ ${dryRun ? '- PLAN PREVIEW MODE: tools will NOT execute. Each call returns what 
   }
 
   async function runTool(call) {
-    const tool = String(call.tool || '').trim().toLowerCase();
+    const toolName = String(call.tool || '').trim();
+    const tool = toolName.toLowerCase();
+    const mcpDef = mcpToolDefs.find(t => t.name === toolName);
+    if (mcpDef) {
+      const t0 = Date.now();
+      const args = (call.arguments && typeof call.arguments === 'object') ? call.arguments : (call.args && typeof call.args === 'object' ? call.args : {});
+      if (dryRun) {
+        const described = `DRY-RUN (not executed): would call MCP tool ${mcpDef.server.name}/${mcpDef.toolName} with ${JSON.stringify(args).slice(0, 2000)}`;
+        return {tool: toolName, label: `[plan] MCP ${mcpDef.toolName}`, ok: true, elapsedMs: Date.now()-t0, output: described, observation: described + '\nThis was a plan preview. No MCP tool ran and nothing changed.'};
+      }
+      const r = await callMcpTool(mcpDef.server, mcpDef.toolName, args);
+      const text = typeof r === 'string' ? r : JSON.stringify(r, null, 2);
+      return {tool: toolName, label: `MCP ${mcpDef.server.name}: ${mcpDef.toolName}`, ok: !r?.isError, elapsedMs: Date.now()-t0, output: text.slice(0,4000), observation: text.slice(0,3500)};
+    }
     // Dry-run (plan preview): mutating tools report what WOULD run without touching
     // the VM or the web. Read-only knowledge search still executes.
     if (dryRun && tool !== 'kb_search') {

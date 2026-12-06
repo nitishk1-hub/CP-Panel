@@ -54,6 +54,8 @@ import {createAiChatStore} from './ai-chat-store.mjs';
 import {createFindingsStore} from './findings-store.mjs';
 import {createSandbox} from './sandbox.mjs';
 import {handleAiEngineRoutes} from './routes/ai-engine-routes.mjs';
+import {handleAiWorkspaceRoutes} from './routes/ai-workspace-routes.mjs';
+import {createAiWorkspace} from './ai-workspace.mjs';
 import {handleFtpRoutes} from './routes/ftp-routes.mjs';
 import {handleFindingsRoutes,readLatestDailyBackupManifest} from './routes/findings-routes.mjs';
 import {createFtpService} from './ftp.mjs';
@@ -89,6 +91,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
   const aiEngine=aiEngineService||createAiEngine({root,dataDir});
   const knowledge=knowledgeService||createKnowledgeBase({dataDir});
   const aiChatStore=createAiChatStore({dataDir});
+  const aiWorkspace=createAiWorkspace({dataDir});
   const findingsStore=createFindingsStore({dataDir});
   const sandbox=sandboxService||createSandbox();
   const knowledgeSyncTimer=automaticVerification?setInterval(()=>{knowledge.sync().then(()=>knowledge.syncEmbeddings({maxDocs:300})).catch(()=>{});},15*60*1000):null;
@@ -1116,7 +1119,8 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
       if(url.pathname==='/api/files'){admin();const file=await confined(fileRoot,url.searchParams.get('path')||'.');if(req.method==='GET'){const stat=await fs.stat(file);if(stat.isDirectory())return send(200,await fileManager.listing(url.searchParams.get('path')||'.'));return send(200,{directory:false,...await readText(file)});}if(req.method==='POST'){const b=await body(req);const result=await saveText(file,b.text,b.revision);await audit('file.saved');return send(200,result);}}
 
       if(await handleFtpRoutes({req,url,ftp,body,send,admin,audit}))return;
-      if(await handleAiEngineRoutes({req,res,url,user,admin,body,send,audit,jobs,publicURL,metrics,gpuMetrics,dockerSnapshot,aiEngine,knowledge,aiChatStore,sandbox}))return;
+      if(await handleAiWorkspaceRoutes({req,res,url,user,admin,body,send,audit,aiWorkspace}))return;
+      if(await handleAiEngineRoutes({req,res,url,user,admin,body,send,audit,jobs,publicURL,metrics,gpuMetrics,dockerSnapshot,aiEngine,knowledge,aiChatStore,sandbox,aiWorkspace}))return;
       if(await handleFindingsRoutes({req,url,user,admin,body,send,audit,findingsStore,websites,dockerSnapshot,aiEngine,getGiteaAuthHeaders}))return;
       if(req.method==='GET'&&url.pathname==='/api/users'){admin();return send(200,identity.list());}
       if(req.method==='POST'&&url.pathname==='/api/users'){admin();const b=await body(req);const u=await identity.create(b);await audit('user.created');return send(201,u);}

@@ -284,6 +284,13 @@
               </button>
             </div>
           </div>
+
+          <button id="workspace-btn" class="icon-btn" type="button" title="Workspace settings, skills, and MCP servers" aria-label="Open workspace settings">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1 1 0 0 0 .2 1.8l.1.1a2 2 0 0 1-2.8 2.8l-.1-.1a1 1 0 0 0-1.8.2 1 1 0 0 0-.2.6V21a2 2 0 0 1-4 0v-.1a1 1 0 0 0-1.8-.2 1 1 0 0 0-1.8-.2l-.1.1a2 2 0 0 1-2.8-2.8l.1-.1a1 1 0 0 0-.2-1.8 1 1 0 0 0-.6-.2H3a2 2 0 0 1 0-4h.1a1 1 0 0 0 .2-1.8 1 1 0 0 0-.2-1.8l-.1-.1a2 2 0 0 1 2.8-2.8l.1.1a1 1 0 0 0 1.8-.2 1 1 0 0 0 .2-.6V3a2 2 0 0 1 4 0v.1a1 1 0 0 0 1.8.2 1 1 0 0 0 1.8.2l.1-.1a2 2 0 0 1 2.8 2.8l-.1.1a1 1 0 0 0 .2 1.8 1 1 0 0 0 .6.2H21a2 2 0 0 1 0 4h-.1a1 1 0 0 0-.2 1.8z"/>
+            </svg>
+          </button>
         </div>
       </header>
 
@@ -377,6 +384,81 @@
   <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="Screenshot preview">
     <button id="lightbox-close" class="lightbox-close" type="button" aria-label="Close preview">&times;</button>
     <img id="lightbox-img" class="lightbox-img" alt="Virtual browser capture">
+  </div>
+
+  <!-- Workspace Settings / Skills / MCP Modal -->
+  <div id="workspace-modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="AI workspace settings">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title">AI Workspace</div>
+          <div class="modal-sub">Skills, MCP servers, and workspace defaults (stored in panel).</div>
+        </div>
+        <button id="workspace-close" class="icon-btn" type="button" aria-label="Close workspace settings">&times;</button>
+      </div>
+      <div class="modal-tabs">
+        <button class="modal-tab active" data-ws-tab="skills" type="button">Skills</button>
+        <button class="modal-tab" data-ws-tab="mcp" type="button">MCP servers</button>
+        <button class="modal-tab" data-ws-tab="settings" type="button">Settings</button>
+      </div>
+      <div class="modal-body">
+        <div id="ws-tab-skills" class="ws-tab">
+          <div class="ws-split">
+            <div class="ws-pane">
+              <div class="ws-pane-head"><span>Saved skills</span><button id="skill-new-btn" class="small-btn" type="button">New</button></div>
+              <div id="skill-list" class="ws-list"></div>
+            </div>
+            <div class="ws-pane">
+              <div class="ws-pane-head"><span>Skill editor</span><div class="ws-inline-actions"><button id="skill-generate-btn" class="small-btn" type="button">Generate from chat</button><button id="skill-save-btn" class="small-btn primary" type="button">Save</button></div></div>
+              <input id="skill-id" type="hidden">
+              <label class="ws-field"><span>Name</span><input id="skill-name" type="text" placeholder="Skill name"></label>
+              <label class="ws-field"><span>Description</span><input id="skill-description" type="text" placeholder="What this skill does"></label>
+              <label class="ws-field"><span>Trigger (optional)</span><input id="skill-trigger" type="text" placeholder="When to use"></label>
+              <label class="ws-field"><span>Instructions / SKILL.md content</span><textarea id="skill-content" rows="12" placeholder="# Skill name&#10;&#10;## When to use&#10;- ...&#10;&#10;## Procedure&#10;1. ..."></textarea></label>
+              <label class="ws-check"><input id="skill-shared" type="checkbox"> Shared (admin only)</label>
+              <div class="ws-inline-actions"><button id="skill-delete-btn" class="small-btn danger" type="button">Delete</button></div>
+            </div>
+          </div>
+        </div>
+        <div id="ws-tab-mcp" class="ws-tab hidden">
+          <div class="ws-split">
+            <div class="ws-pane">
+              <div class="ws-pane-head"><span>Connected MCP servers</span><button id="mcp-new-btn" class="small-btn" type="button">New</button></div>
+              <div id="mcp-list" class="ws-list"></div>
+              <p class="ws-hint">External MCP servers connected here are available to the AI agent as tools (MCP client). Panel's own MCP server remains under AI Connections.</p>
+            </div>
+            <div class="ws-pane">
+              <div class="ws-pane-head"><span>MCP server</span><div class="ws-inline-actions"><button id="mcp-test-btn" class="small-btn" type="button">Test</button><button id="mcp-save-btn" class="small-btn primary" type="button">Save</button></div></div>
+              <input id="mcp-id" type="hidden">
+              <label class="ws-field"><span>Name</span><input id="mcp-name" type="text" placeholder="My MCP server"></label>
+              <label class="ws-field"><span>URL</span><input id="mcp-url" type="text" placeholder="https://.../mcp"></label>
+              <label class="ws-field"><span>Transport</span><select id="mcp-transport"><option value="http">HTTP (streamable)</option><option value="sse">SSE</option></select></label>
+              <label class="ws-field"><span>Description</span><input id="mcp-description" type="text" placeholder="Optional description"></label>
+              <label class="ws-field"><span>Auth token (optional, stored server-side)</span><input id="mcp-token" type="password" placeholder="Bearer token / API key"></label>
+              <label class="ws-field"><span>Headers JSON (optional)</span><textarea id="mcp-headers" rows="4" placeholder='{"X-Example":"value"}'></textarea></label>
+              <label class="ws-check"><input id="mcp-enabled" type="checkbox" checked> Enabled</label>
+              <label class="ws-check"><input id="mcp-shared" type="checkbox"> Shared (admin only)</label>
+              <div id="mcp-tools" class="ws-tools"></div>
+              <div class="ws-inline-actions"><button id="mcp-delete-btn" class="small-btn danger" type="button">Delete</button></div>
+            </div>
+          </div>
+        </div>
+        <div id="ws-tab-settings" class="ws-tab hidden">
+          <div class="ws-settings-grid">
+            <label class="ws-field"><span>Default model</span><input id="ws-default-model" type="text" placeholder="cp-lgb-coder"></label>
+            <label class="ws-field"><span>Max agent steps</span><input id="ws-max-steps" type="number" min="1" max="16" value="6"></label>
+            <label class="ws-field"><span>Max tokens</span><input id="ws-max-tokens" type="number" min="256" max="2048" value="768"></label>
+            <label class="ws-check"><input id="ws-agent-default" type="checkbox"> Agent mode by default</label>
+            <label class="ws-check"><input id="ws-plan-default" type="checkbox"> Plan-first by default</label>
+            <label class="ws-check"><input id="ws-rag-default" type="checkbox" checked> Knowledge base by default</label>
+            <label class="ws-check"><input id="ws-sandbox-default" type="checkbox" checked> Sandbox by default</label>
+            <label class="ws-check"><input id="ws-auto-skills" type="checkbox"> Auto-suggest skill drafts after successful runs</label>
+          </div>
+          <label class="ws-field"><span>Workspace system prompt (applied to agent runs)</span><textarea id="ws-system-prompt" rows="8" placeholder="Extra instructions for this workspace..."></textarea></label>
+          <div class="ws-inline-actions"><button id="ws-save-settings-btn" class="small-btn primary" type="button">Save settings</button></div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script src="/ai-chat.js" defer></script>

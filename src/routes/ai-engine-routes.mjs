@@ -27,6 +27,7 @@ export async function handleAiEngineRoutes({
   knowledge,
   aiChatStore,
   sandbox,
+  aiWorkspace,
   agentRunner = runAgentStream
 }) {
   if (!url.pathname.startsWith('/api/ai-engine')) return false;
@@ -219,6 +220,12 @@ export async function handleAiEngineRoutes({
   if (workbenchRequest && ep === '/agent' && !autoInventory) {
     const b = chatBody;
     if (b.useSandbox === false) throw bad('Enable Sandbox to run agent tasks in the isolated VM');
+    const ws = aiWorkspace?.getSettings ? aiWorkspace.getSettings(user.username) : null;
+    const enabledSkillIds = Array.isArray(b.skillIds) ? b.skillIds : (Array.isArray(ws?.enabledSkillIds) ? ws.enabledSkillIds : []);
+    const skills = (aiWorkspace?.getEnabledSkills ? aiWorkspace.getEnabledSkills(user.username, enabledSkillIds) : []).slice(0, 8);
+    const mcpServers = (aiWorkspace?.getEnabledMcpServers ? aiWorkspace.getEnabledMcpServers(user.username) : [])
+      .filter(s => !Array.isArray(b.mcpServerIds) || b.mcpServerIds.length === 0 || b.mcpServerIds.includes(s.id));
+    const workspacePrompt = [ws?.systemPrompt || '', ...skills.map(s => `Skill: ${s.name}\n${s.instructions || s.content}`)].filter(Boolean).join('\n\n').slice(0, 12000);
     let telemetryBlock = '';
     if (b.includeTelemetry === true && user.role === 'admin') {
       try {
@@ -232,7 +239,7 @@ export async function handleAiEngineRoutes({
     req.setTimeout(0);
     res.setTimeout(0);
     if (typeof audit === 'function') await audit('ai_engine.agent.requested');
-    await agentRunner({req, res, body: b, sandbox, knowledge, telemetryBlock, actor: user.username, ownerKey});
+    await agentRunner({req, res, body: {...b, systemPromptExtra: workspacePrompt, mcpServers, maxSteps: b.maxSteps || ws?.maxSteps, maxTokens: b.maxTokens || ws?.maxTokens}, sandbox, knowledge, telemetryBlock, actor: user.username, ownerKey});
     return true;
   }
   if (workbenchRequest) {

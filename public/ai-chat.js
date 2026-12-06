@@ -75,6 +75,11 @@
     clearBtn: document.getElementById('clear-btn'),
     deleteThreadBtn: document.getElementById('delete-thread-btn'),
 
+    // Workspace
+    workspaceBtn: document.getElementById('workspace-btn'),
+    workspaceModal: document.getElementById('workspace-modal'),
+    workspaceClose: document.getElementById('workspace-close'),
+
     // Workspace & Composer
     dropZone: document.getElementById('drop-zone'),
     dropOverlay: document.getElementById('drop-overlay'),
@@ -1388,6 +1393,179 @@
     searchTimer = setTimeout(() => loadServerThreads(true).catch(() => {}), 180);
   });
 
+  // Workspace (skills/MCP/settings)
+  let workspaceState = {settings:null, skills:[], mcpServers:[]};
+  function openWorkspace(tab='skills') {
+    if (!el.workspaceModal) return;
+    el.workspaceModal.classList.remove('hidden');
+    switchWsTab(tab);
+    loadWorkspace().catch(err => showToast(err.message || 'Failed to load workspace'));
+  }
+  function closeWorkspace() { el.workspaceModal?.classList.add('hidden'); }
+  function switchWsTab(tab) {
+    document.querySelectorAll('.modal-tab[data-ws-tab]').forEach(b => b.classList.toggle('active', b.dataset.wsTab === tab));
+    ['skills','mcp','settings'].forEach(t => { const n=document.getElementById('ws-tab-'+t); if(n) n.classList.toggle('hidden', t!==tab); });
+  }
+  async function loadWorkspace() {
+    const [settingsRes, skillsRes, mcpRes] = await Promise.all([
+      apiJson('/api/ai-engine/workspace/settings'),
+      apiJson('/api/ai-engine/workspace/skills'),
+      apiJson('/api/ai-engine/workspace/mcp/servers')
+    ]);
+    workspaceState.settings = settingsRes || {};
+    workspaceState.skills = skillsRes.skills || [];
+    workspaceState.mcpServers = mcpRes.servers || [];
+    renderSkills(); renderMcp(); renderWorkspaceSettings();
+  }
+  function renderSkills() {
+    const list = document.getElementById('skill-list'); if (!list) return;
+    list.innerHTML = '';
+    if (!workspaceState.skills.length) { list.innerHTML = '<div class="thread-empty">No skills yet.</div>'; return; }
+    for (const s of workspaceState.skills) {
+      const btn = document.createElement('button');
+      btn.type='button'; btn.className='ws-item';
+      btn.innerHTML = `<div class="ws-item-title">${escapeHtml(s.name)}</div><div class="ws-item-meta">${escapeHtml(s.description||'')}${s.shared?' · shared':''}</div>`;
+      btn.addEventListener('click', () => fillSkillForm(s));
+      list.appendChild(btn);
+    }
+  }
+  function fillSkillForm(s={}) {
+    document.getElementById('skill-id').value = s.id || '';
+    document.getElementById('skill-name').value = s.name || '';
+    document.getElementById('skill-description').value = s.description || '';
+    document.getElementById('skill-trigger').value = s.trigger || '';
+    document.getElementById('skill-content').value = s.content || s.instructions || '';
+    document.getElementById('skill-shared').checked = !!s.shared;
+  }
+  async function saveSkill() {
+    const id = document.getElementById('skill-id').value.trim();
+    const payload = {
+      name: document.getElementById('skill-name').value.trim(),
+      description: document.getElementById('skill-description').value.trim(),
+      trigger: document.getElementById('skill-trigger').value.trim(),
+      content: document.getElementById('skill-content').value,
+      shared: document.getElementById('skill-shared').checked
+    };
+    if (!payload.name || !payload.content.trim()) return showToast('Skill name and content are required.');
+    if (id) await apiJson(`/api/ai-engine/workspace/skills/${encodeURIComponent(id)}`, {method:'PUT', body: JSON.stringify(payload)});
+    else await apiJson('/api/ai-engine/workspace/skills', {method:'POST', body: JSON.stringify(payload)});
+    showToast('Skill saved.'); await loadWorkspace();
+  }
+  async function deleteSkill() {
+    const id = document.getElementById('skill-id').value.trim(); if (!id) return fillSkillForm({});
+    if (!window.confirm('Delete this skill?')) return;
+    await apiJson(`/api/ai-engine/workspace/skills/${encodeURIComponent(id)}`, {method:'DELETE'});
+    fillSkillForm({}); showToast('Skill deleted.'); await loadWorkspace();
+  }
+  async function generateSkillFromChat() {
+    const msgs = (activeThread?.messages || []).map(m => ({role:m.role, content:m.content, agentSteps:m.agentSteps||[]}));
+    const res = await apiJson('/api/ai-engine/workspace/skills/generate', {method:'POST', body: JSON.stringify({messages: msgs, name: activeThread?.title || ''})});
+    if (res?.draft) { fillSkillForm(res.draft); switchWsTab('skills'); showToast('Skill draft generated. Review and save.'); }
+  }
+  function renderMcp() {
+    const list = document.getElementById('mcp-list'); if (!list) return;
+    list.innerHTML = '';
+    if (!workspaceState.mcpServers.length) { list.innerHTML = '<div class="thread-empty">No MCP servers configured.</div>'; return; }
+    for (const s of workspaceState.mcpServers) {
+      const btn = document.createElement('button');
+      btn.type='button'; btn.className='ws-item';
+      const status = s.lastStatus ? ` · ${s.lastStatus}` : '';
+      btn.innerHTML = `<div class="ws-item-title">${escapeHtml(s.name)}</div><div class="ws-item-meta">${escapeHtml(s.url)} ${s.enabled?'':'· disabled'}${escapeHtml(status)}</div>`;
+      btn.addEventListener('click', () => fillMcpForm(s));
+      list.appendChild(btn);
+    }
+  }
+  function fillMcpForm(s={}) {
+    document.getElementById('mcp-id').value = s.id || '';
+    document.getElementById('mcp-name').value = s.name || '';
+    document.getElementById('mcp-url').value = s.url || '';
+    document.getElementById('mcp-transport').value = s.transport || 'http';
+    document.getElementById('mcp-description').value = s.description || '';
+    document.getElementById('mcp-token').value = '';
+    document.getElementById('mcp-headers').value = s.headers && Object.keys(s.headers).length ? JSON.stringify(s.headers, null, 2) : '';
+    document.getElementById('mcp-enabled').checked = s.enabled !== false;
+    document.getElementById('mcp-shared').checked = !!s.shared;
+    document.getElementById('mcp-tools').textContent = Array.isArray(s.lastTools) && s.lastTools.length ? ('Tools:\n' + s.lastTools.map(t=>`- ${t.name}${t.description?': '+t.description:''}`).join('\n')) : 'No tools discovered yet. Save then Test.';
+  }
+  async function saveMcp() {
+    const id = document.getElementById('mcp-id').value.trim();
+    let headers = {};
+    const raw = document.getElementById('mcp-headers').value.trim();
+    if (raw) { try { headers = JSON.parse(raw); } catch { return showToast('Headers must be valid JSON.'); } }
+    const payload = {
+      name: document.getElementById('mcp-name').value.trim(),
+      url: document.getElementById('mcp-url').value.trim(),
+      transport: document.getElementById('mcp-transport').value,
+      description: document.getElementById('mcp-description').value.trim(),
+      headers,
+      enabled: document.getElementById('mcp-enabled').checked,
+      shared: document.getElementById('mcp-shared').checked
+    };
+    const token = document.getElementById('mcp-token').value.trim();
+    if (token) payload.authToken = token;
+    if (!payload.name || !payload.url) return showToast('MCP name and URL are required.');
+    if (id) await apiJson(`/api/ai-engine/workspace/mcp/servers/${encodeURIComponent(id)}`, {method:'PUT', body: JSON.stringify(payload)});
+    else await apiJson('/api/ai-engine/workspace/mcp/servers', {method:'POST', body: JSON.stringify(payload)});
+    showToast('MCP server saved.'); await loadWorkspace();
+  }
+  async function deleteMcp() {
+    const id = document.getElementById('mcp-id').value.trim(); if (!id) return fillMcpForm({});
+    if (!window.confirm('Delete this MCP server?')) return;
+    await apiJson(`/api/ai-engine/workspace/mcp/servers/${encodeURIComponent(id)}`, {method:'DELETE'});
+    fillMcpForm({}); showToast('MCP server deleted.'); await loadWorkspace();
+  }
+  async function testMcp() {
+    const id = document.getElementById('mcp-id').value.trim(); if (!id) return showToast('Save the MCP server first.');
+    const res = await apiJson(`/api/ai-engine/workspace/mcp/servers/${encodeURIComponent(id)}/test`, {method:'POST', body:'{}'});
+    showToast(`MCP connected: ${res.toolCount || 0} tools.`);
+    await loadWorkspace();
+    const s = workspaceState.mcpServers.find(x=>x.id===id); if (s) fillMcpForm(s);
+  }
+  function renderWorkspaceSettings() {
+    const s = workspaceState.settings || {};
+    const set = (id, v) => { const n=document.getElementById(id); if(n) n.value = v; };
+    const chk = (id, v) => { const n=document.getElementById(id); if(n) n.checked = !!v; };
+    set('ws-default-model', s.defaultModel || prefs.model || 'cp-lgb-coder');
+    set('ws-max-steps', s.maxSteps || 6);
+    set('ws-max-tokens', s.maxTokens || 768);
+    chk('ws-agent-default', !!s.agentModeDefault);
+    chk('ws-plan-default', !!s.planModeDefault);
+    chk('ws-rag-default', s.ragDefault !== false);
+    chk('ws-sandbox-default', s.sandboxDefault !== false);
+    chk('ws-auto-skills', !!s.autoCreateSkills);
+    set('ws-system-prompt', s.systemPrompt || '');
+  }
+  async function saveWorkspaceSettings() {
+    const payload = {
+      defaultModel: document.getElementById('ws-default-model').value.trim() || prefs.model,
+      maxSteps: Number(document.getElementById('ws-max-steps').value || 6),
+      maxTokens: Number(document.getElementById('ws-max-tokens').value || 768),
+      agentModeDefault: document.getElementById('ws-agent-default').checked,
+      planModeDefault: document.getElementById('ws-plan-default').checked,
+      ragDefault: document.getElementById('ws-rag-default').checked,
+      sandboxDefault: document.getElementById('ws-sandbox-default').checked,
+      autoCreateSkills: document.getElementById('ws-auto-skills').checked,
+      systemPrompt: document.getElementById('ws-system-prompt').value
+    };
+    workspaceState.settings = await apiJson('/api/ai-engine/workspace/settings', {method:'POST', body: JSON.stringify(payload)});
+    showToast('Workspace settings saved.');
+  }
+
+  // Workspace wiring
+  el.workspaceBtn?.addEventListener('click', () => openWorkspace('skills'));
+  el.workspaceClose?.addEventListener('click', closeWorkspace);
+  el.workspaceModal?.addEventListener('click', (e) => { if (e.target === el.workspaceModal) closeWorkspace(); });
+  document.querySelectorAll('.modal-tab[data-ws-tab]').forEach(btn => btn.addEventListener('click', () => switchWsTab(btn.dataset.wsTab)));
+  document.getElementById('skill-new-btn')?.addEventListener('click', () => fillSkillForm({}));
+  document.getElementById('skill-save-btn')?.addEventListener('click', () => saveSkill().catch(err=>showToast(err.message)));
+  document.getElementById('skill-delete-btn')?.addEventListener('click', () => deleteSkill().catch(err=>showToast(err.message)));
+  document.getElementById('skill-generate-btn')?.addEventListener('click', () => generateSkillFromChat().catch(err=>showToast(err.message)));
+  document.getElementById('mcp-new-btn')?.addEventListener('click', () => fillMcpForm({}));
+  document.getElementById('mcp-save-btn')?.addEventListener('click', () => saveMcp().catch(err=>showToast(err.message)));
+  document.getElementById('mcp-delete-btn')?.addEventListener('click', () => deleteMcp().catch(err=>showToast(err.message)));
+  document.getElementById('mcp-test-btn')?.addEventListener('click', () => testMcp().catch(err=>showToast(err.message)));
+  document.getElementById('ws-save-settings-btn')?.addEventListener('click', () => saveWorkspaceSettings().catch(err=>showToast(err.message)));
+
   // Boot
   (async () => {
     syncControls();
@@ -1396,6 +1574,7 @@
     if (!ok) return;
     await migrateLocalThreadsOnce();
     await loadServerThreads(false);
+    loadWorkspace().catch(() => {}); // best-effort
     setInterval(() => { if (!document.hidden) refreshEngineStatus(); }, 25000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshEngineStatus(); });
   })();
