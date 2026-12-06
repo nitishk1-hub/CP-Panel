@@ -411,6 +411,7 @@ function initNavTree(){
     if(label.tagName!=='BUTTON'){
       const btn=document.createElement('button');
       btn.type='button';btn.className='nav-group-label';
+      for(const [k,v] of Object.entries(label.dataset))btn.dataset[k]=v;
       btn.dataset.section=label.textContent.trim().toLowerCase().replace(/[^a-z0-9]+/g,'-');
       btn.innerHTML=`<span class="nav-group-name">${esc(label.textContent)}</span><span class="nav-tree-chevron">${NAV_CHEV}</span>`;
       label.replaceWith(btn);label=btn;

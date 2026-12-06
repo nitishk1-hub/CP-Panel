@@ -4427,3 +4427,16 @@ body.nav-icons-only [class$="-subnav"]{display:none}
 @media(prefers-reduced-motion:reduce){
   .nav-tree-chevron{transition:none}
 }
+
+/* ==========================================================================
+   MINIMIZED RAIL CLEANUP (December 2026)
+   Icon-only navigation: hide submenu chevrons/children, show short-form
+   section labels (data-short) so the 64px rail stays clean and readable.
+   ========================================================================== */
+body.nav-compact #sidebar .nav-tree-chevron{display:none}
+body.nav-compact #sidebar [class$="-subnav"]{display:none!important}
+body.nav-compact #sidebar .nav-group-label{justify-content:center;padding:12px 4px 6px;margin:0;letter-spacing:0}
+body.nav-compact #sidebar .nav-group-label .nav-group-name{display:none}
+body.nav-compact #sidebar .nav-group-label::after{content:attr(data-short);font-size:8px;font-weight:700;letter-spacing:1.2px;color:#5c6b85;text-transform:uppercase}
+body.nav-compact #sidebar .nav-group-label[data-admin]{border-top:1px solid rgba(255,255,255,.06);margin:8px 8px 0;padding-top:10px}
+body.nav-compact #sidebar .nav-group-label:first-of-type{margin-top:0;border-top:0;padding-top:6px}

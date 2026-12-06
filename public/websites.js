@@ -9,17 +9,18 @@ function initializeSidebar(){
 function syncSidebarMode(){
   const mobile=matchMedia('(max-width:700px)').matches;
   if(mobile){
-    // Mobile uses rail + nav-open drawer. Never leave desktop collapsed state hiding controls.
-    document.body.classList.remove('nav-compact');
+    // Mobile rail uses the same compact icon styling; drawer state is nav-open only.
+    document.body.classList.remove('sidebar-collapsed');
   } else {
     document.body.classList.remove('nav-open');
+    try{document.body.classList.toggle('sidebar-collapsed',localStorage.getItem('panel-sidebar-hidden')==='yes');}catch{}
   }
   updateSidebarControl();
 }
 function updateSidebarControl(){
   const mobile=matchMedia('(max-width:700px)').matches;
   const expanded=mobile?document.body.classList.contains('nav-open'):!document.body.classList.contains('sidebar-collapsed');
-  document.body.classList.toggle('nav-compact',!mobile&&!expanded);
+  document.body.classList.toggle('nav-compact',!expanded);
   const sidebar=$('#sidebar');
   if(sidebar){sidebar.inert=false;sidebar.removeAttribute('aria-hidden');}
   const b=$('#mobile-menu');
