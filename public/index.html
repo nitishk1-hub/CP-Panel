@@ -40,7 +40,7 @@
 
     <div class="nav-group-label" data-admin data-short="INFRA" data-icon="infra">Infrastructure</div>
     <button class="nav-link" data-view="docker" aria-label="Docker" title="Containers, Compose, images and volumes">
-      <span data-icon="docker"></span><span class="nav-text">Docker</span><span class="nav-count" id="container-count"></span>
+      <span data-icon="docker"></span><span class="nav-text">Docker</span><span class="nav-count" id="container-count"></span><span class="nav-tree-chevron nav-tree-toggle" data-for="docker"><span data-icon="chevron"></span></span>
     </button>
     <div class="docker-subnav" aria-label="Docker sections">
       <button class="nav-link nav-child" data-view="docker" data-docker-nav="containers" aria-label="Containers" title="Manage containers"><span data-icon="docker"></span><span class="nav-text">Containers</span></button>
@@ -54,7 +54,7 @@
     </div>
 
     <button class="nav-link" data-view="websites" data-admin aria-label="Websites" title="Sites, reverse proxies, SSL and runtimes">
-      <span data-icon="globe"></span><span class="nav-text">Websites</span>
+      <span data-icon="globe"></span><span class="nav-text">Websites</span><span class="nav-tree-chevron nav-tree-toggle" data-for="websites"><span data-icon="chevron"></span></span>
     </button>
     <div class="website-subnav" aria-label="Website categories" data-admin>
       <button class="nav-link nav-child" data-view="websites" data-website-nav="all" data-website-tab-nav="sites" aria-label="All websites" title="All websites"><span data-icon="globe"></span><span class="nav-text">All websites</span></button>
@@ -70,7 +70,7 @@
     </div>
 
     <button class="nav-link" data-view="databases" data-admin aria-label="Databases" title="Native MySQL, PostgreSQL and Redis">
-      <span data-icon="disk"></span><span class="nav-text">Databases</span>
+      <span data-icon="disk"></span><span class="nav-text">Databases</span><span class="nav-tree-chevron nav-tree-toggle" data-for="databases"><span data-icon="chevron"></span></span>
     </button>
     <div class="database-subnav" aria-label="Database software categories" data-admin>
       <button class="nav-link nav-child" data-view="databases" data-database-nav="all" aria-label="All databases" title="All databases"><span data-icon="database"></span><span class="nav-text">All databases</span></button>
@@ -80,7 +80,7 @@
     </div>
 
     <button class="nav-link" data-view="ftp" data-admin aria-label="FTP &amp; Transfer" title="Native FTP / FTPS &amp; Web Portal">
-      <span data-icon="upload"></span><span class="nav-text">FTP &amp; Transfer</span>
+      <span data-icon="upload"></span><span class="nav-text">FTP &amp; Transfer</span><span class="nav-tree-chevron nav-tree-toggle" data-for="ftp"><span data-icon="chevron"></span></span>
     </button>
     <div class="ftp-subnav" aria-label="FTP sections" data-admin>
       <button class="nav-link nav-child" data-view="ftp" data-ftp-nav="accounts" aria-label="Accounts &amp; Mapping" title="FTP accounts and folder mapping"><span data-icon="folder"></span><span class="nav-text">Accounts &amp; Folders</span></button>
@@ -94,7 +94,7 @@
 
     <div class="nav-group-label" data-admin data-short="AI" data-icon="ai">AI &amp; Observability</div>
     <button class="nav-link" data-view="ai-engine" data-admin aria-label="AI Engine" title="Local CP-LGB workers, models and Knowledge Base">
-      <span data-icon="gpu"></span><span class="nav-text">AI Engine</span>
+      <span data-icon="gpu"></span><span class="nav-text">AI Engine</span><span class="nav-tree-chevron nav-tree-toggle" data-for="ai-engine"><span data-icon="chevron"></span></span>
     </button>
     <div class="ai-engine-subnav" aria-label="AI Engine sections" data-admin>
       <button class="nav-link nav-child" data-view="ai-engine" data-ai-engine-nav="overview" aria-label="AI Engine Overview" title="Overview"><span data-icon="overview"></span><span class="nav-text">Overview</span></button>
@@ -117,7 +117,7 @@
     </div>
 
     <button class="nav-link" data-view="monitoring" data-admin aria-label="Monitoring" title="Live telemetry, metrics, Graphify and health checks">
-      <span data-icon="cpu"></span><span class="nav-text">Monitoring</span>
+      <span data-icon="cpu"></span><span class="nav-text">Monitoring</span><span class="nav-tree-chevron nav-tree-toggle" data-for="monitoring"><span data-icon="chevron"></span></span>
     </button>
     <div class="monitoring-subnav" aria-label="Monitoring categories" data-admin>
       <button class="nav-link nav-child" data-view="monitoring" data-monitoring-nav="console" aria-label="Console" title="Live host monitoring console"><span data-icon="cpu"></span><span class="nav-text">Console</span></button>
@@ -130,7 +130,7 @@
 
     <div class="nav-group-label" data-short="ADMIN" data-icon="admin">Administration</div>
     <button class="nav-link" data-view="system" aria-label="System" title="Firewall, terminal, files, backups and network">
-      <span data-icon="server"></span><span class="nav-text">System</span>
+      <span data-icon="server"></span><span class="nav-text">System</span><span class="nav-tree-chevron nav-tree-toggle" data-for="system"><span data-icon="chevron"></span></span>
     </button>
     <div class="system-subnav" aria-label="System tools" data-admin>
       <button class="nav-link nav-child" data-view="system" data-system-nav="resources" aria-label="Resources &amp; AI" title="Stop/start AI stack and clear disk cache"><span data-icon="cpu"></span><span class="nav-text">Resources &amp; AI</span></button>
