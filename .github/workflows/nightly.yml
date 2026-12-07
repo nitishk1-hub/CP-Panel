@@ -34,15 +34,47 @@ jobs:
         run: npm run release
       - name: Upload nightly artifact
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITEA_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITEA_BASE_URL: http://127.0.0.1:3000
         run: |
           TAG="nightly-$(date +%Y%m%d)"
           VERSION="$(node -e 'console.log(require("./package.json").version)')"
           ARCH="$(uname -m)"
           case "$ARCH" in x86_64) ARCH=x64 ;; aarch64) ARCH=arm64 ;; esac
-          ASSET="dist/server-panel-${VERSION}-linux-${ARCH}.tar.gz"
-          # Create or update a floating nightly release
-          if ! gh release view "$TAG" --json tagName >/dev/null 2>&1; then
-            gh release create "$TAG" --title "Nightly Build $(date +%Y-%m-%d)" --notes "Automated nightly build from main branch. Tested against 324-unit suite."
+          TARBALL="dist/server-panel-${VERSION}-linux-${ARCH}.tar.gz"
+          SHA256="${TARBALL}.sha256"
+
+          # Check if nightly release exists
+          EXISTING=$(curl -s "${GITEA_BASE_URL}/api/v1/repos/cyber/CP-Panel/releases/tags/${TAG}" \
+            -H "Authorization: token ${GITEA_TOKEN}")
+          RELEASE_ID=$(echo "$EXISTING" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('id',''))" 2>/dev/null || echo "")
+
+          if [ -z "$RELEASE_ID" ]; then
+            RELEASE_JSON=$(curl -s -X POST "${GITEA_BASE_URL}/api/v1/repos/cyber/CP-Panel/releases" \
+              -H "Authorization: token ${GITEA_TOKEN}" \
+              -H "Content-Type: application/json" \
+              -d "{
+                \"tag_name\": \"${TAG}\",
+                \"target_commitish\": \"main\",
+                \"name\": \"Nightly Build $(date +%Y-%m-%d)\",
+                \"body\": \"Automated nightly build from main branch. Tested against 324-unit suite.\",
+                \"draft\": false,
+                \"prerelease\": true
+              }")
+            RELEASE_ID=$(echo "$RELEASE_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin)['id'])")
+            echo "Created nightly release: ID ${RELEASE_ID}"
+          else
+            echo "Using existing nightly release: ID ${RELEASE_ID}"
           fi
-          gh release upload "$TAG" "$ASSET" "$ASSET.sha256" --clobber
+
+          curl -s -X POST "${GITEA_BASE_URL}/api/v1/repos/cyber/CP-Panel/releases/${RELEASE_ID}/assets?name=$(basename ${TARBALL})" \
+            -H "Authorization: token ${GITEA_TOKEN}" \
+            -H "Content-Type: application/gzip" \
+            --data-binary "@${TARBALL}" > /dev/null
+          echo "Uploaded: $(basename ${TARBALL})"
+
+          curl -s -X POST "${GITEA_BASE_URL}/api/v1/repos/cyber/CP-Panel/releases/${RELEASE_ID}/assets?name=$(basename ${SHA256})" \
+            -H "Authorization: token ${GITEA_TOKEN}" \
+            -H "Content-Type: text/plain" \
+            --data-binary "@${SHA256}" > /dev/null
+          echo "Uploaded: $(basename ${SHA256})"
