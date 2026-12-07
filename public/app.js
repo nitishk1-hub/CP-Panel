@@ -397,6 +397,7 @@ function disposeWebsiteEditor(){}
 function disposeSystemTools(){}
 function initializeSidebar(){}
 function updateSidebarControl(){}
+function toggleSidebar(){}
 function fileManagerPage(){}
 function aiConnectionsPage(){}
 function bindContainerLinks(){}
