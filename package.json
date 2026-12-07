@@ -8,7 +8,7 @@
     "detect": "node src/detect.mjs",
     "test": "node --test",
     "recover": "node src/recover.mjs",
-    "build:tools": "esbuild web/tools.mjs --bundle --minify --format=iife --global-name=PanelTools --outfile=public/tools-bundle.js",
+    "build:tools": "esbuild web/tools.mjs --bundle --format=iife --global-name=PanelTools --outfile=public/tools-bundle.js",
     "release": "npm test && npm run build:tools && node scripts/build-release.mjs",
     "install:panel": "bash scripts/install.sh",
     "check": "node scripts/check-source.mjs",

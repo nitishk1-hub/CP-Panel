@@ -83,3 +83,5 @@ var/
 NATIVE-DATABASES-DELIVERY-2026-11-14.md
 SECURITY-CENTER-DELIVERY-2026-11-14.md
 navigation-dark-rail.png
+SKILL.md
+scripts/release-automation.sh
