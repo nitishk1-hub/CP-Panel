@@ -128,7 +128,7 @@ export async function detectNativeService(domains = [], text = '', execute = nul
   } catch {}
 
   if (domains.some(d => d.includes('algo')) || text.includes(':5000')) {
-    const candidate = '/home/cyber/Downloads/openalgo';
+    const candidate = '/opt/openalgo';
     try {
       const st = await fs.stat(candidate);
       if (st.isDirectory()) {
@@ -139,7 +139,7 @@ export async function detectNativeService(domains = [], text = '', execute = nul
           active: true,
           status: 'running',
           workingDirectory: candidate,
-          execStart: '/home/cyber/Downloads/openalgo/.venv/bin/python app.py',
+          execStart: candidate + '/.venv/bin/python app.py',
           user: 'openalgo',
           port: 5000,
           stack
@@ -165,7 +165,7 @@ export function createExistingWebsites({dataDir,discover,describe,reload,execute
  async function activateFiles(id,b){const c=await context(id);if(c.s.type!=='Static'&&!c.s.isAlgo&&!c.s.nativeService)throw bad('Only static website document roots can be switched here');const root=await preparedRoot(c);const entries=await fs.readdir(root);if(!entries.some(n=>!n.startsWith('.')))throw bad('Upload or create website files before activating this folder');const main=c.files[0],matches=[...main.text.matchAll(/^\s*root\s+[^;]+;/gm)];if(matches.length!==1)throw bad('Use Routing configuration to choose the correct location-specific document root');const target=path.posix.join(c.e.wwwDestination,path.relative(c.e.wwwDirectory,root).split(path.sep).join('/'));const text=main.text.replace(/^([ \t]*)root\s+[^;]+;/m,(_,space)=>space+'root '+target+';');return changeConfig(id,{file:main.key,revision:b.revision,text});}
  async function certificatePair(c){const values=name=>[...new Set([...c.s.combined.matchAll(new RegExp('^\\s*'+name+'\\s+([A-Za-z0-9_./-]+)\\s*;','gm'))].map(m=>m[1]))];const certs=values('ssl_certificate'),keys=values('ssl_certificate_key');if(certs.length!==1||keys.length!==1)throw bad('A single existing certificate/key pair is required');const map=async value=>{if(!value.startsWith(c.e.wwwDestination+'/'))throw bad('Certificate is outside the detected website storage');const file=await confined(c.e.wwwDirectory,value.slice(c.e.wwwDestination.length+1));await regular(file);return file;};const cert=await map(certs[0]),key=await map(keys[0]);if(cert===key)throw bad('Certificate and key must be distinct files');const shared=(await scan(c.e)).some(s=>s.id!==c.s.id&&[...s.combined.matchAll(/^\s*ssl_certificate(?:_key)?\s+([^;]+);/gm)].some(m=>[certs[0],keys[0]].includes(m[1].trim())));if(shared)throw bad('Certificate files are shared by another website. Replace them through a coordinated certificate workflow.');return {cert,key,revision:digest((await fs.readFile(cert)).toString()+(await fs.readFile(key)).toString())};}
  async function details(id){const c=await context(id);let fileRoot=null,servingRoot=null;try{servingRoot=await directRoot(c);}catch{}try{fileRoot=await documentRoot(c);}catch{}const text=c.s.combined;let pair=null,certificateNote='';try{pair=await certificatePair(c);}catch(e){certificateNote=e.message;}const nativeService=c.s.nativeService||await detectNativeService(c.s.domains,text,execute);const isAlgo=c.s.isAlgo||c.s.domains?.some(d=>d.includes("algo"))||text.includes(":5000")||nativeService?.unit?.includes("openalgo");
-  const workingDir = nativeService?.workingDirectory || (isAlgo ? "/home/cyber/Downloads/openalgo" : (c.s.domains?.some(d=>d.includes("cyber.")) ? "/opt/server-panel/app" : null));
+  const workingDir = nativeService?.workingDirectory || (isAlgo ? "/opt/openalgo" : (c.s.domains?.some(d=>d.includes("cyber.")) ? "/opt/server-panel/app" : null));
   let detectedConfigs = [];
   if (workingDir) {
     const candidates = [".env", ".sample.env", "go.mod", "go.sum", "main.go", "Cargo.toml", "Cargo.lock", "src/main.rs", "app.py", "main.py", "pyproject.toml", "requirements.txt", "frontend/package.json", "frontend/vite.config.ts", "package.json", "compose.yml", "compose.yaml", "Dockerfile"];

@@ -190,7 +190,7 @@ export async function scanApplications() {
   // A. OpenAlgo (Native / Hybrid Python + React)
   const algoService = appServices.find(s => s.unit === 'openalgo.service');
   const algoRoute = nginxRoutes.find(r => r.domain.includes('algo') || (r.upstream && r.upstream.includes(':5000')));
-  const algoDir = algoService?.WorkingDirectory || '/home/cyber/Downloads/openalgo';
+  const algoDir = algoService?.WorkingDirectory || '/opt/openalgo';
   const algoConfigs = await scanDirectoryConfigs(algoDir);
 
   if (algoService?.FragmentPath) {

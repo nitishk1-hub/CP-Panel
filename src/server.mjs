@@ -270,7 +270,8 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
       if(encoding==='gzip'&&Buffer.byteLength(json)>2048){
         // Compress off the event loop; the response completes on the next tick.
         zlib.gzip(Buffer.from(json),{level:5},(err,gz)=>{
-          if(err||res.headersSent||res.writableEnded)return;
+          if(res.headersSent||res.writableEnded)return;
+          if(err){res.writeHead(status,{'Content-Type':'application/json'});res.end(json);return;}
           res.writeHead(status,{'Content-Type':'application/json','Content-Encoding':'gzip','Vary':'Accept-Encoding'});
           res.end(gz);
         });
@@ -823,7 +824,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
         if(endpoint==='test'){await audit('protection.test');return send(202,jobs.start('Verify security detection',async log=>{const w=await threat.web.test();log(JSON.stringify(w));if((await threat.ids.status()).active)await threat.ids.test(log);else log('Packet capture is stopped; IDS verification skipped.');}));}
        }
       }
-      if(req.method==='GET'&&url.pathname==='/api/metrics')return send(200,await metrics());
+      if(req.method==='GET'&&url.pathname==='/api/metrics'){admin();return send(200,await metrics());}
       if(req.method==='GET'&&url.pathname==='/api/capacity'){admin();await capacityForecast.observe().catch(()=>{});return send(200,await capacityForecast.forecast());}
       if(req.method==='GET'&&url.pathname==='/api/capacity/history'){admin();const samples=await capacityForecast.readSamples();return send(200,{samples:samples.slice(-Number(url.searchParams.get('limit')||200))});}
       if(req.method==='GET'&&url.pathname==='/api/gpus')return send(200,await gpuMetrics());
@@ -1123,7 +1124,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
   if(automaticVerification)threat.watch?.();
   server.on('close',()=>{firewall.close();verification.close();threat.close?.();});
   if(automaticVerification&&process.getuid?.()===0&&process.env.PANEL_REQUIRE_SETUP==='1'&&root.startsWith('/opt/server-panel/'))server.once('listening',()=>verification.start());
-  server.on('clientError',(error,socket)=>{if(!socket.writable||socket.writableEnded)return;const overflow=error.code==='HPE_HEADER_OVERFLOW',status=overflow?431:400,message=overflow?'Browser cookies or request headers exceed the panel limit. Clear site data for this panel domain and sign in again.':'Malformed HTTP request';const bytes=Buffer.from(JSON.stringify({error:message}));socket.end('HTTP/1.1 '+status+' '+(overflow?'Request Header Fields Too Large':'Bad Request')+'\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: '+bytes.length+'\r\n\r\n'+bytes);});
+  server.on('clientError',(error,socket)=>{if(!socket.writable||socket.writableEnded)return;const overflow=error.code==='HPE_HEADER_OVERFLOW',status=overflow?431:400,message=overflow?'Browser cookies or request headers exceed the panel limit. Clear site data for this panel domain and sign in again.':'Malformed HTTP request';const bytes=Buffer.from(JSON.stringify({error:message}));socket.end(Buffer.concat([Buffer.from('HTTP/1.1 '+status+' '+(overflow?'Request Header Fields Too Large':'Bad Request')+'\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: '+bytes.length+'\r\n\r\n'),bytes]));});
   server.requestTimeout=120000;server.headersTimeout=10000;server.maxHeadersCount=100;
   server.on('close',()=>{jobs.close().catch(()=>{});});
   const closeServer=server.close.bind(server);server.close=callback=>closeServer(()=>{if(knowledgeSyncTimer)clearInterval(knowledgeSyncTimer);if(capacityTimer)clearInterval(capacityTimer);if(typeof capacityInitialTimer!=='undefined')clearTimeout(capacityInitialTimer);cronManager.stopScheduler();uptimeMonitor.stop();knowledge.close();aiChatStore.close();findingsStore.close();Promise.allSettled([jobs.close(),auditStore.close()]).then(()=>callback?.());});

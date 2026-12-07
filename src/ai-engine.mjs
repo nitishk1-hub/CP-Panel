@@ -41,8 +41,8 @@ export function createAiEngine({
   stateDir = '/var/lib/cp-lgb',
   binaryPath = '/opt/cp-lgb/bin/cp-lgb',
   unitPath = '/etc/systemd/system/' + SERVICE_UNIT,
-  sourceDir = '/home/cyber/CyberPross/CP-LGB/rust-bridge',
-  sourceVersionFile = '/home/cyber/CyberPross/CP-LGB/source-version.txt',
+  sourceDir = '/opt/cp-lgb/rust-bridge',
+  sourceVersionFile = '/opt/cp-lgb/source-version.txt',
   request = fetch
 } = {}) {
   const tokenPath = path.join(stateDir, 'mgmt.token');
