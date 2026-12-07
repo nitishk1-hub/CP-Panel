@@ -50,7 +50,9 @@ test('handleGit validates actions and executes on local checkout', async () => {
   const branchRes = await handleGit({action: 'branch', directory: process.cwd()});
   assert.equal(branchRes.ok, true);
   assert(branchRes.branches.length > 0);
-  assert(branchRes.branches.some(b => b.includes('main') || b.includes('HEAD') || b.includes('master')));
+  // Must list the branch this checkout is on, whatever it is named
+  // (CI runs feature branches, not just main/master).
+  assert(branchRes.branches.some(b => b.includes(statusRes.currentBranch)));
 
   // Non-git directory check returns descriptive guidance
   const nonGitDir = await (await import('node:fs/promises')).mkdtemp((await import('node:path')).join((await import('node:os')).tmpdir(), 'non-git-'));
