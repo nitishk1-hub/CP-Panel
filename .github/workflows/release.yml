@@ -30,45 +30,13 @@ jobs:
       - name: Build release artifact
         env:
           PANEL_RELEASE_KIND: development
-          PANEL_SKIP_PORTABLE_PTY: 1
         run: npm run release
-      - name: Create Gitea release
+      - name: Create GitHub release
         env:
-          GITEA_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITEA_BASE_URL: http://127.0.0.1:3000
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
-          VERSION="${TAG#v}"
-          ARCH="$(uname -m)"
-          case "$ARCH" in x86_64) ARCH=x64 ;; aarch64) ARCH=arm64 ;; esac
-          TARBALL="dist/server-panel-${VERSION}-linux-${ARCH}.tar.gz"
-          SHA256="${TARBALL}.sha256"
-
-          # Create release via Gitea API
-          RELEASE_JSON=$(curl -s -X POST "${GITEA_BASE_URL}/api/v1/repos/cyber/CP-Panel/releases" \
-            -H "Authorization: token ${GITEA_TOKEN}" \
-            -H "Content-Type: application/json" \
-            -d "{
-              \"tag_name\": \"${TAG}\",
-              \"target_commitish\": \"main\",
-              \"name\": \"CP-Panel ${TAG}\",
-              \"body\": \"## CP-Panel ${TAG}\n\n### Installation\n\`\`\`bash\ncurl -fsSL ${GITEA_BASE_URL}/cyber/CP-Panel/raw/branch/main/install.sh | sudo bash\n\`\`\`\n\n### Deploy from git ref\n\`\`\`bash\nsudo bash scripts/deploy-panel.sh ${TAG}\n\`\`\`\n\n---\n*Development build. 324 tests pass.*\",
-              \"draft\": false,
-              \"prerelease\": true
-            }")
-          RELEASE_ID=$(echo "$RELEASE_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin)['id'])")
-          echo "Release created: ID ${RELEASE_ID}"
-
-          # Upload tarball
-          curl -s -X POST "${GITEA_BASE_URL}/api/v1/repos/cyber/CP-Panel/releases/${RELEASE_ID}/assets?name=$(basename ${TARBALL})" \
-            -H "Authorization: token ${GITEA_TOKEN}" \
-            -H "Content-Type: application/gzip" \
-            --data-binary "@${TARBALL}" > /dev/null
-          echo "Uploaded: $(basename ${TARBALL})"
-
-          # Upload SHA256
-          curl -s -X POST "${GITEA_BASE_URL}/api/v1/repos/cyber/CP-Panel/releases/${RELEASE_ID}/assets?name=$(basename ${SHA256})" \
-            -H "Authorization: token ${GITEA_TOKEN}" \
-            -H "Content-Type: text/plain" \
-            --data-binary "@${SHA256}" > /dev/null
-          echo "Uploaded: $(basename ${SHA256})"
+          ASSET="dist/server-panel-${TAG#v}-linux-$(uname -m).tar.gz"
+          gh release create "$TAG" "$ASSET" "$ASSET.sha256" \
+            --title "CP-Panel $TAG" \
+            --notes "See README.md for installation: curl -fsSL https://raw.githubusercontent.com/nitishk1-hub/CP-Panel/main/install.sh | sudo bash"

@@ -18,10 +18,6 @@ RELEASE-MANIFEST.sig
 RELEASE-PUBLIC.pem
 SECURITY-AUDIT.json
 MANIFEST.sha256
-
-# Private automation — never commit to repo
-SKILL.md
-scripts/release-automation.sh
 SECURITY-AUDIT.jsonl
 BUILD.json
 CYBERPROSS-EXPLOIT-BLOCKING-2026-11-14.md
