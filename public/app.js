@@ -457,6 +457,33 @@ function toggleSubnav(view,force){
   if(link){link.setAttribute('aria-expanded',next?'true':'false');}
 }
 
+// Minimized rail: position icon-only submenu flyouts with fixed coordinates so
+// they escape the sidebar's scroll container instead of being clipped by it.
+function initRailFlyouts(){
+  const nav=document.querySelector('#sidebar nav');
+  if(!nav||nav.dataset.flyoutsReady)return;
+  nav.dataset.flyoutsReady='1';
+  const subOf=g=>g.querySelector('[class$="-subnav"]');
+  const place=g=>{
+    const sub=subOf(g);if(!sub)return;
+    const r=g.getBoundingClientRect();
+    const h=sub.offsetHeight||220;
+    sub.style.position='fixed';
+    sub.style.top=Math.max(8,Math.min(r.top-6,window.innerHeight-h-8))+'px';
+    sub.style.left=(r.right+10)+'px';
+  };
+  let active=null;
+  const clear=g=>{const sub=subOf(g);if(sub){sub.style.position='';sub.style.top='';sub.style.left='';}if(active===g)active=null;};
+  const rail=()=>document.body.classList.contains('nav-compact')||document.body.classList.contains('sidebar-collapsed');
+  nav.addEventListener('mouseover',e=>{if(!rail())return;const g=e.target.closest('.nav-item-group');if(g){active=g;place(g);}});
+  nav.addEventListener('mouseout',e=>{const g=e.target.closest('.nav-item-group');if(g&&!g.contains(e.relatedTarget))clear(g);});
+  nav.addEventListener('focusin',e=>{if(!rail())return;const g=e.target.closest('.nav-item-group');if(g){active=g;place(g);}});
+  nav.addEventListener('focusout',e=>{const g=e.target.closest('.nav-item-group');if(g&&!g.contains(e.relatedTarget))clear(g);});
+  const reposition=()=>{if(active&&rail())place(active);};
+  window.addEventListener('resize',reposition);
+  document.querySelector('#sidebar').addEventListener('scroll',reposition,{passive:true});
+}
+
 // Dynamic nav visibility: auto-hide items whose backend endpoints are unavailable
 // (e.g. after Security Center removal). Fetches /api/ai/catalog path list and
 // hides any nav item whose API prefix isn't advertised.
@@ -477,7 +504,7 @@ async function syncNavVisibility(){
       const v=b.dataset.view;
       if(always.includes(v))return;
       const prefix=viewPaths[v];
-      if(prefix&&!has(prefix)){b.style.display='none';const sub=subnavFor(v);if(sub)sub.style.display='none';}
+      if(prefix&&!has(prefix)){const g=b.closest('.nav-item-group');if(g)g.style.display='none';else{b.style.display='none';const sub=subnavFor(v);if(sub)sub.style.display='none';}}
     });
     // Explicitly hide retired security/waf entries
     $$('#sidebar nav .nav-link[data-view="security"],#sidebar nav .nav-link[data-view="waf"]').forEach(b=>{b.style.display='none';});
@@ -485,7 +512,7 @@ async function syncNavVisibility(){
   }catch{}
 }
 
-icons();startTaskMonitor();startAutomaticUpdates();initAiAssistant();initCommandPalette();applyAppearanceSettings();initNavTree();
+icons();startTaskMonitor();startAutomaticUpdates();initAiAssistant();initCommandPalette();applyAppearanceSettings();initNavTree();initRailFlyouts();
 $$('[data-view]').forEach(b=>b.onclick=()=>{if(!canLeaveWebsite())return;if(b.dataset.view==='docker'){dockerTab=b.dataset.dockerNav||dockerTab||'containers';}if(b.dataset.view==='websites'){websiteCategory=b.dataset.websiteNav||'all';websiteTab=b.dataset.websiteTabNav||'sites';}if(b.dataset.view==='databases'){databaseCategory=b.dataset.databaseNav||'all';nativeDatabaseTab='service';}if(b.dataset.view==='monitoring'){monitoringCategory=b.dataset.monitoringNav||monitoringCategory||'console';}if(b.dataset.view==='ai-engine'){aiEngineTab=b.dataset.aiEngineNav||aiEngineTab||'overview';}if(b.dataset.view==='ftp'){ftpTab=b.dataset.ftpNav||ftpTab||'accounts';}if(b.dataset.view==='system'&&b.dataset.systemNav){sub=b.dataset.systemNav;}if(b.dataset.view==='waf'||b.dataset.view==='security'){route('overview');return;}route(b.dataset.view);});window.addEventListener('hashchange',()=>{const before=JSON.stringify([view,sub,dockerTab,websiteCategory,websiteTab,databaseCategory,monitoringCategory,aiEngineTab,ftpTab]);restoreRouteState();if(JSON.stringify([view,sub,dockerTab,websiteCategory,websiteTab,databaseCategory,monitoringCategory,aiEngineTab,ftpTab])!==before)render();});bind('refresh',render);bind('account',async()=>{me=await api('/api/me');account();});bind('logout',async()=>{await post('/api/logout');document.body.classList.remove('nav-open');await login();});bind('theme',()=>{const current=document.documentElement.dataset.theme==='dark'?'light':'dark';applyAppearanceSettings({theme:current});});bind('mobile-menu',toggleSidebar);bind('nav-dismiss',()=>{document.body.classList.remove('nav-open');updateSidebarControl();$('#mobile-menu').focus();});bind('nav-backdrop',()=>{document.body.classList.remove('nav-open');updateSidebarControl();});document.addEventListener('keydown',e=>{if(e.key==='Escape'){document.body.classList.remove('nav-open');updateSidebarControl();}});window.addEventListener('resize',()=>{if($('#resource-chart'))$('#resource-chart').innerHTML=chartMarkup();});document.addEventListener('visibilitychange',()=>{if(!document.hidden&&typeof window.__cpVisibilityRefresh==='function')window.__cpVisibilityRefresh();});initializeSidebar();restoreRouteState();render();
 
 // Apply shared presentation semantics to every resource view, including live rows.
