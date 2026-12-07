@@ -409,6 +409,8 @@ function monitoringPage(){}
 function aiEnginePage(){}
 function databasesPage(){}
 function tasksPage(){}
+function hostOverview(){}
+function docker(){}
 function empty(t,e='Error'){return `<div class="empty-state"><h3>${e||'Error'}</h3><p>${t||'Something went wrong'}</p></div>`;}
 function notify(t,e='info'){console.log('notify:',t,e);}
 icons();initAiAssistant();initCommandPalette();applyAppearanceSettings();
