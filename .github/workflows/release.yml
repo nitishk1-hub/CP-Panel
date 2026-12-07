@@ -29,8 +29,7 @@ jobs:
         run: npm run build:tools && npm run build:assets
       - name: Build release artifact
         env:
-          PANEL_RELEASE_KIND: official
-          PANEL_SIGNING_KEY_DIR: ${{ secrets.SIGNING_KEY_DIR }}
+          PANEL_RELEASE_KIND: development
         run: npm run release
       - name: Create GitHub release
         env:

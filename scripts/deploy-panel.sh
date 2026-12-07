@@ -6,13 +6,23 @@ BASE="/opt/server-panel"
 RELEASES="${BASE}/releases"
 DST="${BASE}/app"
 SKIP_TESTS=0
+GIT_REF=""
 if [[ "${1:-}" == "--skip-tests" ]]; then
   SKIP_TESTS=1
+elif [[ -n "${1:-}" ]]; then
+  GIT_REF="$1"
 fi
 
-# [4/6] Dirty-worktree guard — never deploy an uncommitted working tree.
+# [0/6] Optional: deploy from a specific git ref (tag, branch, or commit).
+if [[ -n "$GIT_REF" ]]; then
+  echo "[0/6] Checking out git ref: $GIT_REF..."
+  git -C "$SRC" fetch --quiet origin
+  git -C "$SRC" checkout --quiet "$GIT_REF"
+fi
+
+# Dirty-worktree guard — never deploy an uncommitted working tree.
 if [[ "${ALLOW_DIRTY:-0}" != "1" ]] && [[ -n "$(git status --porcelain 2>/dev/null)" ]]; then
-  echo "[4/6] WORKING TREE IS DIRTY (see git status above); aborting until committed or ALLOW_DIRTY=1." >&2
+  echo "WORKING TREE IS DIRTY (see git status above); aborting until committed or ALLOW_DIRTY=1." >&2
   exit 1
 fi
 
@@ -62,6 +72,9 @@ elif [[ -d "$DST/node_modules" && ! -f "$DST/package-lock.json" && -d "$SRC/node
 else
   (cd "$RELEASE_DIR" && npm ci --omit=dev --no-audit --no-fund)
 fi
+
+# Build minified assets in the release directory.
+(cd "$RELEASE_DIR" && npm run build:assets 2>&1 | tail -3)
 
 if [[ -d "$SRC/graphify-out" ]]; then
   mkdir -p "$RELEASE_DIR/graphify-out"
