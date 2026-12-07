@@ -1,0 +1,43 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run lint
+      - run: npm test
+      - name: Build assets
+        run: npm run build:tools && npm run build:assets
+      - name: Build release artifact
+        env:
+          PANEL_RELEASE_KIND: official
+          PANEL_SIGNING_KEY_DIR: ${{ secrets.SIGNING_KEY_DIR }}
+        run: npm run release
+      - name: Create GitHub release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          ASSET="dist/server-panel-${TAG#v}-linux-$(uname -m).tar.gz"
+          gh release create "$TAG" "$ASSET" "$ASSET.sha256" \
+            --title "CP-Panel $TAG" \
+            --notes "See README.md for installation: curl -fsSL https://raw.githubusercontent.com/nitishk1-hub/CP-Panel/main/install.sh | sudo bash"
