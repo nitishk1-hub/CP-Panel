@@ -1,0 +1,44 @@
+name: Nightly Build
+
+on:
+  schedule:
+    - cron: '0 2 * * *'  # 02:00 UTC daily
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  nightly:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run lint
+      - run: npm test
+      - name: Build assets
+        run: npm run build:tools && npm run build:assets
+      - name: Build nightly artifact
+        env:
+          PANEL_RELEASE_KIND: development
+        run: npm run release
+      - name: Upload nightly artifact
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="nightly-$(date +%Y%m%d)"
+          ASSET="dist/server-panel-0.2.0-rc.2-linux-$(uname -m).tar.gz"
+          # Create or update a floating nightly release
+          if ! gh release view "$TAG" --json tagName >/dev/null 2>&1; then
+            gh release create "$TAG" --title "Nightly Build $(date +%Y-%m-%d)" --notes "Automated nightly build from main branch. Tested against 324-unit suite."
+          fi
+          gh release upload "$TAG" "$ASSET" "$ASSET.sha256" --clobber

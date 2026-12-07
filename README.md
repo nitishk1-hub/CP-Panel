@@ -3,14 +3,14 @@
 # 🛡️ CP-Panel · by CyberPross
 ### The Enterprise Zero-Trust Linux Server Management & Autonomous AI Control Plane
 
-[![Release: v0.2.0-rc.1](https://img.shields.io/badge/Release-v0.2.0--rc.1-2563eb?style=for-the-badge&logo=github&logoColor=white)](https://github.com/nitishk1-hub/CP-Panel/releases)
-[![Tests Passing: 325/325](https://img.shields.io/badge/Tests-325%2F325_Passing-10b981?style=for-the-badge&logo=vitest&logoColor=white)](tests/)
+[![Release: v0.2.0-rc.2](https://img.shields.io/badge/Release-v0.2.0--rc.2-2563eb?style=for-the-badge&logo=github&logoColor=white)](https://github.com/nitishk1-hub/CP-Panel/releases)
+[![Tests Passing: 324/324](https://img.shields.io/badge/Tests-324%2F324_Passing-10b981?style=for-the-badge&logo=vitest&logoColor=white)](tests/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-059669?style=for-the-badge&logo=open-source-initiative&logoColor=white)](LICENSE)
 [![Node.js: >=24 LTS](https://img.shields.io/badge/Node.js-%3E%3D24_LTS-339933?style=for-the-badge&logo=node.js&logoColor=white)](https://nodejs.org)
 [![OS: Ubuntu & Debian](https://img.shields.io/badge/OS-Ubuntu_%7C_Debian-e95420?style=for-the-badge&logo=ubuntu&logoColor=white)](docs/INSTALLATION.md)
 [![Security: Coraza WAF + CrowdSec](https://img.shields.io/badge/Security-Coraza_WAF_%2B_CrowdSec-dc2626?style=for-the-badge&logo=owasp&logoColor=white)](docs/WAF-AND-VAULT.md)
 [![Ingress: Cloudflare Zero--Trust](https://img.shields.io/badge/Ingress-Cloudflare_Tunnel_%7C_Direct_DNS-f38020?style=for-the-badge&logo=cloudflare&logoColor=white)](docs/PANEL-ACCESS.md)
-[![AI Control: 56 MCP Tools](https://img.shields.io/badge/AI_DevOps-56_MCP_Tools_%2B_OAuth2-0284c7?style=for-the-badge&logo=openai&logoColor=white)](docs/AI-CONNECTIONS.md)
+[![AI Control: 62 MCP Tools](https://img.shields.io/badge/AI_DevOps-62_MCP_Tools_%2B_OAuth2-0284c7?style=for-the-badge&logo=openai&logoColor=white)](docs/AI-CONNECTIONS.md)
 [![Observability: Grafana 11 + Prometheus](https://img.shields.io/badge/Observability-Grafana_11_%2B_Prometheus-f97316?style=for-the-badge&logo=grafana&logoColor=white)](docs/GRAFANA-PANEL-ARCHITECTURE.md)
 
 <p align="center">
@@ -18,7 +18,7 @@
   Built from the ground up for <b>Zero-Trust Privacy (0 Open Inbound Ports)</b>, <b>Inline Coraza WAF Defense (OWASP CRS v4)</b>, <b>Dynamic Cloudflare DNS &amp; 1-Click Email Provisioning</b>, <b>Isolated Docker Orchestration</b>, and <b>Autonomous AI DevOps via Model Context Protocol (MCP)</b>.
 </p>
 
-[Quick Start](#-quick-start--os-implementation-guide) • [Why CP-Panel?](#-why-cp-panel) • [OS Implementation Guide](#-os-implementation-guide) • [Dual Ingress Modes](#-dual-network-ingress-architecture) • [Core Features](#-core-features--capabilities) • [56 MCP Tools](#-️-the-56-production-mcp-tools) • [AI Client Integration](#-connecting-external-ai-clients-to-cp-panel) • [Documentation](#-documentation) • [FAQ](#-frequently-asked-questions-faq) • [License](#-license)
+[Quick Start](#-quick-start--os-implementation-guide) • [Why CP-Panel?](#-why-cp-panel) • [OS Implementation Guide](#-os-implementation-guide) • [Dual Ingress Modes](#-dual-network-ingress-architecture) • [Core Features](#-core-features--capabilities) • [62 MCP Tools](#-️-the-62-production-mcp-tools) • [AI Client Integration](#-connecting-external-ai-clients-to-cp-panel) • [Documentation](#-documentation) • [FAQ](#-frequently-asked-questions-faq) • [License](#-license)
 
 </div>
 
@@ -37,7 +37,7 @@ Traditional web hosting control panels (such as **cPanel**, **Plesk**, **1Panel*
 | **Email DNS Provisioning** | Manual, error-prone MX, SPF, DMARC, DKIM records | **1-Click Full Email DNS Suite** (Automates `mail.`, MX, SPF, DMARC, DKIM) |
 | **Web Application Firewall** | Basic ModSecurity or expensive commercial add-ons | **Native Coraza HTTP WAF** with OWASP Core Rule Set (CRS v4) built-in |
 | **Threat Mesh &amp; Reputation**| Local-only Fail2ban with zero global context | **CrowdSec LAPI** distributed community threat intelligence mesh |
-| **AI DevOps &amp; Copilots** | None, or basic text generation prompts | **56 Production MCP Tools** with OAuth 2.0 PKCE &amp; Streamable HTTP |
+| **AI DevOps &amp; Copilots** | None, or basic text generation prompts | **62 Production MCP Tools** with OAuth 2.0 PKCE &amp; Streamable HTTP |
 | **Runtime Isolation** | Shared host root/user processes | **Containerized Sandbox Runtimes** (`node:24-bookworm-slim`, PHP, Python) |
 | **Incident Notifications** | Simple plain-text emails | **Multi-Channel Dispatcher** (Telegram, Discord, Slack, HMAC Webhooks) |
 | **Observability &amp; Telemetry** | Rudimentary charts or paid third-party add-ons | **Embedded Grafana 11 &amp; Prometheus** with low-overhead sampling |
@@ -135,12 +135,13 @@ cd CP-Panel
 # 2. Install dependencies & compile frontend bundles
 npm ci
 npm run build:tools
+npm run build:assets
 
-# 3. Execute the full test suite (all 325 tests must pass)
+# 3. Execute the full test suite (all 324 tests must pass)
 npm test
 
 # 4. Initialize administrative identity
-npm run first-run
+node scripts/first-run.mjs
 
 # 5. Start the production panel daemon
 npm start
@@ -177,7 +178,7 @@ flowchart TD
             Agent["⚡ Privileged Agent (Unix Socket)"]
             Docker["🐳 Docker Compose & Containers"]
             Security["📍 Security Center & GeoIP Map"]
-            MCP["🤖 44 Model Context Protocol Tools"]
+            MCP["🤖 62 Model Context Protocol Tools"]
             Grafana["📊 Embedded Grafana 11 & Prometheus"]
         end
     end
@@ -223,7 +224,7 @@ If your architecture requires direct server IP connections rather than tunneling
   * **SPF (`TXT`)**: `v=spf1 mx a ip4:<server_ip> ~all` authorizing your IP for outbound mail delivery.
   * **DMARC (`TXT`)**: `_dmarc.<your-domain>` with configurable `p=quarantine` or `p=reject` policies.
   * **DKIM (`TXT`)**: Selector placeholder for cryptographic email header signing.
-* **Automated ACME DNS-01 SSL Certificates**: Automatically provisions Let's Encrypt / ZeroSSL certificates using Cloudflare DNS-01 API challenges with automated renewal.
+* **Automated ACME DNS-01 SSL Certificates**: Provisions self-signed origin certificates (ECDSA, 90 days) via Cloudflare DNS-01 automation. Under Cloudflare Tunnel (Mode A), Edge SSL already covers all subdomains — no origin certificate is needed. For publicly trusted TLS in Mode B, import a CA-issued certificate via the website HTTPS settings.
 
 ---
 
@@ -263,9 +264,9 @@ If your architecture requires direct server IP connections rather than tunneling
 
 ---
 
-## 🛠️ The 56 Production MCP Tools
+## 🛠️ The 62 Production MCP Tools
 
-CP-Panel provides **56 purpose-built Model Context Protocol (MCP) tools** divided into 8 functional domains:
+CP-Panel provides **62 purpose-built Model Context Protocol (MCP) tools** divided into 8 functional domains:
 
 | Domain | Tools | Scope | Confirmation | Description |
 | :--- | :--- | :---: | :---: | :--- |
@@ -275,7 +276,7 @@ CP-Panel provides **56 purpose-built Model Context Protocol (MCP) tools** divide
 | **Security & Threat Audit** | `panel_security_inspect`, `panel_network_inspect`, `panel_docker_security_inspect`, `panel_security_scan`, `panel_waf_verify`, `panel_waf_exempt` | `read` / `manage` | Exemptions only | Comprehensive audits: Docker privileges & socket exposure, Gitleaks-equivalent secret detection, dependency audits, per-domain WAF enforcement evidence, and listening socket telemetry. |
 | **Observability & Logs** | `panel_logs_correlate`, `panel_grafana`, `panel_graph`, `panel_notification_test` | `read` / `manage` | Mutating actions | Correlated search across Docker, Nginx, Coraza, CrowdSec, and systemd with secret redaction, Graphify context digests (35x–77x token reduction), and Grafana metrics. |
 | **Secrets & Disaster Recovery** | `panel_secrets`, `panel_backup`, `panel_backup_cloud` | `manage` | Yes | Scoped secret management (list with masking, get, set, rotate, delete) in 0600 storage, backup archive verification (AES-256-GCM), and isolated dry-run restore tests. |
-| **Web Hosting & SSL** | `panel_static_preview`, `panel_static_deploy`, `panel_proxy_create`, `panel_website_import`, `panel_ssl_acme` | `manage` | Yes | Static directory previews, atomic symlink deployments, reverse proxy creation, multi-runtime website imports, and ACME SSL issuance. |
+| **Web Hosting & SSL** | `panel_static_preview`, `panel_static_deploy`, `panel_proxy_create`, `panel_website_import`, `panel_ssl_acme` | `manage` | Yes | Static directory previews, atomic symlink deployments, reverse proxy creation, multi-runtime website imports, and self-signed origin certificate generation. |
 | **Transactional File Studio** | `panel_file_upload`, `panel_file_owner`, `panel_file_permissions`, `panel_file_read`, `panel_file_edit`, `panel_file_restore`, `panel_transactions`, `panel_exec`, `panel_operations`, `panel_operation`, `panel_operation_logs`, `panel_discover`, `panel_read`, `panel_manage`, `panel_command`, `panel_app_catalog`, `panel_app_deploy`, `panel_cron_manage`, `panel_health_policy`, `panel_health` | `read` / `manage` / `command` | Edits & commands | Atomic file operations up to 1 MiB, durable background jobs, streaming logs, 1-click open-source app deployments, crontabs, and self-healing policies. |
 
 ---
@@ -341,6 +342,46 @@ sudo systemctl restart server-panel.service
 
 ---
 
+## 📦 Release Channels & Nightly Builds
+
+CP-Panel ships on three release channels:
+
+| Channel | Trigger | Artifact | Stability |
+| :--- | :--- | :--- | :--- |
+| **Nightly** | Every 02:00 UTC via GitHub Actions | `server-panel-nightly-linux-*.tar.gz` | Development, tested against 324-unit suite |
+| **Release** | Every `v*` tag push | `server-panel-vX.Y.Z-linux-*.tar.gz` | Release candidate, signed (official builds) |
+| **Source** | `git clone` + `npm ci` | Working tree | Bleeding edge, review before deploy |
+
+### Install from GitHub Releases (single command)
+
+```bash
+# Latest nightly
+curl -fsSL https://raw.githubusercontent.com/nitishk1-hub/CP-Panel/main/install.sh | sudo bash
+
+# Specific release
+curl -fsSL https://raw.githubusercontent.com/nitishk1-hub/CP-Panel/main/install.sh | RELEASE=v0.2.0-rc.2 sudo bash
+```
+
+### Deploy from a specific git ref (local)
+
+```bash
+# Deploy current committed state
+sudo bash scripts/deploy-panel.sh
+
+# Deploy a specific tag, branch, or commit
+sudo bash scripts/deploy-panel.sh v0.2.0-rc.2
+sudo bash scripts/deploy-panel.sh main
+sudo bash scripts/deploy-panel.sh abc1234
+```
+
+The deploy script runs the full test suite, stages a versioned release under `/opt/server-panel/releases/`, atomically switches `/opt/server-panel/app`, restarts `server-panel.service`, verifies health, and prunes old releases (keeps 4 newest).
+
+### Frontend asset minification
+
+All public JS/CSS assets are minified with esbuild as part of the release pipeline (`npm run build:assets`). The `app.js` entry point is excluded to preserve test-coupled symbol names. Run `npm run build:assets` manually after source changes, or let `npm run release` / `scripts/deploy-panel.sh` handle it automatically.
+
+---
+
 ## 📚 Documentation Directory
 
 Explore the complete technical documentation in the [`docs/`](docs/) directory:
@@ -370,7 +411,7 @@ Unlike traditional panels that require opening public ports (2083, 8888, 8090) d
 <summary><b>2. Why does CP-Panel have TLS/SSL settings if it runs via Cloudflare Tunnel? What about Direct DNS?</b></summary>
 <br>
 When running in <b>Mode A (Cloudflare Tunnel)</b>, Cloudflare Edge terminates public HTTPS automatically with universal TLS 1.3 certificates, transmitting traffic across an outbound encrypted wire into loopback. In that mode, origin certificates are optional.<br><br>
-However, if you choose <b>Mode B (Direct DNS / Non-Tunnel)</b>, visitors connect directly to your server IP. In that mode, local TLS/SSL certificates are mandatory. CP-Panel automates both paths: it includes a full <b>Cloudflare API automation suite</b> that dynamically manages <code>A</code> records, provisions a <b>1-Click Full Email DNS Suite (MX, SPF, DMARC, DKIM)</b>, and signs Let's Encrypt / ZeroSSL certificates via DNS-01 API challenges.
+However, if you choose <b>Mode B (Direct DNS / Non-Tunnel)</b>, visitors connect directly to your server IP. In that mode, local TLS/SSL certificates are mandatory. CP-Panel automates both paths: it includes a full <b>Cloudflare API automation suite</b> that dynamically manages <code>A</code> records, provisions a <b>1-Click Full Email DNS Suite (MX, SPF, DMARC, DKIM)</b>, and generates self-signed origin certificates via DNS-01 automation. For publicly trusted TLS in Mode B, import a CA-issued certificate via the website HTTPS settings.
 </details>
 
 <details>
