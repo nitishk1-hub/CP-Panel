@@ -30,6 +30,7 @@ jobs:
       - name: Build release artifact
         env:
           PANEL_RELEASE_KIND: development
+          PANEL_SKIP_PORTABLE_PTY: 1
         run: npm run release
       - name: Create GitHub release
         env:
