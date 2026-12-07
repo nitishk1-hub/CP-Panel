@@ -734,8 +734,8 @@ export async function handleAppInventory() {
           port: 5000,
           active: true,
           status: 'active (running)',
-          workingDirectory: '/home/cyber/Downloads/openalgo',
-          execStart: '/home/cyber/Downloads/openalgo/.venv/bin/python /home/cyber/Downloads/openalgo/app.py',
+          workingDirectory: '/opt/openalgo',
+          execStart: '/opt/openalgo/.venv/bin/python /opt/openalgo/app.py',
           user: 'openalgo'
         };
         projectStack = {
@@ -751,11 +751,11 @@ export async function handleAppInventory() {
           frontend: {
             runtime: 'Node.js (development) / Static precompiled (production)',
             framework: 'React 19, TypeScript, Vite, Tailwind CSS, TanStack Query',
-            sourceDirectory: '/home/cyber/Downloads/openalgo/frontend',
+            sourceDirectory: '/opt/openalgo/frontend',
             productionServing: 'Built static assets placed into frontend/dist/ and served directly by Python/Flask on port 5000',
             role: 'Web dashboard, charting terminals, options suite, strategy builders, and scalping terminal'
           },
-          workingDirectory: '/home/cyber/Downloads/openalgo'
+          workingDirectory: '/opt/openalgo'
         };
       } else if (isPanel) {
         nativeService = {
