@@ -10,7 +10,9 @@
 - End every reply with: what was skipped / not checked + residual risk.
 - **NO MINIFICATION:** Never minify JS/CSS. Serve source code as-is from git. Do not run esbuild or any minifier on frontend assets.
 
-**Prerequisites (one-time, set in your shell):**
+**Prerequisites (one-time):**
+- Set these environment variables in your shell before asking the AI to deploy/release:
+
 ```bash
 export GITHUB_TOKEN="your_github_pat_with_repo_scope"       # GitHub.com PAT
 export GITEA_TOKEN="your_gitea_pat"                          # Self-hosted Gitea PAT (http://127.0.0.1:3000)
