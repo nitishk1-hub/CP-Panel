@@ -321,17 +321,10 @@ export function createCloudflareDns({dataDir, acmeClient, fetchFn = globalThis.f
     };
   }
 
-  async function issueTlsWithDns({domain, altNames = [], provider = 'letsencrypt', token}) {
+  async function issueTlsWithDns({domain, altNames = []}) {
     if (!acmeClient) throw bad('ACME SSL client is not available');
-    const t = await getToken(token);
-    return await acmeClient.issueCertificate({
-      domain,
-      altNames,
-      provider,
-      challengeType: 'dns-01',
-      cloudflareToken: t,
-      confirm: true
-    });
+    // Self-signed placeholder only; no Cloudflare token or DNS challenge is involved.
+    return await acmeClient.issueCertificate({domain, altNames, confirm: true});
   }
 
   return {

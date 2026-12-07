@@ -219,7 +219,7 @@ export function createCronManager({dataDir, cloudBackup, dockerMaintenance, acme
           const res = await acmeClient.renewDue();
           output = `ACME certificate check completed: ${JSON.stringify(res)}`;
         } else {
-          output = 'Checked ACME SSL certificates';
+          output = 'Self-signed certificates are not auto-renewed; regenerate them from System → Cloudflare before expiry.';
         }
       }
     } catch (err) {

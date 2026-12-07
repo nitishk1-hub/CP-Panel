@@ -220,7 +220,7 @@ async function tunnelPage(){
           <div class="card-header">
             <div>
               <h3>1. Cloudflare API Token Configuration</h3>
-              <p class="muted tiny">Configure an API Token with <code>Zone.Zone:Read</code> and <code>Zone.DNS:Edit</code> permissions to enable automated DNS, Email, and ACME SSL verification.</p>
+              <p class="muted tiny">Configure an API Token with <code>Zone.Zone:Read</code> and <code>Zone.DNS:Edit</code> permissions to enable automated DNS and Email suite provisioning.</p>
             </div>
           </div>
           <form id="cf-dns-token-form" class="card-pad">
@@ -310,12 +310,12 @@ async function tunnelPage(){
           </form>
         </div>
 
-        <!-- 4. ACME TLS Certificate via Cloudflare DNS-01 -->
+        <!-- 4. Self-Signed Origin Certificate (Placeholder) -->
         <div class="card management-card">
           <div class="card-header">
             <div>
-              <h3>4. Automated TLS Certificate via Cloudflare DNS-01 API</h3>
-              <p class="muted tiny">For direct-IP setups without tunnel: issues trusted ECDSA Let's Encrypt / ZeroSSL origin certificates using automatic Cloudflare DNS TXT record challenges.</p>
+              <h3>4. Self-Signed Origin Certificate (Placeholder)</h3>
+              <p class="muted tiny">For direct-IP setups without tunnel: generates a self-signed ECDSA certificate (90 days). Browsers will NOT trust it. Under Cloudflare Tunnel, Edge SSL already covers every subdomain — no origin certificate is needed. For publicly trusted TLS, import a CA certificate in the website's HTTPS settings.</p>
             </div>
           </div>
           <form id="cf-dns-cert-form" class="card-pad">
@@ -323,18 +323,11 @@ async function tunnelPage(){
               <div class="ops-field">
                 <label for="cf-cert-domain">Domain Name</label>
                 <input id="cf-cert-domain" placeholder="${webDomainPlaceholder}" required>
-                <span class="ops-field-help">Domain to issue certificate for.</span>
-              </div>
-              <div class="ops-field">
-                <label for="cf-cert-provider">Certificate Authority Provider</label>
-                <select id="cf-cert-provider">
-                  <option value="letsencrypt">Let's Encrypt</option>
-                  <option value="zerossl">ZeroSSL</option>
-                </select>
+                <span class="ops-field-help">Domain to generate the placeholder certificate for.</span>
               </div>
             </div>
             <div class="u-mt-16">
-              <button type="submit" class="button secondary">${icon('lock')} Request ACME TLS Certificate via DNS-01</button>
+              <button type="submit" class="button secondary">${icon('lock')} Generate Self-Signed Certificate</button>
             </div>
           </form>
         </div>
@@ -383,11 +376,10 @@ async function tunnelPage(){
 
       form('cf-dns-cert-form', async () => {
         const domain = $('#cf-cert-domain').value.trim();
-        const provider = $('#cf-cert-provider').value;
-        if (!await confirmOperation(`Request ACME TLS certificate for ${domain}?`, `Issues a certificate via ${provider} using Cloudflare DNS-01 verification.`, 'Issue Certificate')) return;
-        notify('Requesting ACME certificate via Cloudflare DNS challenge…');
-        const res = await post('/api/cloudflare/dns/issue-cert', {domain, provider});
-        notify(`✓ TLS Certificate issued successfully for ${domain}! Valid for 90 days.`);
+        if (!await confirmOperation(`Generate a self-signed certificate for ${domain}?`, 'The certificate is a placeholder and is NOT trusted by browsers. Under Cloudflare Tunnel, Edge SSL already covers this domain.', 'Generate')) return;
+        notify('Generating self-signed placeholder certificate…');
+        await post('/api/cloudflare/dns/issue-cert', {domain});
+        notify(`✓ Self-signed certificate generated for ${domain} (90 days, not publicly trusted).`);
       });
 
       return;

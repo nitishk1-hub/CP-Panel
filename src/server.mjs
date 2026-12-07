@@ -153,6 +153,8 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
   const registries=registryService||createDockerRegistries({dataDir});
   const threat=threatSecurityService||createThreatSecurity({dataDir,notify:(p)=>notifications.dispatchAlert(p)});
   const securityLimits=new Map();
+  // Fixed-window limiter with lazy TTL eviction; bounded so revoked credentials cannot leak memory.
+  function rateLimited(key,max){const now=Date.now();if(securityLimits.size>4096)for(const [k,v] of securityLimits)if(now-v.at>60000)securityLimits.delete(k);const e=securityLimits.get(key);if(!e||now-e.at>60000){securityLimits.set(key,{at:now,count:1});return max<1;}e.count++;return e.count>max;}
   const workspace=dockerWorkspace||createDockerWorkspace({dataDir});
   const appsCatalog=createAppsCatalog({workspace,websites,jobs});
   const cloudBackup=createCloudBackup({dataDir});
@@ -204,7 +206,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
   if(publicURL&&(publicURL.protocol!=='https:'||publicURL.username||publicURL.password||publicURL.pathname!=='/'||publicURL.search||publicURL.hash))throw new Error('PANEL_PUBLIC_URL must be a clean HTTPS origin');
   const body=async(req)=>{const chunks=[];let bytes=0;for await(const chunk of req){bytes+=chunk.length;if(bytes>3*1024*1024)throw bad('Request too large',413);chunks.push(chunk);}try{const parsed=JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}');if(!parsed||Array.isArray(parsed)||typeof parsed!=='object')throw Error('object required');return parsed;}catch{throw bad('Provide a valid JSON object');}};
   const build=await panelBuild(root);
-  const staticAssetCache=new Map();
+  const staticAssetCache=new Map(); // shortcut: unbounded cache, no invalidation — restart required after asset changes (already implied by ?v=build version query)
   const compressibleMime=t=>/^(text\/|application\/javascript|application\/json|image\/svg\+xml)/i.test(t);
   async function loadCachedStatic(file,type){
     let entry=staticAssetCache.get(file);
@@ -270,7 +272,8 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
       if(encoding==='gzip'&&Buffer.byteLength(json)>2048){
         // Compress off the event loop; the response completes on the next tick.
         zlib.gzip(Buffer.from(json),{level:5},(err,gz)=>{
-          if(err||res.headersSent||res.writableEnded)return;
+          if(res.headersSent||res.writableEnded)return;
+          if(err){res.writeHead(status,{'Content-Type':'application/json'});res.end(json);return;}
           res.writeHead(status,{'Content-Type':'application/json','Content-Encoding':'gzip','Vary':'Accept-Encoding'});
           res.end(gz);
         });
@@ -296,6 +299,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
         try{const u=new URL(process.env.PANEL_CHAT_ORIGIN);chatPublicOrigin=u.origin;allowed.add(u.host);}catch{}
       }
       if(!allowed.has(req.headers.host))return send(403,{error:'Invalid host'});
+      if(req.headers.origin && !new Set([`http://127.0.0.1:${server.address()?.port}`,`http://localhost:${server.address()?.port}`,...(publicURL?[publicURL.origin]:[]),...(chatPublicOrigin?[chatPublicOrigin]:[])]).has(req.headers.origin))return send(403,{error:'Invalid origin'});
       const url=new URL(req.url,'http://localhost');requestedPath=url.pathname;
       if(req.method!=='GET'&&await fs.access(path.join(dataDir,'maintenance.json')).then(()=>true,()=>false))return send(503,{error:'Panel maintenance is in progress. Wait for it to finish before changing the server.'});
       if(req.method==='GET'&&url.pathname==='/api/health')return send(200,{status:'ready',build});
@@ -346,6 +350,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
       if(req.method==='POST'&&url.pathname==='/api/ai-engine/knowledge/query'){
         const auth=req.headers.authorization||'';
         if(!auth.startsWith('Bearer '))return send(401,{error:'Provide Authorization: Bearer cp_lgb_... key'});
+        if(rateLimited('gwq:'+resolveClientKey(req.socket.remoteAddress,req.headers),60))return send(429,{error:'Gateway request limit reached'});
         const verify=await fetch('http://127.0.0.1:17400/v1/models',{headers:{Authorization:auth},signal:AbortSignal.timeout(3000)}).catch(()=>null);
         if(!verify||!verify.ok)return send(401,{error:'Invalid or revoked CP-LGB API key'});
         const b=await body(req);
@@ -354,6 +359,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
       if(url.pathname.startsWith('/api/ai-engine/v1/')){
         const subPath='/v1/'+url.pathname.slice('/api/ai-engine/v1/'.length);
         if(!['models','chat/completions','embeddings'].includes(url.pathname.slice('/api/ai-engine/v1/'.length)))return send(404,{error:{message:'Unknown OpenAI endpoint',type:'not_found_error'}});
+        if(rateLimited('gwv:'+resolveClientKey(req.socket.remoteAddress,req.headers),240))return send(429,{error:'Gateway request limit reached'});
         req.setTimeout(0);res.setTimeout(0);
         await aiEngine.proxyStream(req,res,subPath,{useMgmtToken:false,forwardAuth:true});
         return;
@@ -372,7 +378,6 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
       const browserCookie=name=>req.headers.cookie?.split(';').map(c=>c.trim()).find(c=>c.startsWith(name+'='))?.slice(name.length+1)||'';
       const setCookie=(name,value,maxAge)=>{const old=res.getHeader('Set-Cookie');res.setHeader('Set-Cookie',[...(old?(Array.isArray(old)?old:[old]):[]),`${name}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${publicURL?'; Secure':''}`]);};
       const cookie=(value,maxAge)=>setCookie('panel_session',value,maxAge);
-      if(req.headers.origin && !new Set([`http://127.0.0.1:${server.address()?.port}`,`http://localhost:${server.address()?.port}`,...(publicURL?[publicURL.origin]:[]),...(chatPublicOrigin?[chatPublicOrigin]:[])]).has(req.headers.origin))return send(403,{error:'Invalid origin'});
       const rateKey=resolveClientKey(req.socket.remoteAddress,req.headers);
       if(administrativeSetup&&req.method!=='GET'&&url.pathname!=='/api/logout')throw bad('Administrative installation is in progress; wait for the panel to restart.',409);
       if(req.method==='GET'&&url.pathname==='/api/version')return send(200,{build});
@@ -388,7 +393,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
       if(!user)return send(401,{error:'Sign in to manage this server'});
       auditActor=user.username+(aiConnection?' [AI:'+aiConnection.credential+']':'');
       const audit=action=>writeAudit(action,auditActor,{requestId,target:url.pathname,outcome:'recorded'});
-      if(aiConnection){const key='ai:'+aiConnection.credential,now=Date.now(),limit=securityLimits.get(key)||{at:now,count:0};if(now-limit.at>60000){limit.at=now;limit.count=0;}securityLimits.set(key,limit);if(++limit.count>120)throw bad('AI request limit reached',429);await audit('ai.api.'+req.method+'.'+url.pathname);}
+      if(aiConnection){if(rateLimited('ai:'+aiConnection.credential,120))throw bad('AI request limit reached',429);await audit('ai.api.'+req.method+'.'+url.pathname);}
       const admin=()=>{if(user.role!=='admin')throw bad('Administrator permission required',403);};
       if(process.env.PANEL_REQUIRE_ADMIN_MFA==='1'&&user.role==='admin'&&!user.mfaEnabled&&!['/api/me','/api/logout','/api/account/password','/api/account/recovery','/api/account/mfa/start','/api/account/mfa/confirm'].includes(url.pathname))throw bad('Administrator MFA is required. Open My account and complete authenticator setup before managing the server.',403);
       if(user.mustChangePassword&&!['/api/me','/api/logout','/api/account/password'].includes(url.pathname))throw bad('Change your initial password before managing the server',403);
@@ -823,11 +828,11 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
         if(endpoint==='test'){await audit('protection.test');return send(202,jobs.start('Verify security detection',async log=>{const w=await threat.web.test();log(JSON.stringify(w));if((await threat.ids.status()).active)await threat.ids.test(log);else log('Packet capture is stopped; IDS verification skipped.');}));}
        }
       }
-      if(req.method==='GET'&&url.pathname==='/api/metrics')return send(200,await metrics());
+      if(req.method==='GET'&&url.pathname==='/api/metrics'){admin();return send(200,await metrics());}
       if(req.method==='GET'&&url.pathname==='/api/capacity'){admin();await capacityForecast.observe().catch(()=>{});return send(200,await capacityForecast.forecast());}
       if(req.method==='GET'&&url.pathname==='/api/capacity/history'){admin();const samples=await capacityForecast.readSamples();return send(200,{samples:samples.slice(-Number(url.searchParams.get('limit')||200))});}
-      if(req.method==='GET'&&url.pathname==='/api/gpus')return send(200,await gpuMetrics());
-      if(req.method==='GET'&&url.pathname==='/api/cloudflare/summary'){const s=await cloudflare.status();return send(200,{installed:s.installed,health:s.health,connections:s.metrics.reduce((n,m)=>n+m.connections,0),verified:s.metrics.length>0});}
+      if(req.method==='GET'&&url.pathname==='/api/gpus'){admin();return send(200,await gpuMetrics());}
+      if(req.method==='GET'&&url.pathname==='/api/cloudflare/summary'){admin();const s=await cloudflare.status();return send(200,{installed:s.installed,health:s.health,connections:s.metrics.reduce((n,m)=>n+m.connections,0),verified:s.metrics.length>0});}
       if(url.pathname.startsWith('/api/cloudflare/')){
         admin();const endpoint=url.pathname.slice('/api/cloudflare/'.length);
         if(endpoint.startsWith('dns/')){
@@ -1049,7 +1054,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
       }
       if(url.pathname.startsWith('/api/ssl/acme')){admin();const endpoint=url.pathname.slice('/api/ssl/acme'.length);
         if(req.method==='GET'&&endpoint==='/status')return send(200,await acmeClient.readCertificates());
-        if(req.method==='POST'&&endpoint==='/issue'){const b=await body(req);if(b.confirm!==true)throw bad('Confirm ACME SSL certificate issuance');await audit('ssl.acme.issue.'+String(b.domain||'').slice(0,30));return send(202,jobs.start('Issue ACME SSL for '+b.domain,log=>acmeClient.issueCertificate(b,log)));}
+        if(req.method==='POST'&&endpoint==='/issue'){const b=await body(req);if(b.confirm!==true)throw bad('Confirm self-signed certificate generation');await audit('ssl.acme.issue.'+String(b.domain||'').slice(0,30));return send(202,jobs.start('Generate self-signed certificate for '+b.domain,log=>acmeClient.issueCertificate(b,log)));}
       }
       if(url.pathname.startsWith('/api/cron/')){admin();const endpoint=url.pathname.slice('/api/cron/'.length);
         if(req.method==='GET'&&endpoint==='tasks')return send(200,await cronManager.list());
@@ -1123,7 +1128,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
   if(automaticVerification)threat.watch?.();
   server.on('close',()=>{firewall.close();verification.close();threat.close?.();});
   if(automaticVerification&&process.getuid?.()===0&&process.env.PANEL_REQUIRE_SETUP==='1'&&root.startsWith('/opt/server-panel/'))server.once('listening',()=>verification.start());
-  server.on('clientError',(error,socket)=>{if(!socket.writable||socket.writableEnded)return;const overflow=error.code==='HPE_HEADER_OVERFLOW',status=overflow?431:400,message=overflow?'Browser cookies or request headers exceed the panel limit. Clear site data for this panel domain and sign in again.':'Malformed HTTP request';const bytes=Buffer.from(JSON.stringify({error:message}));socket.end('HTTP/1.1 '+status+' '+(overflow?'Request Header Fields Too Large':'Bad Request')+'\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: '+bytes.length+'\r\n\r\n'+bytes);});
+  server.on('clientError',(error,socket)=>{if(!socket.writable||socket.writableEnded)return;const overflow=error.code==='HPE_HEADER_OVERFLOW',status=overflow?431:400,message=overflow?'Browser cookies or request headers exceed the panel limit. Clear site data for this panel domain and sign in again.':'Malformed HTTP request';const bytes=Buffer.from(JSON.stringify({error:message}));socket.end(Buffer.concat([Buffer.from('HTTP/1.1 '+status+' '+(overflow?'Request Header Fields Too Large':'Bad Request')+'\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: '+bytes.length+'\r\n\r\n'),bytes]));});
   server.requestTimeout=120000;server.headersTimeout=10000;server.maxHeadersCount=100;
   server.on('close',()=>{jobs.close().catch(()=>{});});
   const closeServer=server.close.bind(server);server.close=callback=>closeServer(()=>{if(knowledgeSyncTimer)clearInterval(knowledgeSyncTimer);if(capacityTimer)clearInterval(capacityTimer);if(typeof capacityInitialTimer!=='undefined')clearTimeout(capacityInitialTimer);cronManager.stopScheduler();uptimeMonitor.stop();knowledge.close();aiChatStore.close();findingsStore.close();Promise.allSettled([jobs.close(),auditStore.close()]).then(()=>callback?.());});

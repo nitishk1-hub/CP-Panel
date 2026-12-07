@@ -6,7 +6,7 @@ set -euo pipefail
 # deploys atomically, verifies /health, and rolls back automatically on failure.
 # Never modifies NVIDIA drivers or CUDA installations.
 
-SRC_DIR="${CP_LGB_SRC_DIR:-/home/cyber/CyberPross/CP-LGB/rust-bridge}"
+SRC_DIR="${CP_LGB_SRC_DIR:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)/cp-lgb/rust-bridge}"
 INSTALL_ROOT="/opt/cp-lgb"
 BIN_PATH="${INSTALL_ROOT}/bin/cp-lgb"
 PREV_PATH="${INSTALL_ROOT}/bin/cp-lgb.previous"

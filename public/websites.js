@@ -330,7 +330,7 @@ async function existingWebsiteWorkspace(s,tab='overview',extra=null){content.inn
     backend:'Python 3.12 (Flask, eventlet / Werkzeug / Gunicorn, app.py, .venv)',
     frontend:'React 19, TypeScript, Vite, Tailwind CSS, TanStack Query (frontend/dist/)',
     dist:'frontend/dist',
-    workingDirectory:s.fileRoot||s.nativeService?.workingDirectory||'/home/cyber/Downloads/openalgo',
+    workingDirectory:s.fileRoot||s.nativeService?.workingDirectory||'/var/www/example',
     role:'Python backend core engine on port 5000 serving built React UI from frontend/dist/'
   }:null);
 
@@ -422,7 +422,7 @@ async function existingWebsiteWorkspace(s,tab='overview',extra=null){content.inn
             <button id="arch-open-code-btn" class="button secondary small" type="button">${icon('folder')} Browse Files</button>
           </div>
           <div class="app-arch-specs">
-            <div class="app-arch-spec-row"><span class="app-arch-spec-label">Filesystem Path</span><span class="app-arch-spec-val"><code class="app-arch-spec-code u-break">${esc(s.fileRoot||s.nativeService?.workingDirectory||'/home/cyber/Downloads/openalgo')}</code></span></div>
+            <div class="app-arch-spec-row"><span class="app-arch-spec-label">Filesystem Path</span><span class="app-arch-spec-val"><code class="app-arch-spec-code u-break">${esc(s.fileRoot||s.nativeService?.workingDirectory||'/var/www/example')}</code></span></div>
             <div class="app-arch-spec-row"><span class="app-arch-spec-label">Configurations</span><span class="app-arch-spec-val">${configs.length} project files identified</span></div>
             <div class="app-arch-spec-row"><span class="app-arch-spec-label">Staged Status</span><span class="app-arch-spec-val">${s.filesStaged?'Staged directory active':'Live project workspace'}</span></div>
             <div class="app-arch-spec-row"><span class="app-arch-spec-label">File Operations</span><span class="app-arch-spec-val">Atomic write, edit, upload, git</span></div>

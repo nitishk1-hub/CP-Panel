@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SRC="/home/cyber/Documents/ChatGPT/1PanelServer"
+SRC="${CP_PANEL_SRC:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)}"
 BASE="/opt/server-panel"
 RELEASES="${BASE}/releases"
 DST="${BASE}/app"

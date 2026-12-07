@@ -433,7 +433,7 @@ const FM_BOOKMARKS=[
  {label:'Logs (/var/log)',path:'var/log'},
  {label:'Nginx (/etc/nginx)',path:'etc/nginx'},
  {label:'Panel (/opt/server-panel)',path:'opt/server-panel'},
- {label:'Home (/home/cyber)',path:'home/cyber'},
+ {label:'Home',path:'home'},
  {label:'Tmp (/tmp)',path:'tmp'}
 ];
 function renderFmBreadcrumbs(dir){

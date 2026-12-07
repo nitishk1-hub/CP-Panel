@@ -4,7 +4,7 @@ set -euo pipefail
 # CyberPross Legacy GPU Bridge (CP-LGB) Idempotent Installer & Service Setup
 # Never modifies NVIDIA drivers, CUDA installations, Docker, firewall, or Cloudflare Tunnel.
 
-SRC_DIR="${CP_LGB_SRC_DIR:-/home/cyber/CyberPross/CP-LGB/rust-bridge}"
+SRC_DIR="${CP_LGB_SRC_DIR:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)/cp-lgb/rust-bridge}"
 INSTALL_ROOT="/opt/cp-lgb"
 BIN_DIR="${INSTALL_ROOT}/bin"
 BACKUP_DIR="${INSTALL_ROOT}/backups"
@@ -62,9 +62,9 @@ max_body_bytes = 4194304
 log_prompts = false
 
 [paths]
-llama_server_bin = "/home/cyber/CyberPross/CP-LGB/src/llama.cpp/build-legacy-vulkan/bin/llama-server"
-llama_bench_bin = "/home/cyber/CyberPross/CP-LGB/src/llama.cpp/build-legacy-vulkan/bin/llama-bench"
-model_storage_dir = "/home/cyber/CyberPross/CP-LGB/models"
+llama_server_bin = "/opt/cp-lgb/bin/llama-server"
+llama_bench_bin = "/opt/cp-lgb/bin/llama-bench"
+model_storage_dir = "/var/lib/cp-lgb/models"
 state_dir = "/var/lib/cp-lgb"
 log_dir = "/var/lib/cp-lgb/logs"
 
@@ -318,7 +318,7 @@ Group=${RUN_USER}
 SupplementaryGroups=video render
 Environment=CP_LGB_CONFIG=${CONFIG_FILE}
 Environment=GGML_VK_DISABLE_F16=1
-Environment=LD_LIBRARY_PATH=/home/cyber/CyberPross/CP-LGB/src/llama.cpp/build-legacy-vulkan/bin
+Environment=LD_LIBRARY_PATH=/opt/cp-lgb/bin
 WorkingDirectory=${STATE_DIR}
 ExecStartPre=+${BIN_DIR}/cp-lgb-boot-prep.sh
 ExecStart=${BIN_DIR}/cp-lgb

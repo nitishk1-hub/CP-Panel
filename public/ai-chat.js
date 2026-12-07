@@ -837,7 +837,8 @@
                 body: {
                   title: (activeThread?.title || 'Saved playbook').slice(0, 80),
                   category: 'custom',
-                  content: m.content
+                  content: m.content,
+                  confirm: true
                 }
               });
               showToast('Saved to local Knowledge Base.');

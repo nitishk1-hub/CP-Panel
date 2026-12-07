@@ -634,7 +634,8 @@ async function aiEngineApiManagement(id) {
         name: $('#ak-name').value.trim(),
         scopes,
         rate_limit_rpm: Number($('#ak-rpm').value || 120),
-        expires_in_days: exp ? Number(exp) : null
+        expires_in_days: exp ? Number(exp) : null,
+        confirm: true
       });
       modal.close();
       await aiEngineApiManagement(generation);
@@ -840,7 +841,8 @@ model="${esc(aliases[0]?.alias || 'cp-lgb')}"</pre></details>
         fallback_policy: $('#al-fb').value,
         client_preset: $('#al-preset').value,
         description: $('#al-desc').value.trim(),
-        enabled: true
+        enabled: true,
+        confirm: true
       });
       modal.close();
       notify('Model alias saved.');
@@ -858,7 +860,7 @@ model="${esc(aliases[0]?.alias || 'cp-lgb')}"</pre></details>
 
   $$('.ai-alias-del').forEach(b => b.onclick = action(async () => {
     if (!await confirmOperation('Delete alias?', `Remove external alias ${b.dataset.alias}?`, 'Delete')) return;
-    await post('/api/ai-engine/aliases/delete', {alias: b.dataset.alias});
+    await post('/api/ai-engine/aliases/delete', {alias: b.dataset.alias, confirm: true});
     notify('Alias deleted.');
     await aiEngineApiMapping(generation);
   }));
@@ -1269,7 +1271,7 @@ async function aiEngineKnowledge(id) {
 
   bind('ai-kb-sync', async () => {
     notify('Indexing knowledge folder…');
-    const r = await post('/api/ai-engine/knowledge/sync', {force: false});
+    const r = await post('/api/ai-engine/knowledge/sync', {force: false, confirm: true});
     const sr = r.syncResult || {};
     notify(`Knowledge synced in ${sr.durationMs || 0}ms (+${sr.addedOrUpdated || 0} updated, ${sr.skipped || 0} unchanged, -${sr.removed || 0} removed).`);
     await aiEngineKnowledge(generation);
@@ -1299,7 +1301,8 @@ async function aiEngineKnowledge(id) {
       await post('/api/ai-engine/knowledge/add', {
         title: $('#kba-title').value.trim(),
         category: $('#kba-cat').value.trim() || 'custom',
-        content: $('#kba-body').value
+        content: $('#kba-body').value,
+        confirm: true
       });
       modal.close();
       notify('Learning material saved and indexed.');

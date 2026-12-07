@@ -147,6 +147,17 @@ export function createNotifications({dataDir, dedupWindowMs = 60000}) {
   const historyFile = path.join(dataDir, 'notifications-history.json');
   const recentKeys = new Map();
 
+  // Webhook targets are fetched by a root service: allow http(s) but never cloud-metadata or link-local hosts.
+  function assertWebhookUrl(label, value) {
+    if (value === undefined || value === '') return;
+    let u;
+    try { u = new URL(String(value)); } catch { throw bad(`${label} must be a valid http(s) URL`); }
+    const h = u.hostname.toLowerCase();
+    if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password || h === '169.254.169.254' || h === 'metadata.google.internal' || h.startsWith('169.254.') || h.endsWith('.internal')) {
+      throw bad(`${label} must be a plain http(s) URL outside cloud-metadata and link-local ranges`);
+    }
+  }
+
   async function readConfig() {
     try {
       const text = await fs.readFile(file, 'utf8');
@@ -173,6 +184,9 @@ export function createNotifications({dataDir, dedupWindowMs = 60000}) {
   }
 
   async function saveConfig(newConfig) {
+    assertWebhookUrl('Discord webhook URL', newConfig.discord?.webhookUrl);
+    assertWebhookUrl('Slack webhook URL', newConfig.slack?.webhookUrl);
+    assertWebhookUrl('Custom webhook URL', newConfig.webhook?.url);
     const current = await readConfig();
     const merged = {
       ...current,
@@ -282,6 +296,7 @@ export function createNotifications({dataDir, dedupWindowMs = 60000}) {
           const color = severity === 'critical' ? 0xff0033 : severity === 'warning' ? 0xffaa00 : 0x00ccff;
           const res = await fetch(config.discord.webhookUrl, {
             method: 'POST',
+            redirect: 'error',
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({
               content: `**CP-Panel Alert (by CyberPross)**: ${title}`,
@@ -315,6 +330,7 @@ export function createNotifications({dataDir, dedupWindowMs = 60000}) {
         try {
           const res = await fetch(config.slack.webhookUrl, {
             method: 'POST',
+            redirect: 'error',
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({text: textPayload}),
             signal: AbortSignal.timeout(timeoutMs)
@@ -338,6 +354,7 @@ export function createNotifications({dataDir, dedupWindowMs = 60000}) {
           if (config.webhook.secretHeader) headers['X-Panel-Secret'] = config.webhook.secretHeader;
           const res = await fetch(config.webhook.url, {
             method: 'POST',
+            redirect: 'error',
             headers,
             body: JSON.stringify({event, title, message, severity, details, timestamp: new Date().toISOString()}),
             signal: AbortSignal.timeout(timeoutMs)

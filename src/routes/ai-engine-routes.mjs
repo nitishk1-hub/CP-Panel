@@ -433,7 +433,7 @@ export async function handleAiEngineRoutes({
     return true;
   }
   if (req.method === 'GET' && ep === '/keys') { send(200, await aiEngine.gatewayFetch('/api/v1/keys')); return true; }
-  if (req.method === 'POST' && ep === '/keys') { const b = await body(req); const r = await aiEngine.gatewayFetch('/api/v1/keys', {method: 'POST', body: b}); await audit('ai_engine.key.created'); send(201, r); return true; }
+  if (req.method === 'POST' && ep === '/keys') { const b = await body(req); if (b.confirm !== true) throw bad('Confirm API key creation'); const r = await aiEngine.gatewayFetch('/api/v1/keys', {method: 'POST', body: b}); await audit('ai_engine.key.created'); send(201, r); return true; }
   if (req.method === 'POST' && ep === '/keys/rotate') { const b = await body(req); if (!b.id || !/^[A-Za-z0-9_-]+$/.test(b.id)) throw bad('Invalid key ID'); if (b.confirm !== true) throw bad('Confirm key rotation'); const r = await aiEngine.gatewayFetch(`/api/v1/keys/${encodeURIComponent(b.id)}/rotate`, {method: 'POST', body: {}}); await audit('ai_engine.key.rotated'); send(200, r); return true; }
   if (req.method === 'POST' && ep === '/keys/revoke') { const b = await body(req); if (!b.id || !/^[A-Za-z0-9_-]+$/.test(b.id)) throw bad('Invalid key ID'); if (b.confirm !== true) throw bad('Confirm key revocation'); const r = await aiEngine.gatewayFetch(`/api/v1/keys/${encodeURIComponent(b.id)}/revoke`, {method: 'POST', body: {}}); await audit('ai_engine.key.revoked'); send(200, r); return true; }
   if (req.method === 'GET' && ep === '/aliases') {
@@ -441,8 +441,8 @@ export async function handleAiEngineRoutes({
     send(200, {...aliasesData, networkHints: hints});
     return true;
   }
-  if (req.method === 'POST' && ep === '/aliases') { const b = await body(req); const r = await aiEngine.gatewayFetch('/api/v1/aliases', {method: 'POST', body: b}); await audit('ai_engine.alias.saved'); send(200, r); return true; }
-  if (req.method === 'POST' && ep === '/aliases/delete') { const b = await body(req); if (!b.alias) throw bad('Alias required'); const r = await aiEngine.gatewayFetch(`/api/v1/aliases/${encodeURIComponent(b.alias)}`, {method: 'DELETE'}); await audit('ai_engine.alias.deleted'); send(200, r); return true; }
+  if (req.method === 'POST' && ep === '/aliases') { const b = await body(req); if (b.confirm !== true) throw bad('Confirm alias change'); const r = await aiEngine.gatewayFetch('/api/v1/aliases', {method: 'POST', body: b}); await audit('ai_engine.alias.saved'); send(200, r); return true; }
+  if (req.method === 'POST' && ep === '/aliases/delete') { const b = await body(req); if (!b.alias) throw bad('Alias required'); if (b.confirm !== true) throw bad('Confirm alias deletion'); const r = await aiEngine.gatewayFetch(`/api/v1/aliases/${encodeURIComponent(b.alias)}`, {method: 'DELETE'}); await audit('ai_engine.alias.deleted'); send(200, r); return true; }
   if (req.method === 'POST' && ep === '/aliases/test') { const b = await body(req); const r = await aiEngine.gatewayFetch('/api/v1/aliases/test', {method: 'POST', body: {alias: b.alias}, timeoutMs: 45000}); send(200, r); return true; }
   if (req.method === 'GET' && ep === '/benchmarks') { send(200, await aiEngine.gatewayFetch('/api/v1/benchmarks')); return true; }
   if (req.method === 'POST' && ep === '/benchmarks') { const b = await body(req); if (b.confirm !== true) throw bad('Confirm benchmark execution'); const r = await aiEngine.gatewayFetch('/api/v1/benchmarks', {method: 'POST', body: b, timeoutMs: 300000}); await audit('ai_engine.benchmark.run'); send(200, r); return true; }
@@ -500,9 +500,9 @@ export async function handleAiEngineRoutes({
   if (req.method === 'GET' && ep === '/updates') { send(200, await aiEngine.versionInfo()); return true; }
   if (req.method === 'POST' && ep === '/updates/upgrade') { const b = await body(req); if (b.confirm !== true) throw bad('Confirm staged CP-LGB upgrade'); await audit('ai_engine.upgrade'); send(202, jobs.start('Upgrade CP-LGB Rust Engine', log => aiEngine.upgradeEngine(log))); return true; }
   if (req.method === 'POST' && ep === '/updates/rollback') { const b = await body(req); if (b.confirm !== true) throw bad('Confirm CP-LGB binary rollback'); await audit('ai_engine.rollback'); send(202, jobs.start('Rollback CP-LGB Rust Engine', log => aiEngine.rollbackEngine(Boolean(b.restoreConfig), log))); return true; }
-  if (req.method === 'POST' && ep === '/knowledge/sync') { const b = await body(req); const r = await knowledge.sync({force: Boolean(b.force)}); await audit('ai_engine.knowledge.synced'); send(200, r); return true; }
-  if (req.method === 'POST' && ep === '/knowledge/embed') { const b = await body(req); const r = await knowledge.syncEmbeddings({maxDocs: Math.min(3000, Number(b.maxDocs) || 1500)}); send(200, r); return true; }
-  if (req.method === 'POST' && ep === '/knowledge/add') { const b = await body(req); const r = await knowledge.addDocument(b); await audit('ai_engine.knowledge.added'); send(201, r); return true; }
+  if (req.method === 'POST' && ep === '/knowledge/sync') { const b = await body(req); if (b.confirm !== true) throw bad('Confirm knowledge sync'); const r = await knowledge.sync({force: Boolean(b.force)}); await audit('ai_engine.knowledge.synced'); send(200, r); return true; }
+  if (req.method === 'POST' && ep === '/knowledge/embed') { const b = await body(req); if (b.confirm !== true) throw bad('Confirm knowledge embed'); const r = await knowledge.syncEmbeddings({maxDocs: Math.min(3000, Number(b.maxDocs) || 1500)}); send(200, r); return true; }
+  if (req.method === 'POST' && ep === '/knowledge/add') { const b = await body(req); if (b.confirm !== true) throw bad('Confirm knowledge add'); const r = await knowledge.addDocument(b); await audit('ai_engine.knowledge.added'); send(201, r); return true; }
 
   return false;
 }
