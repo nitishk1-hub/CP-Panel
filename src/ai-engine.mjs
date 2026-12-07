@@ -33,7 +33,7 @@ async function exists(p) {
 
 export function createAiEngine({
   root,
-  dataDir,
+  dataDir: _dataDir,
   execute = run,
   elevate = privileged,
   gatewayUrl = 'http://127.0.0.1:17400',

@@ -735,6 +735,15 @@ body.sidebar-collapsed #sidebar .nav-item-group:focus-within > [class$="-subnav"
   to { opacity: 1; transform: none; }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  body.nav-compact #sidebar .nav-item-group:hover > [class$="-subnav"],
+  body.nav-compact #sidebar .nav-item-group:focus-within > [class$="-subnav"],
+  body.sidebar-collapsed #sidebar .nav-item-group:hover > [class$="-subnav"],
+  body.sidebar-collapsed #sidebar .nav-item-group:focus-within > [class$="-subnav"] {
+    animation: none;
+  }
+}
+
 /* Rail flyouts: icons only, centered, square touch targets */
 body.nav-compact #sidebar [class$="-subnav"] .nav-text,
 body.sidebar-collapsed #sidebar [class$="-subnav"] .nav-text {
@@ -3275,21 +3284,13 @@ html[data-theme=dark] .ai-assistant-toggle{box-shadow:0 10px 30px rgba(0,0,0,.5)
    COLLAPSIBLE NAVIGATION TREE (December 2026)
    Main menus and grouped sections expand/collapse; state persists.
    ========================================================================== */
-.nav-section-body{display:grid;gap:2px}
-.nav-section-body[hidden]{display:none}
-button.nav-group-label{width:100%;display:flex;align-items:center;gap:8px;background:none;border:0;cursor:pointer;color:#5c6b85;text-align:left;font:inherit;font-size:9px;letter-spacing:1.8px;font-weight:700;text-transform:uppercase;padding:20px 18px 8px 24px;border-radius:var(--radius-sm);transition:color .12s ease}
-button.nav-group-label:hover{color:#aab8d0}
-button.nav-group-label:first-of-type{padding-top:4px;margin-top:0;border-top:0}
-.nav-group-name{flex:1}
 .nav-tree-chevron{display:inline-flex;margin-left:auto;transition:transform .16s cubic-bezier(.22,.61,.36,1);color:currentColor;opacity:.6}
-button.nav-group-label .nav-tree-chevron{margin-left:6px}
 [aria-expanded="true"]>.nav-tree-chevron{transform:rotate(90deg)}
 .nav-tree-toggle{cursor:pointer;padding:2px;border-radius:5px}
 .nav-tree-toggle:hover{opacity:1;background:rgba(255,255,255,.06)}
 /* Tree visibility states (override the legacy body[data-view] auto rules) */
 [class$="-subnav"].nav-open{display:grid}
 [class$="-subnav"].nav-closed{display:none}
-body.nav-icons-only [class$="-subnav"]{display:none}
 
 @media(prefers-reduced-motion:reduce){
   .nav-tree-chevron{transition:none}
@@ -3302,101 +3303,101 @@ body.nav-icons-only [class$="-subnav"]{display:none}
 
 /* Sidebar group labels — always visible */
 #sidebar .nav-group-label {
-  display: flex !important;
-  align-items: center !important;
-  gap: 10px !important;
-  padding: 14px 20px 8px !important;
-  font-size: 11px !important;
-  font-weight: 700 !important;
-  letter-spacing: 1.4px !important;
-  color: #94a3b8 !important;
-  text-transform: uppercase !important;
-  flex-shrink: 0 !important;
-  cursor: default !important;
-  opacity: 1 !important;
-  visibility: visible !important;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 20px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+  color: #94a3b8;
+  text-transform: uppercase;
+  flex-shrink: 0;
+  cursor: default;
+  opacity: 1;
+  visibility: visible;
 }
 
 #sidebar .nav-group-icon {
-  width: 16px !important;
-  height: 16px !important;
-  flex-shrink: 0 !important;
-  color: #64748b !important;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: #64748b;
 }
 
 #sidebar .nav-group-text {
-  color: #94a3b8 !important;
-  font-size: 11px !important;
-  font-weight: 700 !important;
-  letter-spacing: 1.4px !important;
-  text-transform: uppercase !important;
-  opacity: 1 !important;
-  visibility: visible !important;
+  color: #94a3b8;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  opacity: 1;
+  visibility: visible;
 }
 
 /* Nav link text — always visible */
 #sidebar nav button.nav-link {
-  color: #c7d2e0 !important;
+  color: #c7d2e0;
 }
 
 #sidebar nav button.nav-link .nav-text {
-  color: #c7d2e0 !important;
-  opacity: 1 !important;
-  visibility: visible !important;
+  color: #c7d2e0;
+  opacity: 1;
+  visibility: visible;
 }
 
 #sidebar nav button.nav-link [data-icon] {
-  color: #64748b !important;
-  opacity: 1 !important;
-  visibility: visible !important;
+  color: #64748b;
+  opacity: 1;
+  visibility: visible;
 }
 
 #sidebar nav button.nav-link:hover {
-  background: rgba(255, 255, 255, 0.05) !important;
-  color: #fff !important;
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
 }
 
 #sidebar nav button.nav-link.active {
-  background: rgba(69, 112, 240, 0.15) !important;
-  color: #fff !important;
+  background: rgba(69, 112, 240, 0.15);
+  color: #fff;
 }
 
 /* Subnav children — always visible when subnav is shown */
 #sidebar nav .nav-child {
-  color: #94a3b8 !important;
-  opacity: 1 !important;
-  visibility: visible !important;
+  color: #94a3b8;
+  opacity: 1;
+  visibility: visible;
 }
 
 #sidebar nav .nav-child [data-icon] {
-  color: #94a3b8 !important;
+  color: #94a3b8;
 }
 
 #sidebar nav .nav-child:hover {
-  background: rgba(255, 255, 255, 0.03) !important;
-  color: #fff !important;
+  background: rgba(255, 255, 255, 0.03);
+  color: #fff;
 }
 
 #sidebar nav .nav-child.active {
-  background: rgba(69, 112, 240, 0.15) !important;
-  color: #9bb5ff !important;
+  background: rgba(69, 112, 240, 0.15);
+  color: #9bb5ff;
 }
 
 #sidebar nav .nav-child.active [data-icon] {
-  color: #4570f0 !important;
+  color: #4570f0;
 }
 
 /* Subnav containers — default hidden, shown when active */
 [class$="-subnav"] {
-  display: none !important;
+  display: none;
 }
 
 [class$="-subnav"].nav-open {
-  display: grid !important;
+  display: grid;
 }
 
 [class$="-subnav"].nav-closed {
-  display: none !important;
+  display: none;
 }
 
 /* Auto-show subnav for active view */
@@ -3408,7 +3409,7 @@ body[data-view="ai-engine"] .ai-engine-subnav,
 body[data-view="ftp"] .ftp-subnav,
 body[data-view="system"] .system-subnav,
 body[data-view="waf"] .security-subnav {
-  display: grid !important;
+  display: grid;
 }
 
 /* Compact rail mode — hide text, show icons */
@@ -3416,31 +3417,31 @@ body.nav-compact #sidebar .nav-text,
 body.sidebar-collapsed #sidebar .nav-text,
 body.nav-compact #sidebar .nav-count,
 body.sidebar-collapsed #sidebar .nav-count {
-  display: none !important;
+  display: none;
 }
 
 /* Chevron visibility */
 .nav-tree-chevron {
-  display: inline-flex !important;
+  display: inline-flex;
   margin-left: auto;
   width: 16px;
   height: 16px;
-  color: #64748b !important;
-  flex-shrink: 0 !important;
-  opacity: 1 !important;
-  visibility: visible !important;
+  color: #64748b;
+  flex-shrink: 0;
+  opacity: 1;
+  visibility: visible;
 }
 
 .nav-tree-chevron svg {
-  width: 12px !important;
-  height: 12px !important;
+  width: 12px;
+  height: 12px;
 }
 
 .nav-tree-chevron.nav-tree-toggle {
-  cursor: pointer !important;
+  cursor: pointer;
 }
 
 .nav-tree-chevron.nav-tree-toggle:hover {
-  color: #4570f0 !important;
+  color: #4570f0;
 }
 

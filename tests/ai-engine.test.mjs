@@ -209,7 +209,7 @@ test('createAiEngine authenticates gateway calls and panel routes enforce auth +
     binaryPath: path.join(dir, 'cp-lgb'),
     configPath: path.join(dir, 'config.toml'),
     stateDir: dir,
-    execute: async (cmd, args) => {
+    execute: async (cmd, _args) => {
       if (cmd === 'ip') return '3: docker0    inet 172.17.0.1/16 brd 172.17.255.255 scope global docker0\n';
       return 'LoadState=loaded\nActiveState=active\nSubState=running\nUnitFileState=enabled\nMainPID=1234\n';
     }

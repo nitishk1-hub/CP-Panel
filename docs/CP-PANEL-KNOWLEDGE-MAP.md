@@ -16,7 +16,7 @@
 - `src/ai-engine.mjs` — Gateway orchestrator, config, models, workers, health
 - `src/ai-agent.mjs` — Agent loop: `parseToolCall()`, `isActionRequest()`, `runAgentStream()`, tool execution, `maxSteps=6`
 - `src/ai-operations.mjs` — Operations runner: `automaticResult()`, host metrics, docker, apt, git, docker-build, security-inspect, network-inspect, test-runner, backup
-- `src/system-resources.mjs` — Admin resource controls: AI stack status/stop/start/restart (`cp-lgb`, `cp-sandbox`, `cp-ai-vm`; excludes `kali-agent`/HexStrike) and manual RAM disk-cache clear (`sync` + `drop_caches=3`) with rate limit.
+- `src/routes/system-resources-routes.mjs` — Admin resource controls: AI stack status/stop/start/restart (`cp-lgb`, `cp-sandbox`, `cp-ai-vm`; excludes `kali-agent`/HexStrike), manual RAM disk-cache clear (`sync` + `drop_caches=3`) with rate limit, and a private persisted action history (`var/ai-stack-history.jsonl`, last 10, mode 0600). Injectable dependencies (`configureSystemResources`) make it host-independent for tests.
 - `public/ai-chat.js` — Chat UI, agent toggle, SSE rendering, `/agent` vs `/chat` routing.
 - `public/ai-chat.html` — "Autonomous Agent" toggle.
 - `tests/ai-agent.test.mjs` — Parser/action/nudge tests
@@ -29,9 +29,8 @@
 - `/api/system/ai-stack/*` + `/api/system/memory/*` (admin): AI stack status/stop/start/restart and manual disk-cache clear; exposed in Overview resource controls and System → Resources & AI.
 
 ### Security Subsystem
-- `src/security-center.mjs` — IDs, rules, traffic, status
+- Security Center / Coraza WAF / CrowdSec were removed in December 2026; remaining protection lives in `src/threat-security.mjs`, `src/network-ids.mjs` and `src/waf.mjs`.
 - `src/security-scanner.mjs` — Scanning surface
-- `src/security-service.mjs` — Provider mode switching, IDS/response rules
 - `docs/PRODUCTION-REVIEW.md` — Production gates, root architecture, MFA, filesystem concurrency
 - `OPEN-SOURCE-READINESS-REVIEW.md` — 50+ gap items (install, releases, security, backups)
 - `scripts/security-review.mjs` — Security review utilities
@@ -72,9 +71,10 @@
 - `cp-ai-vm.service` — AI VM auto-wake (1800s idle timeout)
 
 ### Frontend UI
-- `public/app.js` — 2317-line main controller (23 KB minified)
-- `public/style.css` — 3907-line stylesheet (40 KB)
-- `public/index.html` — Entry point, script tags, skip link, live region
+- `public/app.js` — Main controller (view routing, rendering, modals, forms)
+- `public/nav.js` — Sidebar navigation tree: chevron submenu toggles (persisted in localStorage), minimized-rail icon-only flyout positioning, and dynamic nav visibility from the API catalog
+- `public/style.css` — Single stylesheet; the sidebar/rail section near the top is authoritative (icon-only rail with hover flyouts)
+- `public/index.html` — Entry point, script tags, skip link, live region; nav markup wraps each parent + submenu pair in `.nav-item-group`
 - `public/ai-chat.js` / `ai-chat.html` / `ai-chat.css` — AI chat UI
 - `public/ai-login.js` / `ai-login.html` / `ai-login.css` — Login flow
 - `public/tools-bundle.js` — Bundled tool definitions (107 bytes)
@@ -85,7 +85,7 @@
 - `tests/ai-agent.test.mjs` — Tool-call parsing, action request, nudge
 - `tests/vm-operations.test.mjs` — Chat scan guard, agent routing
 - `tests/state-schema.test.mjs` — Schema version enforcement
-- Other test files: panel, operation-api, security-center-api, tasks, ftp, ai-engine, install, update
+- Other test files: panel, operation-api, tasks, ftp, ai-engine, install, update, system-resources (AI stack control, rate limit, history persistence)
 
 ### Scripts & Tooling
 - `scripts/` — 70+ scripts (deploy, install, upgrade, backup, sign, verify, diagnose, check, preflight, publication-check, etc.)

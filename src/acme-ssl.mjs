@@ -1,19 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import http from 'node:http';
-import https from 'node:https';
 import {bad, run} from './management.mjs';
-
-const ACME_DIRECTORIES = {
-  letsencrypt: 'https://acme-v02.api.letsencrypt.org/directory',
-  letsencrypt_staging: 'https://acme-staging-v02.api.letsencrypt.org/directory',
-  zerossl: 'https://acme.zerossl.com/v2/DV90'
-};
-
-function b64Url(buffer) {
-  return Buffer.from(buffer).toString('base64url');
-}
 
 export function createAcmeClient({dataDir, execute = run}) {
   const acmeDir = path.join(dataDir, 'acme');
@@ -123,7 +111,7 @@ export function createAcmeClient({dataDir, execute = run}) {
     log(`Initializing ACME SSL request for domain: ${domain} (Provider: ${provider}, Challenge: ${challengeType})`);
 
     // Generate Certificate Private Key (ECDSA P-256 for fast modern TLS)
-    const {privateKey: certPrivateKeyPem, publicKey: certPublicKey} = crypto.generateKeyPairSync('ec', {
+    const {privateKey: certPrivateKeyPem} = crypto.generateKeyPairSync('ec', {
       namedCurve: 'prime256v1',
       publicKeyEncoding: {type: 'spki', format: 'pem'},
       privateKeyEncoding: {type: 'pkcs8', format: 'pem'}

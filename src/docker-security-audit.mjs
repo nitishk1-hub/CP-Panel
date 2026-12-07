@@ -13,7 +13,7 @@ async function runCmd(cmd, args = []) {
   }
 }
 
-export async function handleDockerSecurityInspect({container, target = 'all'}) {
+export async function handleDockerSecurityInspect({container, target: _target = 'all'}) {
   const listRes = await runCmd('docker', ['ps', '-a', '--format', '{{.ID}} {{.Names}} {{.Image}} {{.Status}}']);
   if (!listRes.ok) {
     return {

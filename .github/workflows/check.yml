@@ -18,6 +18,10 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
+      - name: Host preflight (informational)
+        # The runner container has no systemd, so preflight can only report
+        # what the real deployment host must satisfy. Never a hard gate here.
+        run: npm run preflight || true
       - name: Secret-leak guard
         run: |
           if grep -rnE "Authorization['\"]?\s*:\s*['\"]Basic\s+['\"]?\s*\+|Buffer\.from\(['\"][^'\"]+:[^'\"]+['\"]\)|AKIA[0-9A-Z]{16}|ghp_[0-9A-Za-z]{36}" src/; then

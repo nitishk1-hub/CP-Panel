@@ -6,7 +6,7 @@ const digest=s=>crypto.createHash('sha256').update(s).digest('hex');
 export async function createAIAccess({dataDir,identity,clock=()=>Date.now()}){
  const file=path.join(dataDir,'ai-access.json');let queue=Promise.resolve();
  async function records(){try{return JSON.parse(await fs.readFile(file,'utf8'));}catch(e){if(e.code==='ENOENT')return [];throw e;}}
- const publicRecord=({hash,...r})=>r;
+ const publicRecord=({hash: _hash,...r})=>r;
  function change(fn){const work=queue.then(async()=>{const rows=await records(),result=await fn(rows);const tmp=file+'.'+crypto.randomUUID();await fs.writeFile(tmp,JSON.stringify(rows),{mode:0o600,flag:'wx'});await fs.rename(tmp,file);return result;});queue=work.catch(()=>{});return work;}
  return {
   async list(){return (await records()).map(publicRecord);},

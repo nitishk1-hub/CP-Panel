@@ -9,7 +9,7 @@ function canManageShared(user) {
   return user.role === 'admin';
 }
 
-export async function handleAiWorkspaceRoutes({req, res, url, user, admin, body, send, audit, aiWorkspace}) {
+export async function handleAiWorkspaceRoutes({req, res: _res, url, user, admin: _admin, body, send, audit, aiWorkspace}) {
   if (!url.pathname.startsWith('/api/ai-engine/workspace')) return false;
   requireWorkspaceUser(user);
   const ep = url.pathname.slice('/api/ai-engine/workspace'.length) || '/';

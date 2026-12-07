@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {APP_TEMPLATES, createAppsCatalog, findNextAvailablePort} from '../src/apps-catalog.mjs';
+import {APP_TEMPLATES, createAppsCatalog} from '../src/apps-catalog.mjs';
 
 test('App templates catalog includes essential open source apps', () => {
   const ids = APP_TEMPLATES.map(t => t.id);

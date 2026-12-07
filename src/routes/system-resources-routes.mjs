@@ -1,4 +1,6 @@
 import fs from 'fs/promises';
+import {readFileSync, writeFileSync, mkdirSync} from 'fs';
+import path from 'path';
 import {execFile} from 'child_process';
 import {promisify} from 'util';
 import {bad} from '../management.mjs';
@@ -6,16 +8,56 @@ import {bad} from '../management.mjs';
 const exec = promisify(execFile);
 const AI_UNITS = ['cp-lgb.service', 'cp-sandbox.service', 'cp-ai-vm.service'];
 
+// Dependencies are injectable so the control logic can be tested without
+// touching the host. Production callers get the real systemctl/exec defaults.
+const deps = {
+  run: (...args) => run(...args),
+  now: () => Date.now(),
+  units: AI_UNITS
+};
+export function configureSystemResources(overrides = {}) {
+  if (overrides.run) deps.run = overrides.run;
+  if (overrides.now) deps.now = overrides.now;
+  if (overrides.units) deps.units = overrides.units;
+  return { ...deps };
+}
+export function resetSystemResources() {
+  deps.run = (...args) => run(...args);
+  deps.now = () => Date.now();
+  deps.units = AI_UNITS;
+  actionCooldowns.clear();
+  actionHistory.length = 0;
+  lastDropAt = 0;
+}
+
 // --- Rate limiting: 30s cooldown per action type ---
 const actionCooldowns = new Map(); // action -> lastRunMs
 const COOLDOWN_MS = 30000;
 
-// --- Action history: last 10 actions in memory ---
+// --- Action history: last 10 actions, persisted privately so restarts keep it ---
 const actionHistory = []; // {time, actor, action, results}
+let historyFile = null;
+
+export function configureAiStackHistory(file) {
+  historyFile = file || null;
+  if (!historyFile) return;
+  try {
+    const lines = readFileSync(historyFile, 'utf8').split('\n').filter(Boolean).slice(-10);
+    actionHistory.length = 0;
+    for (const line of lines.reverse()) {
+      try { actionHistory.push(JSON.parse(line)); } catch {}
+    }
+  } catch {}
+}
 
 function pushHistory(entry) {
   actionHistory.unshift(entry);
   if (actionHistory.length > 10) actionHistory.pop();
+  if (!historyFile) return;
+  try {
+    mkdirSync(path.dirname(historyFile), {recursive: true, mode: 0o700});
+    writeFileSync(historyFile, actionHistory.slice().reverse().map(e => JSON.stringify(e)).join('\n') + '\n', {mode: 0o600});
+  } catch {}
 }
 
 async function run(cmd, args, timeoutMs = 30000) {
@@ -38,10 +80,10 @@ async function run(cmd, args, timeoutMs = 30000) {
 
 export async function aiStackStatus() {
   const units = [];
-  for (const unit of AI_UNITS) {
+  for (const unit of deps.units) {
     const [active, enabled] = await Promise.all([
-      run('systemctl', ['show', unit, '--property=ActiveState,SubState,UnitFileState,LoadState,MainPID,FragmentPath', '--no-page']),
-      run('systemctl', ['is-enabled', unit])
+      deps.run('systemctl', ['show', unit, '--property=ActiveState,SubState,UnitFileState,LoadState,MainPID,FragmentPath', '--no-page']),
+      deps.run('systemctl', ['is-enabled', unit])
     ]);
     const props = Object.fromEntries(String(active.stdout || '').split('\n').filter(Boolean).map(line => {
       const i = line.indexOf('=');
@@ -67,7 +109,7 @@ export async function controlAiStack(action, actor) {
   if (!['stop', 'start', 'restart'].includes(action)) throw Object.assign(new Error('Invalid AI stack action'), {status: 400});
 
   // Rate limit: 30s cooldown per action type
-  const now = Date.now();
+  const now = deps.now();
   const last = actionCooldowns.get(action) || 0;
   const waitMs = COOLDOWN_MS - (now - last);
   if (last && waitMs > 0) {
@@ -82,7 +124,7 @@ export async function controlAiStack(action, actor) {
     : ['cp-lgb.service', 'cp-sandbox.service']; // cp-ai-vm is on-demand; don't auto-start
   const results = [];
   for (const unit of order) {
-    const before = await run('systemctl', ['is-active', unit]);
+    const before = await deps.run('systemctl', ['is-active', unit]);
     const beforeState = before.stdout || 'unknown';
     if (action === 'stop' && ['inactive', 'failed', 'unknown'].includes(beforeState)) {
       results.push({unit, action, ok: true, skipped: true, before: beforeState, after: beforeState, message: 'Already stopped'});
@@ -93,8 +135,8 @@ export async function controlAiStack(action, actor) {
       continue;
     }
     if (action === 'restart') {
-      const r1 = await run('systemctl', ['restart', unit], 60000);
-      const after = await run('systemctl', ['is-active', unit]);
+      const r1 = await deps.run('systemctl', ['restart', unit], 60000);
+      const after = await deps.run('systemctl', ['is-active', unit]);
       results.push({
         unit,
         action: 'restart',
@@ -106,8 +148,8 @@ export async function controlAiStack(action, actor) {
       });
       continue;
     }
-    const r = await run('systemctl', [action, unit], 60000);
-    const after = await run('systemctl', ['is-active', unit]);
+    const r = await deps.run('systemctl', [action, unit], 60000);
+    const after = await deps.run('systemctl', ['is-active', unit]);
     results.push({
       unit,
       action,

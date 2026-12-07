@@ -2,9 +2,8 @@ import {verifyPublicHTTPS} from './https-verification.mjs';
 import {createCloudflare} from './cloudflare.mjs';
 import {panelBuild} from './panel-build.mjs';
 import {execFile} from 'node:child_process';
-import fs from 'node:fs/promises';import path from 'node:path';import os from 'node:os';import crypto from 'node:crypto';
+import fs from 'node:fs/promises';import path from 'node:path';import crypto from 'node:crypto';
 import {run} from './management.mjs';import {applicationFingerprint,verifyRelease} from './release-integrity.mjs';import {isolatedRecoveryVerification} from './recovery-verification.mjs';import {encryptedBackupVerification} from './backup-verification.mjs';import {apiBoundaryVerification} from './api-verification.mjs';
-const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 export function createReadinessAutomation({root,dataDir,execute=run,trustedKeyPath='/etc/server-panel/release-public.pem',reviewKeyPath='/etc/server-panel/reviewer-public.pem',clock=()=>Date.now(),tasks={},expectedBuild,onProgress=()=>{},initialDelayMs=15000,publicOrigin=()=>process.env.PANEL_PUBLIC_URL,cloudflareService}){
  const cloudflare=cloudflareService||createCloudflare({dataDir,execute});
  const storage=path.join(dataDir,'verification'),stateFile=path.join(storage,'status.json'),lockDir=path.join(storage,'running.lock');let active=null,latest=null,timers=[],started=false,ownsLock=false,persistQueue=Promise.resolve();

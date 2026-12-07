@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import net from 'node:net';
 import http from 'node:http';
 import {domainToASCII} from 'node:url';
-import {run,bad,confined,readText,saveText} from './management.mjs';
+import {run,bad,confined,readText} from './management.mjs';
 import {dockerStream,dockerRead} from './docker-maintenance.mjs';
 import {createFileManager} from './file-manager.mjs';
 import {createExistingWebsites} from './existing-websites.mjs';
@@ -30,7 +30,7 @@ export function createWebsites({dataDir,execute=run,stream=dockerStream,readDock
  }
  if(!engine){for(const spec of [{binary:'/usr/sbin/nginx',main:'/etc/nginx/nginx.conf',conf:'/etc/nginx/conf.d'},{binary:'/usr/local/openresty/nginx/sbin/nginx',main:'/usr/local/openresty/nginx/conf/nginx.conf',conf:'/usr/local/openresty/nginx/conf/conf.d'}]){try{await fs.access(spec.binary,fs.constants.X_OK);const main=await fs.readFile(spec.main,'utf8');if(!main.includes(spec.conf+'/*.conf'))continue;let profile;try{profile=JSON.parse(await fs.readFile(path.join(dataDir,'web-engine','managed.json'),'utf8'));}catch{}const addresses=profile?.listenAddresses;if(addresses?.some(a=>!['127.0.0.1','127.0.0.2'].includes(a)))throw bad('Invalid managed web-engine bind profile');engine={kind:'native',workerUser:/^\s*user\s+([a-z_][a-z0-9_-]{0,31})(?:\s+[^;]+)?;/m.exec(main)?.[1],name:profile?'CyberPross native Nginx':'Host Nginx / OpenResty',binary:spec.binary,network:'host',confDirectory:spec.conf,wwwDirectory:'/var/www',wwwDestination:'/var/www',reusable:true,...(addresses?{listenAddresses:addresses,accessLogFormat:'cyberpross_web'}:{})};break;}catch{}}}
  const runtimes={};for(const [id,r]of Object.entries(websiteRuntimes)){let image=null;if(docker)try{image=JSON.parse(await execute('docker',['image','inspect','--format','{"id":{{json .Id}},"digests":{{json .RepoDigests}}}',r.image]));}catch{}runtimes[id]={...r,installed:!!image,id:image?.id||null,digest:image?.digests?.[0]||null};}return {docker,host,engine,runtimes};}
- async function includedText(text,e){const output=[];for(const m of [...text.matchAll(/^\s*include\s+([A-Za-z0-9_./*?-]+)\s*;/gm)].slice(0,40)){const source=m[1];if(!source.startsWith(e.wwwDestination+'/'))continue;const relative=source.slice(e.wwwDestination.length+1);const target=path.resolve(e.wwwDirectory,relative);if(!target.startsWith(e.wwwDirectory+path.sep))continue;const parent=path.dirname(target),base=path.basename(target);let candidates=[];try{if(base==='*.conf')candidates=(await fs.readdir(parent)).filter(n=>n.endsWith('.conf')).slice(0,30).map(n=>path.join(parent,n));else if(!/[?*]/.test(base))candidates=[target];for(const f of candidates){const safe=await confined(e.wwwDirectory,path.relative(e.wwwDirectory,f));output.push((await readText(safe)).text);}}catch{}}return output.join('\n');}
+
  const existing=createExistingWebsites({dataDir,discover:detect,describe:describeVhost,validateDomains:domainList,reload:testReload,execute,locked});
  async function inventory(fresh=false){if(!fresh&&inventoryCache&&Date.now()-inventoryStamp<10000)return inventoryCache;const detected=await detect(),sites=await records(),external=await existing.inventory(detected.engine);
  for(const s of sites){s.managed=true;if(s.container){try{const c=await inspectOwned(s.container,s.id);s.runtimeState=c.State.Status;}catch{s.runtimeState='missing';}}}

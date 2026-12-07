@@ -28,8 +28,7 @@ test('ai-engine routes strip caller-controlled allowPrivate for ai-user and isol
     }
   };
   let statusCode = 0;
-  let payload = null;
-  const send = (code, body) => { statusCode = code; payload = body; };
+  const send = (code) => { statusCode = code; };
 
   await handleAiEngineRoutes({
     req: {method: 'POST'},

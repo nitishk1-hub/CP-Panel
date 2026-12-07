@@ -12,7 +12,7 @@
     "release": "npm test && npm run build:tools && node scripts/build-release.mjs",
     "install:panel": "bash scripts/install.sh",
     "check": "node scripts/check-source.mjs",
-    "lint": "eslint src public scripts tests web",
+    "lint": "eslint src public scripts tests web --max-warnings 0",
     "publication:check": "node scripts/publication-check.mjs",
     "preflight": "node scripts/preflight.mjs",
     "workspace:status": "node scripts/workspace-status.mjs",

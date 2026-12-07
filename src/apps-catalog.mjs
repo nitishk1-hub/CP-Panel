@@ -401,7 +401,7 @@ export async function findNextAvailablePort(startPort) {
   return startPort;
 }
 
-export function createAppsCatalog({workspace, websites, jobs}) {
+export function createAppsCatalog({workspace, websites, jobs: _jobs}) {
   return {
     async list() {
       // Find currently installed/running apps by inspecting compose drafts or containers

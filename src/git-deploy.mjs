@@ -267,7 +267,6 @@ export function createGitDeploy({dataDir, notifications = null, fetchImpl = fetc
       if (!pipeline) throw bad('Deploy pipeline not found', 404);
       const prev = (pipeline.history || []).find(h => h.status === 'succeeded' && h.commit);
       if (!prev) throw bad('No previous successful deploy commit found for rollback', 409);
-      const fake = {...pipeline};
       // run a minimal rollback using executeDeploy-like steps
       if (activeDeploys.has(pipeline.id)) throw bad(`Deploy already running for ${pipeline.name}`, 409);
       activeDeploys.add(pipeline.id);

@@ -2,7 +2,6 @@ import {anchoredSave,anchoredReadText} from './anchored-file.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import crypto from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {summaryTemplate,portSummary} from './docker-model.mjs';
 import {createHostResources} from './host-resources.mjs';

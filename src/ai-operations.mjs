@@ -4,7 +4,6 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
-import net from 'node:net';
 import {bad} from './management.mjs';
 import {encryptedBackupVerification, restoreVerifiedBackup} from './backup-verification.mjs';
 import {scanApplications} from './applications.mjs';
@@ -185,7 +184,7 @@ async function discoverGitRepositories() {
 }
 
 // 2. Git Version Control Operations with Auto-Discovery & Workspaces
-export async function handleGit({action, directory = '', repo = '', branch = '', depth = 1, message = '', confirm = false}) {
+export async function handleGit({action, directory = '', repo = '', branch = '', depth = 1, message: _message = '', confirm = false}) {
   const defaultWorkspace = '/var/lib/server-panel/workspaces';
 
   if (action === 'discover') {
@@ -401,7 +400,7 @@ export async function handleDockerBuild({directory, tag, dockerfile = 'Dockerfil
 }
 
 // 4. Security Inspection (Coraza WAF, CrowdSec, Suricata)
-export async function handleSecurityInspect({target = 'all'} = {}) {
+export async function handleSecurityInspect({target: _target = 'all'} = {}) {
   const result = {checkedAt: new Date().toISOString(),waf:'removed',message:'WAF/Security Center has been removed from this build.'};
   return result;
 }
@@ -538,7 +537,7 @@ export async function handleTestRunner({directory, runtime, command, confirm = f
 }
 
 // 7. Backup Verification & Restore Testing
-export async function handleBackup({action = 'inventory', archive, key, targets = ['panel'], confirm = false, dataDir = ''}) {
+export async function handleBackup({action = 'inventory', archive, key: _key, targets: _targets = ['panel'], confirm = false, dataDir = ''}) {
   const dir = dataDir || process.env.PANEL_DATA_DIR || (process.getuid?.() === 0 ? '/var/lib/server-panel' : path.join(os.tmpdir(), 'server-panel-data'));
   const verifDir = path.join(dir, 'verification');
   await fs.mkdir(verifDir, {recursive: true, mode: 0o700});
@@ -648,7 +647,7 @@ export async function handleBackup({action = 'inventory', archive, key, targets 
 }
 
 // 8. Per-Domain WAF & Route Verification
-export async function handleWafVerify({domain, port}) {
+export async function handleWafVerify({domain, port: _port}) {
   if (!domain || typeof domain !== 'string') throw bad('Specify domain to verify WAF coverage');
   return {ok:true,domain:domain.trim().toLowerCase(),waf:'removed',message:'WAF/Security Center has been removed from this build.'};
 }

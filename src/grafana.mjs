@@ -883,7 +883,6 @@ export function createGrafana({dataDir,panelPort=8787,execute=run,stream=dockerS
 
   try{
    const [ctx,aiCfg,st]=await Promise.all([collectContext(),readAiConfig(),status()]);
-   const sec=securitySummaryMetrics(ctx.security);
    const q=prompt.toLowerCase();
    const actions=[];
    if(/low[-\s]?load|offload|reduce\s+load|polling/i.test(q)){

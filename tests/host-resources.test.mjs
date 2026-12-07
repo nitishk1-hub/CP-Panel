@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseNetwork,networkDelta,normalizeMounts,createHostResources} from '../src/host-resources.mjs';
+import {parseNetwork,networkDelta,normalizeMounts} from '../src/host-resources.mjs';
 import {safeConfig,redact,parseConnections,createCloudflare} from '../src/cloudflare.mjs';
 import fs from 'node:fs/promises';
 import os from 'node:os';

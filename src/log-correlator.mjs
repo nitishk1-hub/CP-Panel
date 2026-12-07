@@ -1,7 +1,6 @@
 import fs from 'node:fs/promises';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import path from 'node:path';
 import {maskKnownSecrets} from './secret-manager.mjs';
 
 const exec = promisify(execFile);

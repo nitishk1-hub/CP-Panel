@@ -59,13 +59,13 @@ import {createFtpService} from './ftp.mjs';
 import {createUptimeMonitor} from './uptime-monitor.mjs';
 import {createCapacityForecast} from './capacity-forecast.mjs';
 import {createTimeline} from './timeline.mjs';
-import {handleSystemResourcesRoutes} from './routes/system-resources-routes.mjs';
+import {handleSystemResourcesRoutes,configureAiStackHistory} from './routes/system-resources-routes.mjs';
 import {createGitDeploy} from './git-deploy.mjs';
 import {readSmartHealth,runLocalBackupRestoreDrill} from './smart-health.mjs';
 import {auditContainerIsolation} from './container-audit.mjs';
 import {tools,toolScope} from './mcp-tools.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-const assets=new Map([['/manifest.webmanifest',['manifest.webmanifest','application/manifest+json']],['/panel-icon.svg',['panel-icon.svg','image/svg+xml']],['/fonts/fira-sans-latin-400-normal.woff2',['fonts/fira-sans-latin-400-normal.woff2','font/woff2']],['/fonts/fira-sans-latin-500-normal.woff2',['fonts/fira-sans-latin-500-normal.woff2','font/woff2']],['/fonts/fira-sans-latin-600-normal.woff2',['fonts/fira-sans-latin-600-normal.woff2','font/woff2']],['/fonts/fira-sans-latin-700-normal.woff2',['fonts/fira-sans-latin-700-normal.woff2','font/woff2']],['/fonts/fira-code-latin-400-normal.woff2',['fonts/fira-code-latin-400-normal.woff2','font/woff2']],['/fonts/fira-code-latin-500-normal.woff2',['fonts/fira-code-latin-500-normal.woff2','font/woff2']],['/fonts/fira-code-latin-600-normal.woff2',['fonts/fira-code-latin-600-normal.woff2','font/woff2']],['/ai-login.css',['ai-login.css','text/css']],['/ai-login.js',['ai-login.js','text/javascript']],['/ftp.js',['ftp.js','text/javascript']],['/ai-engine.js',['ai-engine.js','text/javascript']],['/tasks.js',['tasks.js','text/javascript']],['/databases.js',['databases.js','text/javascript']],['/',['index.html','text/html']],['/app.js',['app.js','text/javascript']],['/third-party-notices.txt',['third-party-notices.txt','text/plain']],['/network-system.js',['network-system.js','text/javascript']],['/websites.js',['websites.js','text/javascript']],['/system-tools.js',['system-tools.js','text/javascript']],['/tools-bundle.js',['tools-bundle.js','text/javascript']],['/xterm.css',['xterm.css','text/css']],['/host-overview.js',['host-overview.js','text/javascript']],['/docker-workspace.js',['docker-workspace.js','text/javascript']],['/style.css',['style.css','text/css']]]);
+const assets=new Map([['/manifest.webmanifest',['manifest.webmanifest','application/manifest+json']],['/panel-icon.svg',['panel-icon.svg','image/svg+xml']],['/fonts/fira-sans-latin-400-normal.woff2',['fonts/fira-sans-latin-400-normal.woff2','font/woff2']],['/fonts/fira-sans-latin-500-normal.woff2',['fonts/fira-sans-latin-500-normal.woff2','font/woff2']],['/fonts/fira-sans-latin-600-normal.woff2',['fonts/fira-sans-latin-600-normal.woff2','font/woff2']],['/fonts/fira-sans-latin-700-normal.woff2',['fonts/fira-sans-latin-700-normal.woff2','font/woff2']],['/fonts/fira-code-latin-400-normal.woff2',['fonts/fira-code-latin-400-normal.woff2','font/woff2']],['/fonts/fira-code-latin-500-normal.woff2',['fonts/fira-code-latin-500-normal.woff2','font/woff2']],['/fonts/fira-code-latin-600-normal.woff2',['fonts/fira-code-latin-600-normal.woff2','font/woff2']],['/ai-login.css',['ai-login.css','text/css']],['/ai-login.js',['ai-login.js','text/javascript']],['/ftp.js',['ftp.js','text/javascript']],['/ai-engine.js',['ai-engine.js','text/javascript']],['/tasks.js',['tasks.js','text/javascript']],['/databases.js',['databases.js','text/javascript']],['/',['index.html','text/html']],['/nav.js',['nav.js','text/javascript']],['/app.js',['app.js','text/javascript']],['/third-party-notices.txt',['third-party-notices.txt','text/plain']],['/network-system.js',['network-system.js','text/javascript']],['/websites.js',['websites.js','text/javascript']],['/system-tools.js',['system-tools.js','text/javascript']],['/tools-bundle.js',['tools-bundle.js','text/javascript']],['/xterm.css',['xterm.css','text/css']],['/host-overview.js',['host-overview.js','text/javascript']],['/docker-workspace.js',['docker-workspace.js','text/javascript']],['/style.css',['style.css','text/css']]]);
 const protectedChatAssets=new Map([['/ai-chat',['ai-chat.html','text/html']],['/ai-chat/',['ai-chat.html','text/html']],['/ai-chat.css',['ai-chat.css','text/css']],['/ai-chat.js',['ai-chat.js','text/javascript']]]);
 const loopbackAddresses=new Set(['127.0.0.1','::1','::ffff:127.0.0.1']);
 // Resolve the real client identity when a trusted loopback proxy terminates the connection.
@@ -80,7 +80,7 @@ export function resolveClientKey(peer,headers={}){
   return peer;
 }
 function csvCell(v){if(v===null||v===undefined)return '';const s=String(v);if(/[",\n\r]/.test(s))return '"'+s.replace(/"/g,'""')+'"';return s;}
-export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join(root,'var'),port=8787,fileRoot=process.env.PANEL_FILE_ROOT||'/',dockerMaintenance=createDockerMaintenance(),dockerWorkspace,cloudflareService,grafanaService,hostService,websiteService,wireguardService,automaticVerification=true,readinessService,registryService,wafService,networkGuardService,networkIDSService,threatSecurityService,databaseService,taskService,panelAccessRequest,webEngineService,aiEngineService,ftpService,knowledgeService,sandboxService}={}) {
+export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join(root,'var'),port=8787,fileRoot=process.env.PANEL_FILE_ROOT||'/',dockerMaintenance=createDockerMaintenance(),dockerWorkspace,cloudflareService,grafanaService,hostService,websiteService,wireguardService,automaticVerification=true,readinessService,registryService,wafService: _wafService,networkGuardService: _networkGuardService,networkIDSService: _networkIDSService,threatSecurityService,databaseService,taskService,panelAccessRequest,webEngineService,aiEngineService,ftpService,knowledgeService,sandboxService}={}) {
   await fs.mkdir(dataDir,{recursive:true,mode:0o700});
   if(process.env.PANEL_REQUIRE_SETUP==='1'){let seeded;try{seeded=JSON.parse(await fs.readFile(path.join(dataDir,'users.json'),'utf8'));}catch{}if(!Array.isArray(seeded)||!seeded.some(u=>u.enabled&&u.role==='admin'&&(u.authSource||'local')==='local'&&!u.mustChangePassword))throw new Error('Complete the installer before starting the production service.');}
   await ensureStateSchema(dataDir);
@@ -91,6 +91,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
   const knowledge=knowledgeService||createKnowledgeBase({dataDir});
   const aiChatStore=createAiChatStore({dataDir});
   const aiWorkspace=createAiWorkspace({dataDir});
+  configureAiStackHistory(path.join(dataDir,'ai-stack-history.jsonl'));
   const findingsStore=createFindingsStore({dataDir});
   const sandbox=sandboxService||createSandbox();
   const knowledgeSyncTimer=automaticVerification?setInterval(()=>{knowledge.sync().then(()=>knowledge.syncEmbeddings({maxDocs:300})).catch(()=>{});},15*60*1000):null;
@@ -170,7 +171,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
   const graphify=createGraphifyBridge({
     roots:[path.join(root,'graphify-out'),path.join(dataDir,'graphify-out'),process.env.GRAPHIFY_OUT_DIR].filter(Boolean),
     getDigestContext:async()=>{
-      const [m,d,w,g,s,gitStatus,regStatus,aiOv,kbSt,ftpSt]=await Promise.all([
+      const [m,d,w,g,,gitStatus,regStatus,aiOv,kbSt,ftpSt]=await Promise.all([
         metrics().catch(()=>null),
         dockerSnapshot({includeStats:false}).catch(()=>null),
         websites.inventory().catch(()=>null),
@@ -204,7 +205,6 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
   const body=async(req)=>{const chunks=[];let bytes=0;for await(const chunk of req){bytes+=chunk.length;if(bytes>3*1024*1024)throw bad('Request too large',413);chunks.push(chunk);}try{const parsed=JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}');if(!parsed||Array.isArray(parsed)||typeof parsed!=='object')throw Error('object required');return parsed;}catch{throw bad('Provide a valid JSON object');}};
   const build=await panelBuild(root);
   const staticAssetCache=new Map();
-  const staticGzipCache=new Map();
   const compressibleMime=t=>/^(text\/|application\/javascript|application\/json|image\/svg\+xml)/i.test(t);
   async function loadCachedStatic(file,type){
     let entry=staticAssetCache.get(file);
@@ -378,7 +378,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
       if(req.method==='GET'&&url.pathname==='/api/version')return send(200,{build});
       if(req.method==='GET'&&url.pathname==='/api/auth/options')return send(200,{methods:['local'],mfa:true});
       if(req.method==='POST' && url.pathname==='/api/login'){const b=await body(req);if(b.source&&b.source!=='local')throw bad('This sign-in method is no longer available',400);const result=await identity.login(b.username,b.password,rateKey,browserCookie('panel_mfa_browser'),{ip:rateKey,userAgent:req.headers['user-agent']||''});if(result.mfaRequired)return send(200,result);await writeAudit('account.login',result.user.username);cookie(result.token,8*3600);return send(200,result);}
-      if(req.method==='POST'&&url.pathname==='/api/login/mfa'){const b=await body(req),result=await identity.completeMfa(b.challenge,b.code,rateKey,{ip:rateKey,userAgent:req.headers['user-agent']||''});await writeAudit('account.login.mfa',result.user.username);cookie(result.token,8*3600);setCookie('panel_mfa_browser',result.rememberedBrowser,24*3600);const {rememberedBrowser,...signedIn}=result;return send(200,signedIn);}
+      if(req.method==='POST'&&url.pathname==='/api/login/mfa'){const b=await body(req),result=await identity.completeMfa(b.challenge,b.code,rateKey,{ip:rateKey,userAgent:req.headers['user-agent']||''});await writeAudit('account.login.mfa',result.user.username);cookie(result.token,8*3600);setCookie('panel_mfa_browser',result.rememberedBrowser,24*3600);const signedIn={...result};delete signedIn.rememberedBrowser;return send(200,signedIn);}
       if(req.method==='POST'&&url.pathname==='/api/account/reset'){await writeAudit('account.password.reset_blocked',rateKey);return send(403,{error:'Web password reset is disabled. Reset passwords from the server command line only.'});}
       const internal=mcpInternalTokens.get(supplied);
       const aiConnection=internal&&['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)?internal:supplied.startsWith('cpai_')?await aiAccess.resolve(supplied):null;
@@ -817,7 +817,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
         const b=await body(req);if(b.confirm!==true)throw bad('Review and explicitly confirm this security operation');
         if(endpoint==='credentials')return send(410,{error:'The retired vendor console is no longer used. Manage native protection inside the panel.'});
         if(endpoint==='mode'){if(!['off','monitor','block'].includes(b.mode))throw bad('Choose off, monitor or block');await audit('protection.mode.'+b.mode);return send(202,jobs.start('Protection: '+b.mode,log=>threat.mode(b.mode,b.revision,log)));}
-        if(endpoint==='allowlist'){const r=await threat.response.setAllowlist(b.ip,b.action);const updatedList=(await threat.response.status()).allowlist||[];await audit('protection.allowlist.changed');return send(200,r);}
+        if(endpoint==='allowlist'){const r=await threat.response.setAllowlist(b.ip,b.action);await threat.response.status();await audit('protection.allowlist.changed');return send(200,r);}
         if(endpoint==='unban'){await audit('protection.ip.released');return send(200,await threat.response.unban(b.ip));}
         if(endpoint==='ids-update'){await audit('protection.signatures.updated');return send(202,jobs.start('Update detection signatures',log=>threat.ids.update(log)));}
         if(endpoint==='test'){await audit('protection.test');return send(202,jobs.start('Verify security detection',async log=>{const w=await threat.web.test();log(JSON.stringify(w));if((await threat.ids.status()).active)await threat.ids.test(log);else log('Packet capture is stopped; IDS verification skipped.');}));}
