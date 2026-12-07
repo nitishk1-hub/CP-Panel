@@ -21,8 +21,12 @@ function ftpPage(){}
 function monitoringPage(){}
 function aiEnginePage(){}
 function databasesPage(){}
-function hostOverview(){}
 function tasksPage(){}
+function hostOverview(){}
+function startTaskMonitor(){}
+function startAutomaticUpdates(){}
+function initNavTree(){}
+function initRailFlyouts(){}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const size=n=>(n/1024**3).toFixed(1)+' GB';
 const percent=n=>Math.max(0,Math.min(100,n));
