@@ -1,1 +1,124 @@
-(()=>{let m=document.getElementById("login-form"),E=document.getElementById("login-username"),i=document.getElementById("login-password"),u=document.getElementById("toggle-password"),f=document.getElementById("login-error"),g=document.getElementById("login-submit"),y=document.getElementById("mfa-form"),r=document.getElementById("mfa-code"),o=document.getElementById("mfa-error"),p=document.getElementById("mfa-submit"),v=document.getElementById("mfa-back"),d=null;function h(){return window.location.pathname.startsWith("/ai-login")?"/ai-chat/":"/"}function l(e,t){e.textContent=t,e.classList.remove("hidden"),e.closest("form")?.querySelectorAll("input").forEach(n=>n.setAttribute("aria-invalid","true"))}function s(e){e.textContent="",e.classList.add("hidden"),e.closest("form")?.querySelectorAll("input").forEach(t=>t.removeAttribute("aria-invalid"))}let w=document.getElementById("eye-icon");u.addEventListener("click",()=>{let e=i.type==="text";i.type=e?"password":"text",u.setAttribute("aria-pressed",String(!e)),u.setAttribute("aria-label",e?"Show password":"Hide password"),w&&(w.innerHTML=e?'<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>':'<path d="M17.94 17.94A10.94 10.94 0 0112 19c-6.4 0-10-7-10-7a18.4 18.4 0 014.43-5.22"/><path d="M9.9 4.24A10.5 10.5 0 0112 5c6.4 0 10 7 10 7a18.5 18.5 0 01-2.16 3.19"/><line x1="2" y1="2" x2="22" y2="22"/>')}),m.addEventListener("submit",async e=>{e.preventDefault(),s(f);let t=E.value.trim(),n=i.value;if(!t||!n){l(f,"Enter both your username and password.");return}g.disabled=!0;try{let a=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({username:t,password:n})}),c=await a.json().catch(()=>({}));if(!a.ok)throw new Error(c.error||(a.status===429?"Too many sign-in attempts. Wait a minute and retry.":"Invalid username or password."));if(i.value="",c.mfaRequired&&c.challenge){d=c.challenge,m.classList.add("hidden"),y.classList.remove("hidden"),s(o),r.value="",r.focus();return}window.location.replace(h())}catch(a){l(f,a.message||"Sign in failed."),i.focus()}finally{g.disabled=!1}}),y.addEventListener("submit",async e=>{e.preventDefault(),s(o);let t=r.value.replace(/\s+/g,"");if(!t){l(o,"Enter your verification code.");return}p.disabled=!0;try{let n=await fetch("/api/login/mfa",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({challenge:d,code:t})}),a=await n.json().catch(()=>({}));if(!n.ok)throw new Error(a.error||"Verification code was not accepted.");d=null,window.location.replace(h())}catch(n){l(o,n.message||"Verification failed."),r.select()}finally{p.disabled=!1}}),v.addEventListener("click",()=>{d=null,s(o),y.classList.add("hidden"),m.classList.remove("hidden"),i.focus()})})();
+(() => {
+  const loginForm = document.getElementById('login-form');
+  const usernameEl = document.getElementById('login-username');
+  const passwordEl = document.getElementById('login-password');
+  const togglePwdBtn = document.getElementById('toggle-password');
+  const loginError = document.getElementById('login-error');
+  const loginSubmit = document.getElementById('login-submit');
+
+  const mfaForm = document.getElementById('mfa-form');
+  const mfaCodeEl = document.getElementById('mfa-code');
+  const mfaError = document.getElementById('mfa-error');
+  const mfaSubmit = document.getElementById('mfa-submit');
+  const mfaBack = document.getElementById('mfa-back');
+
+  let mfaChallenge = null;
+
+  function destinationAfterLogin() {
+    // Dedicated chat domain (ii.*) lands at "/"; main panel lands at "/ai-chat/"
+    return window.location.pathname.startsWith('/ai-login') ? '/ai-chat/' : '/';
+  }
+
+  function showError(node, message) {
+    node.textContent = message;
+    node.classList.remove('hidden');
+    node.closest('form')?.querySelectorAll('input').forEach(i => i.setAttribute('aria-invalid', 'true'));
+  }
+
+  function clearError(node) {
+    node.textContent = '';
+    node.classList.add('hidden');
+    node.closest('form')?.querySelectorAll('input').forEach(i => i.removeAttribute('aria-invalid'));
+  }
+
+  const eyeIcon = document.getElementById('eye-icon');
+  togglePwdBtn.addEventListener('click', () => {
+    const showing = passwordEl.type === 'text';
+    passwordEl.type = showing ? 'password' : 'text';
+    togglePwdBtn.setAttribute('aria-pressed', String(!showing));
+    togglePwdBtn.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+    if (eyeIcon) {
+      eyeIcon.innerHTML = showing
+        ? '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>'
+        : '<path d="M17.94 17.94A10.94 10.94 0 0112 19c-6.4 0-10-7-10-7a18.4 18.4 0 014.43-5.22"/><path d="M9.9 4.24A10.5 10.5 0 0112 5c6.4 0 10 7 10 7a18.5 18.5 0 01-2.16 3.19"/><line x1="2" y1="2" x2="22" y2="22"/>';
+    }
+  });
+
+  loginForm.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    clearError(loginError);
+    const username = usernameEl.value.trim();
+    const password = passwordEl.value;
+    if (!username || !password) {
+      showError(loginError, 'Enter both your username and password.');
+      return;
+    }
+    loginSubmit.disabled = true;
+    try {
+      const resp = await fetch('/api/login', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        credentials: 'same-origin',
+        body: JSON.stringify({username, password})
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(data.error || (resp.status === 429 ? 'Too many sign-in attempts. Wait a minute and retry.' : 'Invalid username or password.'));
+      }
+      passwordEl.value = '';
+      if (data.mfaRequired && data.challenge) {
+        mfaChallenge = data.challenge;
+        loginForm.classList.add('hidden');
+        mfaForm.classList.remove('hidden');
+        clearError(mfaError);
+        mfaCodeEl.value = '';
+        mfaCodeEl.focus();
+        return;
+      }
+      window.location.replace(destinationAfterLogin());
+    } catch (err) {
+      showError(loginError, err.message || 'Sign in failed.');
+      passwordEl.focus();
+    } finally {
+      loginSubmit.disabled = false;
+    }
+  });
+
+  mfaForm.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    clearError(mfaError);
+    const code = mfaCodeEl.value.replace(/\s+/g, '');
+    if (!code) {
+      showError(mfaError, 'Enter your verification code.');
+      return;
+    }
+    mfaSubmit.disabled = true;
+    try {
+      const resp = await fetch('/api/login/mfa', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        credentials: 'same-origin',
+        body: JSON.stringify({challenge: mfaChallenge, code})
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(data.error || 'Verification code was not accepted.');
+      }
+      mfaChallenge = null;
+      window.location.replace(destinationAfterLogin());
+    } catch (err) {
+      showError(mfaError, err.message || 'Verification failed.');
+      mfaCodeEl.select();
+    } finally {
+      mfaSubmit.disabled = false;
+    }
+  });
+
+  mfaBack.addEventListener('click', () => {
+    mfaChallenge = null;
+    clearError(mfaError);
+    mfaForm.classList.add('hidden');
+    loginForm.classList.remove('hidden');
+    passwordEl.focus();
+  });
+})();

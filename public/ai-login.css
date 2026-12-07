@@ -1,1 +1,406 @@
-:root{--canvas: #0d0f12;--surface: #13161b;--surface-2: #1a1e25;--border: #242933;--border-strong: #323947;--text-1: #eceff4;--text-2: #96a0b0;--text-3: #656f80;--accent: #4f8cff;--accent-hover: #3c7cf4;--danger: #ef5b67;--danger-bg: rgba(239, 91, 103, .1);--ok: #34c77b;--radius-card: 16px;--radius-input: 10px;--font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;--font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace}*,*:before,*:after{box-sizing:border-box}html,body{margin:0;padding:0;min-height:100%;background:var(--canvas);color:var(--text-1);font-family:var(--font-sans);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}body{display:grid;place-items:center;padding:24px;background-image:radial-gradient(640px 340px at 50% 0%,rgba(79,140,255,.08),transparent 72%)}.hidden{display:none!important}.login-shell{width:100%;max-width:404px}.login-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-card);padding:32px 28px 24px;box-shadow:0 24px 64px #00000073}.login-header{margin-bottom:24px}.login-mark{width:44px;height:44px;border-radius:12px;background:var(--surface-2);border:1px solid var(--border-strong);color:var(--accent);display:grid;place-items:center;margin-bottom:16px}.login-header h1{margin:0 0 6px;font-size:21px;font-weight:600;letter-spacing:-.02em;color:var(--text-1)}.login-subtitle{margin:0;font-size:14px;color:var(--text-2)}.login-form{display:flex;flex-direction:column;gap:16px}.field{display:flex;flex-direction:column;gap:6px}.field label{font-size:13px;font-weight:500;color:var(--text-2)}.field input{width:100%;height:44px;padding:0 13px;border-radius:var(--radius-input);border:1px solid var(--border-strong);background:var(--canvas);color:var(--text-1);font-family:inherit;font-size:15px;transition:border-color .14s ease,box-shadow .14s ease}.field input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px #4f8cff2e}#mfa-code{font-family:var(--font-mono);font-size:18px;letter-spacing:.18em;text-align:center}.password-wrap{position:relative;display:flex;align-items:center}.password-wrap input{padding-right:44px}.icon-toggle{position:absolute;right:4px;width:36px;height:36px;border:0;border-radius:8px;background:transparent;color:var(--text-3);display:grid;place-items:center;cursor:pointer;transition:color .12s ease,background .12s ease}.icon-toggle:hover{color:var(--text-1);background:var(--surface-2)}.icon-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:1px}.mfa-banner{padding:12px 14px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);display:flex;flex-direction:column;gap:3px}.mfa-title{font-size:13.5px;font-weight:600;color:var(--text-1)}.mfa-desc{font-size:13px;color:var(--text-2)}.form-error{margin:0;padding:10px 12px;border-radius:9px;border:1px solid rgba(239,91,103,.35);background:var(--danger-bg);color:#ff99a2;font-size:13px}.primary-btn,.secondary-btn{height:44px;padding:0 16px;border-radius:var(--radius-input);font-family:inherit;font-size:14.5px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:background .14s ease,border-color .14s ease,opacity .14s ease}.primary-btn{border:1px solid transparent;background:var(--accent);color:#fff}.primary-btn:disabled{opacity:.6;cursor:not-allowed}.secondary-btn{border:1px solid var(--border-strong);background:transparent;color:var(--text-2)}.secondary-btn:hover{background:var(--surface-2);color:var(--text-1)}.primary-btn:focus-visible,.secondary-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.mfa-actions{display:grid;grid-template-columns:100px 1fr;gap:10px}.login-footer{margin-top:22px;padding-top:16px;border-top:1px solid var(--border);display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-3)}.secure-dot{width:7px;height:7px;border-radius:50%;background:var(--ok);flex-shrink:0}@media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important}}.login-card{box-shadow:0 24px 64px #00000073,0 1px #ffffff0a inset}.primary-btn{transition:background .14s ease,transform .12s cubic-bezier(.22,.61,.36,1),box-shadow .14s ease}.primary-btn:hover{box-shadow:0 6px 18px #4f8cff47}.primary-btn:active{transform:translateY(1px) scale(.995);box-shadow:none}.field input:focus{box-shadow:0 0 0 4px #4f8cff29}.field input[aria-invalid=true]{border-color:#e5484d}.field input[aria-invalid=true]:focus{box-shadow:0 0 0 4px #e5484d29}a:focus-visible,button:focus-visible,input:focus-visible,[role=menuitemcheckbox]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.form-error,[role=alert]{animation:login-error-in .16s cubic-bezier(.22,.61,.36,1)}@keyframes login-error-in{0%{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}.login-card{animation:card-in .2s cubic-bezier(.22,.61,.36,1)}@keyframes card-in{0%{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}@media(prefers-reduced-motion:reduce){.login-card,.form-error,[role=alert]{animation:none}.primary-btn,.field input{transition:none}}@font-face{font-family:Fira Sans;font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/fira-sans-latin-400-normal.woff2) format("woff2")}@font-face{font-family:Fira Sans;font-style:normal;font-weight:500;font-display:swap;src:url(/fonts/fira-sans-latin-500-normal.woff2) format("woff2")}@font-face{font-family:Fira Sans;font-style:normal;font-weight:600;font-display:swap;src:url(/fonts/fira-sans-latin-600-normal.woff2) format("woff2")}:root{--font-ui:"Fira Sans",system-ui,-apple-system,"Segoe UI",sans-serif}body{font-family:var(--font-ui);letter-spacing:.1px}.login-card{border-radius:20px}.field input{border-radius:12px}.primary-btn,.secondary-btn{border-radius:12px;font-weight:600}.auth-brand,.login-card h1,.login-card h2{letter-spacing:-.4px}@media(prefers-reduced-motion:reduce){.login-card{animation:none}}:root{--canvas: #102335;--surface: #172939;--border: #344b5e;--border-strong: #5b7285;--text-2: #bdcdd9;--text-3: #a9bac9}.login-shell{max-width:860px}.login-header h1{font-size:clamp(32px,4vw,54px);letter-spacing:-.05em;line-height:1.05}.login-card{padding:clamp(22px,4vw,38px);border-radius:16px;box-shadow:none}.login-card h2{margin:0 0 24px;font-size:26px}.login-mark{background:#cfe7fa;color:#173651}.primary-btn{background:#bfdef8;color:#112c41}.primary-btn:hover:not(:disabled){background:#d9edff}@media(min-width:720px){.login-shell{display:grid;grid-template-columns:.9fr 1.1fr;align-items:center;gap:48px}}@media(max-width:719px){.login-shell{max-width:420px}.login-header{margin-bottom:20px}}:root{--radius-ui:12px;--ease:cubic-bezier(.22,.61,.36,1)}.login-shell{background:radial-gradient(1200px 600px at 70% -10%,rgba(96,140,255,.08),transparent 60%),#0a0e15}.login-header{letter-spacing:-.2px}.login-mark{border-radius:12px;box-shadow:inset 0 1px #ffffff14}.field input{border-radius:var(--radius-ui);transition:border-color .15s var(--ease),box-shadow .15s var(--ease)}.primary-btn,.secondary-btn{border-radius:var(--radius-ui)}.icon-toggle{border-radius:10px}.login-foot,.foot-note{color:var(--text-3);font-size:10.5px}@media(prefers-reduced-motion:reduce){.primary-btn,.field input{transition:none}}:root{--canvas:#0a0f16;--surface:#121a28;--surface-2:#182233;--border:#243146;--border-strong:#35455f;--text-1:#e8edf5;--text-2:#9db0c7;--text-3:#67788f;--accent:#608cff;--accent-hover:#4f7cf5;--accent-soft:rgba(96,140,255,.16)}body{background:var(--canvas)}.login-shell{background:radial-gradient(1200px 600px at 70% -10%,rgba(96,140,255,.09),transparent 60%),var(--canvas)}.login-card{background:var(--surface);border:1px solid var(--border);border-radius:20px;box-shadow:0 24px 64px #00000073}.login-mark{background:var(--surface-2);color:var(--accent);border:1px solid var(--border-strong)}.primary-btn{background:var(--accent);color:#fff}.primary-btn:hover:not(:disabled){background:var(--accent-hover)}.primary-btn:disabled{opacity:.55}.secondary-btn{background:transparent;color:var(--text-1);border:1px solid var(--border-strong)}.field input{background:var(--surface-2);border-color:var(--border-strong);color:var(--text-1)}
+:root {
+  --canvas: #0d0f12;
+  --surface: #13161b;
+  --surface-2: #1a1e25;
+  --border: #242933;
+  --border-strong: #323947;
+  --text-1: #eceff4;
+  --text-2: #96a0b0;
+  --text-3: #656f80;
+  --accent: #4f8cff;
+  --accent-hover: #3c7cf4;
+  --danger: #ef5b67;
+  --danger-bg: rgba(239, 91, 103, 0.1);
+  --ok: #34c77b;
+  --radius-card: 16px;
+  --radius-input: 10px;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: var(--canvas);
+  color: var(--text-1);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background-image:
+    radial-gradient(640px 340px at 50% 0%, rgba(79, 140, 255, 0.08), transparent 72%);
+}
+
+.hidden {
+  display: none !important;
+}
+
+.login-shell {
+  width: 100%;
+  max-width: 404px;
+}
+
+.login-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 32px 28px 24px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+}
+
+.login-header {
+  margin-bottom: 24px;
+}
+
+.login-mark {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  margin-bottom: 16px;
+}
+
+.login-header h1 {
+  margin: 0 0 6px;
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--text-1);
+}
+
+.login-subtitle {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.field input {
+  width: 100%;
+  height: 44px;
+  padding: 0 13px;
+  border-radius: var(--radius-input);
+  border: 1px solid var(--border-strong);
+  background: var(--canvas);
+  color: var(--text-1);
+  font-family: inherit;
+  font-size: 15px;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.field input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(79, 140, 255, 0.18);
+}
+
+#mfa-code {
+  font-family: var(--font-mono);
+  font-size: 18px;
+  letter-spacing: 0.18em;
+  text-align: center;
+}
+
+.password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-wrap input {
+  padding-right: 44px;
+}
+
+.icon-toggle {
+  position: absolute;
+  right: 4px;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-3);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: color 120ms ease, background 120ms ease;
+}
+
+.icon-toggle:hover {
+  color: var(--text-1);
+  background: var(--surface-2);
+}
+
+.icon-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.mfa-banner {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.mfa-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.mfa-desc {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.form-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(239, 91, 103, 0.35);
+  background: var(--danger-bg);
+  color: #ff99a2;
+  font-size: 13px;
+}
+
+.primary-btn,
+.secondary-btn {
+  height: 44px;
+  padding: 0 16px;
+  border-radius: var(--radius-input);
+  font-family: inherit;
+  font-size: 14.5px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: background 140ms ease, border-color 140ms ease, opacity 140ms ease;
+}
+
+.primary-btn {
+  border: 1px solid transparent;
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.primary-btn:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.primary-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.secondary-btn {
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--text-2);
+}
+
+.secondary-btn:hover {
+  background: var(--surface-2);
+  color: var(--text-1);
+}
+
+.primary-btn:focus-visible,
+.secondary-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.mfa-actions {
+  display: grid;
+  grid-template-columns: 100px 1fr;
+  gap: 10px;
+}
+
+.login-footer {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.secure-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+  flex-shrink: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition: none !important;
+  }
+}
+
+/* ==========================================================================
+   Login polish — December 2026 design layer
+   Same depth/motion/focus language as the dashboard upgrade.
+   ========================================================================== */
+
+/* Card: warmer depth + hairline top highlight */
+.login-card {
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+}
+
+/* Primary button: raised hover + press feedback (transform/opacity only) */
+.primary-btn {
+  transition: background 140ms ease, transform 120ms cubic-bezier(.22,.61,.36,1), box-shadow 140ms ease;
+}
+.primary-btn:hover { box-shadow: 0 6px 18px rgba(79, 140, 255, 0.28); }
+.primary-btn:active { transform: translateY(1px) scale(.995); box-shadow: none; }
+
+/* Inputs: soft halo on focus, red halo when flagged invalid */
+.field input:focus { box-shadow: 0 0 0 4px rgba(79, 140, 255, 0.16); }
+.field input[aria-invalid="true"] { border-color: #e5484d; }
+.field input[aria-invalid="true"]:focus { box-shadow: 0 0 0 4px rgba(229, 72, 77, 0.16); }
+
+/* Visible focus ring everywhere */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+[role="menuitemcheckbox"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Toast/error entrance */
+.form-error, [role="alert"] { animation: login-error-in 160ms cubic-bezier(.22,.61,.36,1); }
+@keyframes login-error-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+
+/* Card entrance on page load (one orchestrated moment) */
+.login-card { animation: card-in 200ms cubic-bezier(.22,.61,.36,1); }
+@keyframes card-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* Reduced motion: disable everything decorative */
+@media (prefers-reduced-motion: reduce) {
+  .login-card, .form-error, [role="alert"] { animation: none; }
+  .primary-btn, .field input { transition: none; }
+}
+
+/* ==========================================================================
+   LOGIN REDESIGN — "Mission Console" (December 2026)
+   ========================================================================== */
+@font-face{font-family:'Fira Sans';font-style:normal;font-weight:400;font-display:swap;src:url('/fonts/fira-sans-latin-400-normal.woff2') format('woff2')}
+@font-face{font-family:'Fira Sans';font-style:normal;font-weight:500;font-display:swap;src:url('/fonts/fira-sans-latin-500-normal.woff2') format('woff2')}
+@font-face{font-family:'Fira Sans';font-style:normal;font-weight:600;font-display:swap;src:url('/fonts/fira-sans-latin-600-normal.woff2') format('woff2')}
+
+:root{
+  --font-ui:'Fira Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+body{font-family:var(--font-ui);letter-spacing:.1px}
+.login-card{border-radius:20px}
+.field input{border-radius:12px}
+.primary-btn,.secondary-btn{border-radius:12px;font-weight:600}
+.auth-brand,.login-card h1,.login-card h2{letter-spacing:-.4px}
+@media(prefers-reduced-motion:reduce){.login-card{animation:none}}
+
+/* Workbench entry */
+:root {
+  --canvas: #102335;
+  --surface: #172939;
+  --border: #344b5e;
+  --border-strong: #5b7285;
+  --text-2: #bdcdd9;
+  --text-3: #a9bac9;
+}
+body { background: var(--canvas); }
+.login-shell { max-width: 860px; }
+.login-header h1 { font-size: clamp(32px, 4vw, 54px); letter-spacing: -.05em; line-height: 1.05; }
+.login-card { padding: clamp(22px, 4vw, 38px); border-radius: 16px; box-shadow: none; }
+.login-card h2 { margin: 0 0 24px; font-size: 26px; }
+.login-mark { background: #cfe7fa; color: #173651; }
+.primary-btn { background: #bfdef8; color: #112c41; }
+.primary-btn:hover:not(:disabled) { background: #d9edff; }
+@media (min-width: 720px) {
+  .login-shell { display: grid; grid-template-columns: .9fr 1.1fr; align-items: center; gap: 48px; }
+}
+@media (max-width: 719px) {
+  .login-shell { max-width: 420px; }
+  .login-header { margin-bottom: 20px; }
+}
+
+/* ==========================================================================
+   LOGIN REMAKE — pass 2 (December 2026)
+   ========================================================================== */
+:root{--radius-ui:12px;--ease:cubic-bezier(.22,.61,.36,1)}
+.login-shell{background:radial-gradient(1200px 600px at 70% -10%,rgba(96,140,255,.08),transparent 60%),#0a0e15}
+.login-header{letter-spacing:-.2px}
+.login-mark{border-radius:12px;box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+.field input{border-radius:var(--radius-ui);transition:border-color 150ms var(--ease),box-shadow 150ms var(--ease)}
+.primary-btn,.secondary-btn{border-radius:var(--radius-ui)}
+.icon-toggle{border-radius:10px}
+.login-foot,.foot-note{color:var(--text-3);font-size:10.5px}
+@media(prefers-reduced-motion:reduce){.primary-btn,.field input{transition:none}}
+
+/* ==========================================================================
+   FINAL IDENTITY OVERRIDE (December 2026)
+   Supersedes the legacy "Workbench entry" palette so the console identity wins.
+   ========================================================================== */
+:root{
+  --canvas:#0a0f16;
+  --surface:#121a28;
+  --surface-2:#182233;
+  --border:#243146;
+  --border-strong:#35455f;
+  --text-1:#e8edf5;
+  --text-2:#9db0c7;
+  --text-3:#67788f;
+  --accent:#608cff;
+  --accent-hover:#4f7cf5;
+  --accent-soft:rgba(96,140,255,.16);
+}
+body{background:var(--canvas)}
+.login-shell{background:radial-gradient(1200px 600px at 70% -10%,rgba(96,140,255,.09),transparent 60%),var(--canvas)}
+.login-card{background:var(--surface);border:1px solid var(--border);border-radius:20px;box-shadow:0 24px 64px rgba(0,0,0,.45)}
+.login-mark{background:var(--surface-2);color:var(--accent);border:1px solid var(--border-strong)}
+.primary-btn{background:var(--accent);color:#fff}
+.primary-btn:hover:not(:disabled){background:var(--accent-hover)}
+.primary-btn:disabled{opacity:.55}
+.secondary-btn{background:transparent;color:var(--text-1);border:1px solid var(--border-strong)}
+.field input{background:var(--surface-2);border-color:var(--border-strong);color:var(--text-1)}
