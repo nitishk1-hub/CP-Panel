@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # CP-Panel Release & Deploy Automation
-# Ponytail-style: least new code, no AI required after first setup.
+# Ponytail-style: least new code, AI-executable across any chat session.
 #
 # Usage:
 #   ./scripts/release-automation.sh check        # tests + lint + source check
-#   ./scripts/release-automation.sh release      # build + publish to Gitea + GitHub
-#   ./scripts/release-automation.sh deploy [ref] # deploy from git ref (tag/branch/commit)
-#   ./scripts/release-automation.sh nightly      # build + publish nightly artifact
+#   ./scripts/release-automation.sh deploy [ref] # deploy locally + push to GitHub
+#   ./scripts/release-automation.sh release      # create release on GitHub + Gitea
+#   ./scripts/release-automation.sh nightly      # nightly build
 #
-# Required env vars (never commit these):
-#   GITEA_TOKEN        - self-hosted Gitea personal access token
-#   GITHUB_TOKEN       - GitHub PAT (classic or fine-grained)
+# Required env vars (set in shell or CI, never commit):
+#   GITHUB_TOKEN       - GitHub PAT with `repo` scope
+#   GITEA_TOKEN        - Self-hosted Gitea PAT (optional)
 #   GITEA_BASE_URL     - http://127.0.0.1:3000  (default)
 #   GITHUB_REPO        - nitishk1-hub/CP-Panel  (default)
 #   GITEA_REPO         - cyber/CP-Panel         (default)
@@ -47,32 +47,48 @@ require_clean_tree() {
 }
 
 run_tests() {
-  echo "[1/4] Running CP-Panel test suite..."
-  (cd "$ROOT_DIR" && npm test) > /dev/null 2>&1 || die "Tests failed"
-  echo "OK: 324 tests passed"
+  echo "[test] Running CP-Panel test suite..."
+  (cd "$ROOT_DIR" && npm test) > /tmp/cp-panel-test.log 2>&1 || {
+    echo "Tests failed. Last lines:" >&2
+    tail -20 /tmp/cp-panel-test.log >&2
+    die "Tests failed"
+  }
+  echo "OK: tests passed"
 }
 
 run_lint() {
-  echo "[2/4] Running lint..."
+  echo "[lint] Running ESLint..."
   (cd "$ROOT_DIR" && npm run lint) > /dev/null 2>&1 || die "Lint failed"
   echo "OK: lint clean"
 }
 
 run_check() {
-  echo "[3/4] Running source check..."
+  echo "[check] Running source syntax check..."
   (cd "$ROOT_DIR" && npm run check) > /dev/null 2>&1 || die "Source check failed"
-  echo "OK: syntax checked"
+  echo "OK: source checked"
 }
 
 build_assets() {
-  echo "[4/4] Building minified assets..."
+  echo "[assets] Minifying frontend assets..."
   (cd "$ROOT_DIR" && npm run build:tools > /dev/null 2>&1 && npm run build:assets > /dev/null 2>&1) || die "Asset build failed"
   echo "OK: assets minified"
 }
 
+commit_and_push() {
+  local msg="$1"
+  echo "[git] Committing and pushing..."
+  git -C "$ROOT_DIR" add -A
+  if git -C "$ROOT_DIR" diff --cached --quiet; then
+    echo "[git] No changes to commit"
+  else
+    git -C "$ROOT_DIR" commit -m "$msg"
+    git -C "$ROOT_DIR" push origin main
+    echo "OK: committed and pushed to GitHub"
+  fi
+}
+
 # ---------------------------------------------------------------------------
-# gitea_release_create  — create a release on self-hosted Gitea
-# Returns: release id (printed to stdout)
+# gitea_release_create
 # ---------------------------------------------------------------------------
 gitea_release_create() {
   local tag="$1" name="$2" body="$3"
@@ -91,9 +107,6 @@ gitea_release_create() {
   echo "$json" | python3 -c "import sys,json; print(json.load(sys.stdin)['id'])" 2>/dev/null || die "Failed to create Gitea release: $json"
 }
 
-# ---------------------------------------------------------------------------
-# gitea_asset_upload  — upload an asset to a Gitea release
-# ---------------------------------------------------------------------------
 gitea_asset_upload() {
   local release_id="$1" file_path="$2" file_name="$3" content_type="$4"
   curl -s -X POST "${GITEA_BASE_URL}/api/v1/repos/${GITEA_REPO}/releases/${release_id}/assets?name=${file_name}" \
@@ -103,8 +116,7 @@ gitea_asset_upload() {
 }
 
 # ---------------------------------------------------------------------------
-# github_release_create  — create a release on GitHub.com
-# Returns: release id (printed to stdout)
+# github_release_create
 # ---------------------------------------------------------------------------
 github_release_create() {
   local tag="$1" name="$2" body="$3"
@@ -124,9 +136,6 @@ github_release_create() {
   echo "$json" | python3 -c "import sys,json; print(json.load(sys.stdin)['id'])" 2>/dev/null || die "Failed to create GitHub release: $json"
 }
 
-# ---------------------------------------------------------------------------
-# github_asset_upload  — upload an asset to a GitHub release
-# ---------------------------------------------------------------------------
 github_asset_upload() {
   local release_id="$1" file_path="$2" file_name="$3" content_type="$4"
   curl -s -X POST "https://api.github.com/repos/${GITHUB_REPO}/releases/${release_id}/assets?name=${file_name}" \
@@ -148,22 +157,86 @@ cmd_check() {
   echo "=== All checks passed ==="
 }
 
+cmd_deploy() {
+  local ref="${1:-HEAD}"
+  require_clean_tree
+
+  echo "[1/5] Running tests..."
+  run_tests
+
+  echo "[2/5] Running lint..."
+  run_lint
+
+  echo "[3/5] Running source check..."
+  run_check
+
+  echo "[4/5] Building assets..."
+  build_assets
+
+  echo "[5/5] Committing, pushing to GitHub, and deploying locally..."
+  commit_and_push "ponytail: deploy ${ref}"
+
+  echo "[deploy] Running local deploy via scripts/deploy-panel.sh..."
+  (cd "$ROOT_DIR" && bash scripts/deploy-panel.sh "$ref") || die "Local deploy failed"
+
+  echo "=== Deploy complete ==="
+  echo "Health: $(curl -fsS -m 5 http://127.0.0.1:8787/api/health 2>/dev/null || echo 'UNHEALTHY')"
+}
+
 cmd_release() {
   require_clean_tree
-  require_env GITEA_TOKEN
   require_env GITHUB_TOKEN
+  require_env GITEA_TOKEN
 
+  echo "[1/6] Running tests..."
   run_tests
+
+  echo "[2/6] Running lint..."
   run_lint
+
+  echo "[3/6] Running source check..."
   run_check
+
+  echo "[4/6] Building assets..."
   build_assets
+
+  echo "[5/6] Committing and pushing to GitHub..."
+  commit_and_push "ponytail: release"
 
   local tag
   tag=$(git -C "$ROOT_DIR" describe --tags --abbrev=0 2>/dev/null || echo "v0.0.0")
-  local name="CP-Panel ${tag}"
+  # Bump patch version
+  local major minor patch
+  major=$(echo "$tag" | cut -d. -f1 | sed 's/v//')
+  minor=$(echo "$tag" | cut -d. -f2)
+  patch=$(echo "$tag" | cut -d. -f3)
+  patch=$((patch + 1))
+  local new_tag="v${major}.${minor}.${patch}"
+
+  echo "[release] Bumping version to ${new_tag}..."
+  sed -i "s/\"version\": \".*\"/\"version\": \"${new_tag#v}\"/" "$ROOT_DIR/package.json"
+  sed -i "s/\"version\": \".*\"/\"version\": \"${new_tag#v}\"/" "$ROOT_DIR/package-lock.json"
+  git -C "$ROOT_DIR" add package.json package-lock.json
+  git -C "$ROOT_DIR" commit -m "ponytail: bump version to ${new_tag#v}"
+  git -C "$ROOT_DIR" push origin main
+
+  echo "[release] Creating tag ${new_tag}..."
+  git -C "$ROOT_DIR" tag "$new_tag"
+  git -C "$ROOT_DIR" push origin "$new_tag"
+
+  echo "[6/6] Building release artifact..."
+  (cd "$ROOT_DIR" && PANEL_RELEASE_KIND=development PANEL_SKIP_PORTABLE_PTY=1 npm run release) || die "Release build failed"
+
+  local tarball="dist/server-panel-${new_tag#v}-linux-x64.tar.gz"
+  local sha256="${tarball}.sha256"
+
+  if [[ ! -f "$tarball" ]]; then
+    die "Release artifact not found: $tarball"
+  fi
+
   local body
   body=$(cat <<EOF
-## CP-Panel ${tag}
+## CP-Panel ${new_tag}
 
 ### What's new
 - Automated release via release-automation.sh
@@ -177,7 +250,7 @@ curl -fsSL https://raw.githubusercontent.com/${GITHUB_REPO}/main/install.sh | su
 
 ### Deploy from this tag
 \`\`\`bash
-sudo bash scripts/deploy-panel.sh ${tag}
+sudo bash scripts/deploy-panel.sh ${new_tag}
 \`\`\`
 
 ---
@@ -185,58 +258,31 @@ sudo bash scripts/deploy-panel.sh ${tag}
 EOF
 )
 
-  echo "[5/6] Creating Gitea release..."
-  local gitea_id
-  gitea_id=$(gitea_release_create "$tag" "$name" "$body")
-  echo "OK: Gitea release ID ${gitea_id}"
-
-  echo "[6/6] Creating GitHub release..."
+  echo "[release] Creating GitHub release ${new_tag}..."
   local github_id
-  github_id=$(github_release_create "$tag" "$name" "$body")
+  github_id=$(github_release_create "$new_tag" "CP-Panel ${new_tag}" "$body")
   echo "OK: GitHub release ID ${github_id}"
 
-  local tarball="dist/server-panel-${tag#v}-linux-x64.tar.gz"
-  local sha256="${tarball}.sha256"
-
-  if [[ ! -f "$tarball" ]]; then
-    die "Release artifact not found: $tarball (run npm run release first)"
-  fi
-
-  echo "[7/8] Uploading assets to Gitea..."
-  gitea_asset_upload "$gitea_id" "$tarball" "$(basename "$tarball")" "application/gzip"
-  gitea_asset_upload "$gitea_id" "$sha256" "$(basename "$sha256")" "text/plain"
-
-  echo "[8/8] Uploading assets to GitHub..."
+  echo "[release] Uploading assets to GitHub..."
   github_asset_upload "$github_id" "$tarball" "$(basename "$tarball")" "application/gzip"
   github_asset_upload "$github_id" "$sha256" "$(basename "$sha256")" "text/plain"
 
-  echo "=== Release ${tag} published to Gitea + GitHub ==="
-}
+  echo "[release] Creating Gitea release ${new_tag}..."
+  local gitea_id
+  gitea_id=$(gitea_release_create "$new_tag" "CP-Panel ${new_tag}" "$body")
+  echo "OK: Gitea release ID ${gitea_id}"
 
-cmd_deploy() {
-  local ref="${1:-HEAD}"
-  require_env GITEA_TOKEN  # not strictly needed for deploy, but good practice
+  echo "[release] Uploading assets to Gitea..."
+  gitea_asset_upload "$gitea_id" "$tarball" "$(basename "$tarball")" "application/gzip"
+  gitea_asset_upload "$gitea_id" "$sha256" "$(basename "$sha256")" "text/plain"
 
-  echo "[1/3] Checking out git ref: ${ref}..."
-  git -C "$ROOT_DIR" fetch --quiet origin
-  git -C "$ROOT_DIR" checkout --quiet "$ref"
-
-  require_clean_tree
-
-  echo "[2/3] Running tests..."
-  (cd "$ROOT_DIR" && npm test) > /dev/null 2>&1 || die "Tests failed on ${ref}"
-
-  echo "[3/3] Deploying via scripts/deploy-panel.sh..."
-  (cd "$ROOT_DIR" && bash scripts/deploy-panel.sh) || die "Deploy failed"
-
-  echo "=== Deployed ${ref} successfully ==="
-  echo "Health: $(curl -fsS -m 5 http://127.0.0.1:8787/api/health 2>/dev/null || echo 'UNHEALTHY')"
+  echo "=== Release ${new_tag} published to GitHub + Gitea ==="
 }
 
 cmd_nightly() {
   require_clean_tree
-  require_env GITEA_TOKEN
   require_env GITHUB_TOKEN
+  require_env GITEA_TOKEN
 
   run_tests
   run_lint
@@ -259,14 +305,12 @@ cmd_nightly() {
     die "Release artifact not found: $tarball"
   fi
 
-  # Gitea
   local gitea_id
   gitea_id=$(gitea_release_create "$tag" "$name" "$body")
   gitea_asset_upload "$gitea_id" "$tarball" "$(basename "$tarball")" "application/gzip"
   gitea_asset_upload "$gitea_id" "$sha256" "$(basename "$sha256")" "text/plain"
   echo "OK: Gitea nightly release ID ${gitea_id}"
 
-  # GitHub
   local github_id
   github_id=$(github_release_create "$tag" "$name" "$body")
   github_asset_upload "$github_id" "$tarball" "$(basename "$tarball")" "application/gzip"
@@ -283,23 +327,24 @@ Usage: $0 <command> [args]
 
 Commands:
   check        Run tests + lint + source check
-  release      Build assets, package release, publish to Gitea + GitHub
-  deploy [ref] Deploy from git ref (tag/branch/commit, default: HEAD)
-  nightly      Build and publish nightly artifact (daily build)
+  deploy [ref] Deploy locally + push to GitHub (default ref: HEAD)
+  release      Create release on GitHub + Gitea (auto-bumps version)
+  nightly      Build and publish nightly artifact
   help         Show this help
 
 Required env vars:
-  GITEA_TOKEN        Self-hosted Gitea PAT (http://127.0.0.1:3000)
-  GITHUB_TOKEN       GitHub PAT (github.com)
+  GITHUB_TOKEN       GitHub PAT with repo scope
+  GITEA_TOKEN        Self-hosted Gitea PAT
   GITEA_BASE_URL     Gitea base URL (default: http://127.0.0.1:3000)
   GITHUB_REPO        GitHub repo (default: nitishk1-hub/CP-Panel)
   GITEA_REPO         Gitea repo (default: cyber/CP-Panel)
 
 Examples:
-  export GITEA_TOKEN="..." GITHUB_TOKEN="..."
+  export GITHUB_TOKEN="..." GITEA_TOKEN="..."
   $0 check
-  $0 release
+  $0 deploy
   $0 deploy v0.2.0-rc.3
+  $0 release
   $0 nightly
 EOF
 }
@@ -309,8 +354,8 @@ EOF
 # ---------------------------------------------------------------------------
 case "$cmd" in
   check)   cmd_check ;;
-  release) cmd_release ;;
   deploy)  cmd_deploy "$@" ;;
+  release) cmd_release ;;
   nightly) cmd_nightly ;;
   help|*)  cmd_help ;;
 esac
