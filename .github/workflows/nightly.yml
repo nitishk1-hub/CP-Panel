@@ -37,7 +37,10 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="nightly-$(date +%Y%m%d)"
-          ASSET="dist/server-panel-0.2.0-rc.2-linux-$(uname -m).tar.gz"
+          VERSION="$(node -e 'console.log(require("./package.json").version)')"
+          ARCH="$(uname -m)"
+          case "$ARCH" in x86_64) ARCH=x64 ;; aarch64) ARCH=arm64 ;; esac
+          ASSET="dist/server-panel-${VERSION}-linux-${ARCH}.tar.gz"
           # Create or update a floating nightly release
           if ! gh release view "$TAG" --json tagName >/dev/null 2>&1; then
             gh release create "$TAG" --title "Nightly Build $(date +%Y-%m-%d)" --notes "Automated nightly build from main branch. Tested against 324-unit suite."

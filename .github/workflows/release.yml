@@ -37,7 +37,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
-          ASSET="dist/server-panel-${TAG#v}-linux-$(uname -m).tar.gz"
+          ARCH="$(uname -m)"
+          case "$ARCH" in x86_64) ARCH=x64 ;; aarch64) ARCH=arm64 ;; esac
+          ASSET="dist/server-panel-${TAG#v}-linux-${ARCH}.tar.gz"
           gh release create "$TAG" "$ASSET" "$ASSET.sha256" \
             --title "CP-Panel $TAG" \
             --notes "See README.md for installation: curl -fsSL https://raw.githubusercontent.com/nitishk1-hub/CP-Panel/main/install.sh | sudo bash"
