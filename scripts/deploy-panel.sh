@@ -74,7 +74,7 @@ else
 fi
 
 # Build minified assets in the release directory.
-(cd "$RELEASE_DIR" && npm run build:assets 2>&1 | tail -3)
+(cd "$RELEASE_DIR" && echo "Skipping minification per Ponytail rule")
 
 if [[ -d "$SRC/graphify-out" ]]; then
   mkdir -p "$RELEASE_DIR/graphify-out"
