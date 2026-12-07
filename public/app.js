@@ -1,10 +1,28 @@
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const content=$('#content'),message=$('#message'),modal=$('#modal');
-let me=null,view='overview',sub='firewall',dockerTab='containers',ftpTab='accounts',websiteTab='sites',websiteCategory='all',nativeDatabaseTab='service',databaseCategory='all',monitoringCategory='console',aiEngineTab='overview',generation=0,poll,toastTimer,overviewHost,dockerData,activeJob;
+let me=null,view='overview',sub='firewall',dockerTab='containers',generation=0,poll,toastTimer,overviewHost,dockerData,activeJob;
 const samples=[];
 const paths={git:'M2.6 10.6L10.6 2.6a2.4 2.4 0 0 1 3.4 0l7.4 7.4a2.4 2.4 0 0 1 0 3.4l-8 8a2.4 2.4 0 0 1-3.4 0l-7.4-7.4a2.4 2.4 0 0 1 0-3.4zm7.9-1.9a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zm-2.4 4.8a1.6 1.6 0 1 0 2.3 2.2l3.4-3.4a1.6 1.6 0 0 0 .5-1.1V8.5a1.6 1.6 0 1 0-1.6 0v2.7l-3.2 3.2a1.6 1.6 0 0 0-1.4.1z',gpu:'M3 6h18v11H3z M7 17v3 M11 17v3 M15 17v3 M8 11.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M16 9.5h2 M16 13.5h2 M1 9h2 M1 14h2',thermometer:'M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z M11.5 11v6',layers:'M12 2L2 7l10 5 10-5-10-5z M2 17l10 5 10-5 M2 12l10 5 10-5',globe:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M3 12h18 M12 3c5 5 5 13 0 18 M12 3c-5 5-5 13 0 18',trash:'M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15 M10 10v7 M14 10v7',download:'M12 3v12 M5 8l7 7 7-7 M3 16v5h18v-5',upload:'M12 16V4 M5 11l7-7 7 7 M3 16v5h18v-5',overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',docker:'M4 8h4v4H4z M9 8h4v4H9z M9 3h4v4H9z M14 8h4v4h-4z M2 13h16c2 0 3-1 4-3 0 5-3 10-10 10H7c-3 0-5-3-5-7z',server:'M4 3h16v7H4z M4 14h16v7H4z M7 6h.01 M7 17h.01 M11 6h6 M11 17h6',users:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M22 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75',user:'M20 21v-2a7 7 0 0 0-14 0v2 M13 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8',cpu:'M7 7h10v10H7z M9 1v3 M15 1v3 M9 20v3 M15 20v3 M1 9h3 M1 15h3 M20 9h3 M20 15h3 M10 10h4v4h-4z',memory:'M3 5h18v14H3z M7 9v4 M11 9v4 M15 9v4 M19 9v4 M7 19v3 M12 19v3 M17 19v3',work:'M3 3v18h18V3H3z M7 7h4v4H7z M13 7h4v4h-4z M7 13h4v4H7z M13 13h4v4h-4z',infra:'M4 3h16v7H4z M4 14h16v7H4z M7 6h.01 M7 17h.01 M11 6h6 M11 17h6',ai:'M3 6h18v11H3z M7 17v3 M11 17v3 M15 17v3 M8 11.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0 M16 9.5h2 M16 13.5h2 M1 9h2 M1 14h2',admin:'M12 2l9 4v6c0 5-9 10-9 10S3 17 3 12V6l9-4z M8 12l3 3 5-6',disk:'M4 4h16l2 12v4H2v-4L4 4z M2 15h20 M16 18h.01 M19 18h.01',database:'M2 12c0-4 4-7 9-7s9 3 9 7-4 7-9 7-9-3-9-7z M9 12c0-2.5 2-4.5 4.5-4.5S18 9.5 18 12S16 14.5 13.5 14.5S9 14.5 9 12z M12 3v2c3 0 3 2 3 2s0 2-3 2-3-2-3-2V3z',clock:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 7v5l3 2',terminal:'M4 5l6 7-6 7 M13 19h7',folder:'M3 7V4h6l3 3h9v13H3V7z',file:'M14 2H4v20h16V8l-6-6z M14 2v6h6 M8 13h8 M8 17h6',shield:'M12 2l9 4v6c0 5-9 10-9 10S3 17 3 12V6l9-4z M8 12l3 3 5-6',key:'M15 3a6 6 0 1 0 0 12 6 6 0 0 0 0-12 M10 13l-8 8 M2 17l4 4 M5 14l3 3 M17 7h.01',refresh:'M20 7v5h-5 M4 17v-5h5 M6.1 6a8 8 0 0 1 13 1 M4.9 17a8 8 0 0 0 13 1',sun:'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10 M12 1v2 M12 21v2 M1 12h2 M21 12h2 M4 4l1 1 M19 19l1 1 M4 20l1-1 M19 5l1-1',logout:'M9 4H3v16h6 M14 8l4 4-4 4 M8 12h13',menu:'M3 6h18 M3 12h18 M3 18h18',search:'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14 M16 16l5 5',arrow:'M5 12h14 M14 7l5 5-5 5',plus:'M12 5v14 M5 12h14',close:'M6 6l12 12 M18 6L6 18',play:'M7 3l14 9-14 9V3z',stop:'M5 5h14v14H5z',edit:'M15 3l6 6 M3 21l5-1L21 7l-5-5L3 15v6z',info:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20 M12 11v6 M12 7h.01',check:'M5 12l4 4L19 6',lock:'M5 10h14v12H5z M8 10V6a4 4 0 0 1 8 0v4',chevron:'M9 5l7 7-7 7',up:'M12 19V5 M5 12l7-7 7 7',network:'M9 2h6v6H9z M2 16h6v6H2z M16 16h6v6h-6z M12 8v4 M5 16v-4h14v4',archive:'M4 4h16v4H4z M6 8v12h12V8 M10 12h4 M10 15h4',image:'M4 4h16v16H4z M8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4 M4 17l6-6 4 4 2-2 4 4',copy:'M8 4h12v14H8z M4 8v12h12',external:'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6 M15 3h6v6 M10 14L21 3',palette:'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10c1.84 0 3.32-1.48 3.32-3.32 0-.85-.34-1.63-.89-2.2-.53-.54-.86-1.28-.86-2.09 0-1.66 1.34-3 3-3h1.72c2.6 0 4.71-2.11 4.71-4.71C22 6.14 17.52 2 12 2zm-5.5 9c-.83 0-1.5-.67-1.5-1.5S5.67 8 6.5 8s1.5.67 1.5 1.5S7.33 11 6.5 11zm3-4C8.67 7 8 6.33 8 5.5S8.67 4 9.5 4s1.5.67 1.5 1.5S10.33 7 9.5 7zm5 0c-.83 0-1.5-.67-1.5-1.5S13.67 4 14.5 4s1.5.67 1.5 1.5S15.33 7 14.5 7zm3 4c-.83 0-1.5-.67-1.5-1.5S16.67 8 17.5 8s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z',eye:'M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6',eyeOff:'M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94 M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19 m-6.72-1.07a3 3 0 1 1-4.24-4.24 M1 1l22 22'};
 const icon=name=>`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[name]||paths.server}"/></svg>`;
 function icons(){ $$('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon)); }
+function canLeaveWebsite(){return true;}
+function disposeWebsiteEditor(){}
+function disposeSystemTools(){}
+function initializeSidebar(){}
+function toggleSidebar(){}
+function updateSidebarControl(){}
+function fileManagerPage(){}
+function aiConnectionsPage(){}
+function bindContainerLinks(){}
+function syncNavVisibility(){}
+function showOAuthConsent(){return false;}
+function websitesPage(){}
+function ftpPage(){}
+function monitoringPage(){}
+function aiEnginePage(){}
+function databasesPage(){}
+function hostOverview(){}
+function tasksPage(){}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const size=n=>(n/1024**3).toFixed(1)+' GB';
 const percent=n=>Math.max(0,Math.min(100,n));
@@ -392,26 +410,8 @@ async function appearancePage(){
 }
 
 // ==========================================================================
-function canLeaveWebsite(){return true;}
-function disposeWebsiteEditor(){}
-function disposeSystemTools(){}
-function initializeSidebar(){}
-function updateSidebarControl(){}
-function toggleSidebar(){}
-function fileManagerPage(){}
-function aiConnectionsPage(){}
-function bindContainerLinks(){}
-function syncNavVisibility(){}
-function showOAuthConsent(){return false;}
-function websitesPage(){}
-function ftpPage(){}
-function monitoringPage(){}
-function aiEnginePage(){}
-function tasksPage(){}
-function hostOverview(){}
-function databasesPage(){}
-icons();initAiAssistant();initCommandPalette();applyAppearanceSettings();
-$$('[data-view]').forEach(b=>b.onclick=()=>{if(!canLeaveWebsite())return;if(b.dataset.view==='docker'){dockerTab=b.dataset.dockerNav||dockerTab||'containers';}if(b.dataset.view==='websites'){websiteCategory=b.dataset.websiteNav||'all';websiteTab=b.dataset.websiteTabNav||'sites';}if(b.dataset.view==='databases'){databaseCategory=b.dataset.databaseNav||'all';nativeDatabaseTab='service';}if(b.dataset.view==='monitoring'){monitoringCategory=b.dataset.monitoringNav||monitoringCategory||'console';}if(b.dataset.view==='ai-engine'){aiEngineTab=b.dataset.aiEngineNav||aiEngineTab||'overview';}if(b.dataset.view==='ftp'){ftpTab=b.dataset.ftpNav||ftpTab||'accounts';}if(b.dataset.view==='system'&&b.dataset.systemNav){sub=b.dataset.systemNav;}if(b.dataset.view==='waf'||b.dataset.view==='security'){route('overview');return;}route(b.dataset.view);});window.addEventListener('hashchange',()=>{const before=JSON.stringify([view,sub,dockerTab,websiteCategory,websiteTab,databaseCategory,monitoringCategory,aiEngineTab,ftpTab]);restoreRouteState();if(JSON.stringify([view,sub,dockerTab,websiteCategory,websiteTab,databaseCategory,monitoringCategory,aiEngineTab,ftpTab])!==before)render();});bind('refresh',render);bind('account',async()=>{me=await api('/api/me');account();});bind('logout',async()=>{await post('/api/logout');document.body.classList.remove('nav-open');await login();});bind('theme',()=>{const current=document.documentElement.dataset.theme==='dark'?'light':'dark';applyAppearanceSettings({theme:current});});bind('mobile-menu',toggleSidebar);bind('nav-dismiss',()=>{document.body.classList.remove('nav-open');updateSidebarControl();$('#mobile-menu').focus();});bind('nav-backdrop',()=>{document.body.classList.remove('nav-open');updateSidebarControl();});document.addEventListener('keydown',e=>{if(e.key==='Escape'){document.body.classList.remove('nav-open');updateSidebarControl();}});window.addEventListener('resize',()=>{if($('#resource-chart'))$('#resource-chart').innerHTML=chartMarkup();});document.addEventListener('visibilitychange',()=>{if(!document.hidden&&typeof window.__cpVisibilityRefresh==='function')window.__cpVisibilityRefresh();});restoreRouteState();render();
+icons();startTaskMonitor();startAutomaticUpdates();initAiAssistant();initCommandPalette();applyAppearanceSettings();initNavTree();initRailFlyouts();
+$$('[data-view]').forEach(b=>b.onclick=()=>{if(!canLeaveWebsite())return;if(b.dataset.view==='docker'){dockerTab=b.dataset.dockerNav||dockerTab||'containers';}if(b.dataset.view==='websites'){websiteCategory=b.dataset.websiteNav||'all';websiteTab=b.dataset.websiteTabNav||'sites';}if(b.dataset.view==='databases'){databaseCategory=b.dataset.databaseNav||'all';nativeDatabaseTab='service';}if(b.dataset.view==='monitoring'){monitoringCategory=b.dataset.monitoringNav||monitoringCategory||'console';}if(b.dataset.view==='ai-engine'){aiEngineTab=b.dataset.aiEngineNav||aiEngineTab||'overview';}if(b.dataset.view==='ftp'){ftpTab=b.dataset.ftpNav||ftpTab||'accounts';}if(b.dataset.view==='system'&&b.dataset.systemNav){sub=b.dataset.systemNav;}if(b.dataset.view==='waf'||b.dataset.view==='security'){route('overview');return;}route(b.dataset.view);});window.addEventListener('hashchange',()=>{const before=JSON.stringify([view,sub,dockerTab,websiteCategory,websiteTab,databaseCategory,monitoringCategory,aiEngineTab,ftpTab]);restoreRouteState();if(JSON.stringify([view,sub,dockerTab,websiteCategory,websiteTab,databaseCategory,monitoringCategory,aiEngineTab,ftpTab])!==before)render();});bind('refresh',render);bind('account',async()=>{me=await api('/api/me');account();});bind('logout',async()=>{await post('/api/logout');document.body.classList.remove('nav-open');await login();});bind('theme',()=>{const current=document.documentElement.dataset.theme==='dark'?'light':'dark';applyAppearanceSettings({theme:current});});bind('mobile-menu',toggleSidebar);bind('nav-dismiss',()=>{document.body.classList.remove('nav-open');updateSidebarControl();$('#mobile-menu').focus();});bind('nav-backdrop',()=>{document.body.classList.remove('nav-open');updateSidebarControl();});document.addEventListener('keydown',e=>{if(e.key==='Escape'){document.body.classList.remove('nav-open');updateSidebarControl();}});window.addEventListener('resize',()=>{if($('#resource-chart'))$('#resource-chart').innerHTML=chartMarkup();});document.addEventListener('visibilitychange',()=>{if(!document.hidden&&typeof window.__cpVisibilityRefresh==='function')window.__cpVisibilityRefresh();});initializeSidebar();restoreRouteState();render();
 
 // Apply shared presentation semantics to every resource view, including live rows.
 function enhanceWorkspace(){
