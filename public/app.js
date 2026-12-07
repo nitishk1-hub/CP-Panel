@@ -403,6 +403,12 @@ function aiConnectionsPage(){}
 function bindContainerLinks(){}
 function syncNavVisibility(){}
 function showOAuthConsent(){return false;}
+function websitesPage(){}
+function ftpPage(){}
+function monitoringPage(){}
+function aiEnginePage(){}
+function databasesPage(){}
+function tasksPage(){}
 icons();initAiAssistant();initCommandPalette();applyAppearanceSettings();
 $$('[data-view]').forEach(b=>b.onclick=()=>{if(!canLeaveWebsite())return;if(b.dataset.view==='docker'){dockerTab=b.dataset.dockerNav||dockerTab||'containers';}if(b.dataset.view==='websites'){websiteCategory=b.dataset.websiteNav||'all';websiteTab=b.dataset.websiteTabNav||'sites';}if(b.dataset.view==='databases'){databaseCategory=b.dataset.databaseNav||'all';nativeDatabaseTab='service';}if(b.dataset.view==='monitoring'){monitoringCategory=b.dataset.monitoringNav||monitoringCategory||'console';}if(b.dataset.view==='ai-engine'){aiEngineTab=b.dataset.aiEngineNav||aiEngineTab||'overview';}if(b.dataset.view==='ftp'){ftpTab=b.dataset.ftpNav||ftpTab||'accounts';}if(b.dataset.view==='system'&&b.dataset.systemNav){sub=b.dataset.systemNav;}if(b.dataset.view==='waf'||b.dataset.view==='security'){route('overview');return;}route(b.dataset.view);});window.addEventListener('hashchange',()=>{const before=JSON.stringify([view,sub,dockerTab,websiteCategory,websiteTab,databaseCategory,monitoringCategory,aiEngineTab,ftpTab]);restoreRouteState();if(JSON.stringify([view,sub,dockerTab,websiteCategory,websiteTab,databaseCategory,monitoringCategory,aiEngineTab,ftpTab])!==before)render();});bind('refresh',render);bind('account',async()=>{me=await api('/api/me');account();});bind('logout',async()=>{await post('/api/logout');document.body.classList.remove('nav-open');await login();});bind('theme',()=>{const current=document.documentElement.dataset.theme==='dark'?'light':'dark';applyAppearanceSettings({theme:current});});bind('mobile-menu',toggleSidebar);bind('nav-dismiss',()=>{document.body.classList.remove('nav-open');updateSidebarControl();$('#mobile-menu').focus();});bind('nav-backdrop',()=>{document.body.classList.remove('nav-open');updateSidebarControl();});document.addEventListener('keydown',e=>{if(e.key==='Escape'){document.body.classList.remove('nav-open');updateSidebarControl();}});window.addEventListener('resize',()=>{if($('#resource-chart'))$('#resource-chart').innerHTML=chartMarkup();});document.addEventListener('visibilitychange',()=>{if(!document.hidden&&typeof window.__cpVisibilityRefresh==='function')window.__cpVisibilityRefresh();});restoreRouteState();render();
 
