@@ -25,20 +25,43 @@ jobs:
       - run: npm run check
       - run: npm run lint
       - run: npm test
-      - name: Build assets
-        run: npm run build:tools && npm run build:assets
+      - name: Build tools bundle (no minification)
+        run: npm run build:tools
       - name: Build nightly artifact
         env:
           PANEL_RELEASE_KIND: development
+          PANEL_SKIP_PORTABLE_PTY: "1"
         run: npm run release
       - name: Upload nightly artifact
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="nightly-$(date +%Y%m%d)"
-          ASSET="dist/server-panel-0.2.0-rc.2-linux-$(uname -m).tar.gz"
-          # Create or update a floating nightly release
-          if ! gh release view "$TAG" --json tagName >/dev/null 2>&1; then
-            gh release create "$TAG" --title "Nightly Build $(date +%Y-%m-%d)" --notes "Automated nightly build from main branch. Tested against 324-unit suite."
+          VERSION="$(node -e 'console.log(require("./package.json").version)')"
+          ARCH="$(uname -m)"
+          case "$ARCH" in x86_64) ARCH=x64 ;; aarch64) ARCH=arm64 ;; esac
+          ASSET="dist/server-panel-${VERSION}-linux-${ARCH}.tar.gz"
+          if [ "$GITHUB_SERVER_URL" = "https://github.com" ] && command -v gh >/dev/null 2>&1; then
+            if ! gh release view "$TAG" --json tagName >/dev/null 2>&1; then
+              gh release create "$TAG" --prerelease --title "Nightly Build $(date +%Y-%m-%d)" --notes "Automated nightly build from main branch. Tested against 324-unit suite."
+            fi
+            gh release upload "$TAG" "$ASSET" "$ASSET.sha256" --clobber
+          else
+            EXISTING=$(curl -s "$GITHUB_SERVER_URL/api/v1/repos/$GITHUB_REPOSITORY/releases/tags/$TAG" -H "Authorization: token $GITHUB_TOKEN")
+            RID=$(echo "$EXISTING" | jq -r '.id // empty')
+            if [ -z "$RID" ]; then
+              BODY="Automated nightly build from main branch. Tested against 324-unit suite."
+              PAYLOAD=$(jq -n --arg tag "$TAG" --arg name "Nightly Build $(date +%Y-%m-%d)" --arg body "$BODY" '{tag_name:$tag,target_commitish:"main",name:$name,body:$body,draft:false,prerelease:true}')
+              RESP=$(curl -s -X POST "$GITHUB_SERVER_URL/api/v1/repos/$GITHUB_REPOSITORY/releases" -H "Authorization: token $GITHUB_TOKEN" -H "Content-Type: application/json" -d "$PAYLOAD")
+              RID=$(echo "$RESP" | jq -r '.id // empty')
+              [ -n "$RID" ] || { echo "Release create failed: $RESP"; exit 1; }
+            else
+              # Remove previous assets so re-runs replace instead of duplicating
+              for AID in $(echo "$EXISTING" | jq -r '.assets[]?.id // empty'); do
+                curl -sf -X DELETE "$GITHUB_SERVER_URL/api/v1/repos/$GITHUB_REPOSITORY/releases/$RID/assets/$AID" -H "Authorization: token $GITHUB_TOKEN" >/dev/null
+              done
+            fi
+            curl -sf -X POST "$GITHUB_SERVER_URL/api/v1/repos/$GITHUB_REPOSITORY/releases/$RID/assets?name=$(basename "$ASSET")" -H "Authorization: token $GITHUB_TOKEN" -H "Content-Type: application/gzip" --data-binary "@$ASSET" >/dev/null
+            curl -sf -X POST "$GITHUB_SERVER_URL/api/v1/repos/$GITHUB_REPOSITORY/releases/$RID/assets?name=$(basename "$ASSET.sha256")" -H "Authorization: token $GITHUB_TOKEN" -H "Content-Type: text/plain" --data-binary "@$ASSET.sha256" >/dev/null
+            echo "Nightly $TAG uploaded (release id $RID)"
           fi
-          gh release upload "$TAG" "$ASSET" "$ASSET.sha256" --clobber

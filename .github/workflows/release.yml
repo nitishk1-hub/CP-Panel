@@ -25,18 +25,34 @@ jobs:
       - run: npm run check
       - run: npm run lint
       - run: npm test
-      - name: Build assets
-        run: npm run build:tools && npm run build:assets
+      - name: Build tools bundle (no minification)
+        run: npm run build:tools
       - name: Build release artifact
         env:
           PANEL_RELEASE_KIND: development
+          PANEL_SKIP_PORTABLE_PTY: "1"
         run: npm run release
-      - name: Create GitHub release
+      - name: Create release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
-          ASSET="dist/server-panel-${TAG#v}-linux-$(uname -m).tar.gz"
-          gh release create "$TAG" "$ASSET" "$ASSET.sha256" \
-            --title "CP-Panel $TAG" \
-            --notes "See README.md for installation: curl -fsSL https://raw.githubusercontent.com/nitishk1-hub/CP-Panel/main/install.sh | sudo bash"
+          ARCH="$(uname -m)"
+          case "$ARCH" in x86_64) ARCH=x64 ;; aarch64) ARCH=arm64 ;; esac
+          ASSET="dist/server-panel-${TAG#v}-linux-${ARCH}.tar.gz"
+          PRE=false; case "$TAG" in *-*) PRE=true ;; esac
+          if [ "$GITHUB_SERVER_URL" = "https://github.com" ] && command -v gh >/dev/null 2>&1; then
+            gh release create "$TAG" "$ASSET" "$ASSET.sha256" \
+              --title "CP-Panel $TAG" \
+              --prerelease="$PRE" \
+              --notes "See README.md for installation: curl -fsSL https://raw.githubusercontent.com/nitishk1-hub/CP-Panel/main/install.sh | sudo bash"
+          else
+            BODY=$(printf '## CP-Panel %s\n\nSee README.md for installation.\n' "$TAG")
+            PAYLOAD=$(jq -n --arg tag "$TAG" --arg name "CP-Panel $TAG" --arg body "$BODY" --argjson pre "$PRE" '{tag_name:$tag,target_commitish:"main",name:$name,body:$body,draft:false,prerelease:$pre}')
+            RESP=$(curl -s -X POST "$GITHUB_SERVER_URL/api/v1/repos/$GITHUB_REPOSITORY/releases" -H "Authorization: token $GITHUB_TOKEN" -H "Content-Type: application/json" -d "$PAYLOAD")
+            RID=$(echo "$RESP" | jq -r '.id // empty')
+            [ -n "$RID" ] || { echo "Release create failed: $RESP"; exit 1; }
+            curl -sf -X POST "$GITHUB_SERVER_URL/api/v1/repos/$GITHUB_REPOSITORY/releases/$RID/assets?name=$(basename "$ASSET")" -H "Authorization: token $GITHUB_TOKEN" -H "Content-Type: application/gzip" --data-binary "@$ASSET" >/dev/null
+            curl -sf -X POST "$GITHUB_SERVER_URL/api/v1/repos/$GITHUB_REPOSITORY/releases/$RID/assets?name=$(basename "$ASSET.sha256")" -H "Authorization: token $GITHUB_TOKEN" -H "Content-Type: text/plain" --data-binary "@$ASSET.sha256" >/dev/null
+            echo "Created release $TAG (id $RID) on $GITHUB_SERVER_URL"
+          fi
