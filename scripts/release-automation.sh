@@ -40,6 +40,7 @@ require_env() {
 }
 
 require_clean_tree() {
+  if [[ "${ALLOW_DIRTY:-0}" == "1" ]]; then return; fi
   if [[ -n "$(git -C "$ROOT_DIR" status --porcelain 2>/dev/null)" ]]; then
     die "Working tree is dirty. Commit first, or run: ALLOW_DIRTY=1 $0 $cmd"
   fi
@@ -196,8 +197,18 @@ cmd_release() {
   local new_tag="v${major}.${minor}.${patch}"
 
   echo "[release] Bumping version to ${new_tag}..."
-  sed -i "s/\"version\": \".*\"/\"version\": \"${new_tag#v}\"/" "$ROOT_DIR/package.json"
-  sed -i "s/\"version\": \".*\"/\"version\": \"${new_tag#v}\"/" "$ROOT_DIR/package-lock.json"
+  python3 - "$ROOT_DIR/package.json" "${new_tag#v}" <<'EOF2'
+import sys,json
+f,v=sys.argv[1],sys.argv[2]
+d=json.load(open(f)); d['version']=v; json.dump(d,open(f,'w'),indent=2); open(f,'a').write('\n')
+EOF2
+  python3 - "$ROOT_DIR/package-lock.json" "${new_tag#v}" <<'EOF2'
+import sys,json
+f,v=sys.argv[1],sys.argv[2]
+d=json.load(open(f)); d['version']=v
+if 'packages' in d and '' in d['packages']: d['packages']['']['version']=v
+json.dump(d,open(f,'w'),indent=2); open(f,'a').write('\n')
+EOF2
   git -C "$ROOT_DIR" add package.json package-lock.json
   git -C "$ROOT_DIR" commit -m "ponytail: bump version to ${new_tag#v}"
   git -C "$ROOT_DIR" push origin main
