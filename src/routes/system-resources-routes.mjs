@@ -238,7 +238,7 @@ export async function handleSystemResourcesRoutes({req, url, user, admin, body, 
   // GET /api/system/ai-stack/status
   if (req.method === 'GET' && url.pathname === '/api/system/ai-stack/status') {
     admin();
-    return send(200, await aiStackStatus());
+    send(200, await aiStackStatus()); return true;
   }
 
   // POST /api/system/ai-stack/control
@@ -251,19 +251,19 @@ export async function handleSystemResourcesRoutes({req, url, user, admin, body, 
     const result = await controlAiStack(action, user.username);
     await audit(action === 'stop' ? 'ai_stack.stopped' : action === 'start' ? 'ai_stack.started' : 'ai_stack.restarted',
       {results: result.results.map(r => ({unit: r.unit, ok: r.ok, before: r.before, after: r.after, skipped: r.skipped})), actor: user.username});
-    return send(200, result);
+    send(200, result); return true;
   }
 
   // GET /api/system/ai-stack/history
   if (req.method === 'GET' && url.pathname === '/api/system/ai-stack/history') {
     admin();
-    return send(200, {history: getAiStackHistory()});
+    send(200, {history: getAiStackHistory()}); return true;
   }
 
   // GET /api/system/memory
   if (req.method === 'GET' && url.pathname === '/api/system/memory') {
     admin();
-    return send(200, await readMeminfo());
+    send(200, await readMeminfo()); return true;
   }
 
   // POST /api/system/memory/drop-caches
@@ -273,7 +273,7 @@ export async function handleSystemResourcesRoutes({req, url, user, admin, body, 
     if (b.confirm !== true) throw bad('Confirm disk cache clear');
     const result = await dropCaches();
     await audit('system.memory.drop_caches', {freedCacheBytes: result.freed.cacheBytes, availableBefore: result.before.available, availableAfter: result.after.available, actor: user.username});
-    return send(200, result);
+    send(200, result); return true;
   }
 
   return true;

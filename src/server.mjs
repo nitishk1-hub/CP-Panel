@@ -254,6 +254,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
   const verification=readinessService||createReadinessAutomation({root,dataDir,expectedBuild:build,publicOrigin:()=>publicURL?.origin,onProgress:info=>jobs.observe(info)});
   let administrativeSetup=false;
   let latest, refreshed=0;
+  let applicationsCache=null,applicationsAt=0,cloudflareSummaryCache=null,cloudflareSummaryAt=0;
   const inventory=async()=>{if(!latest || Date.now()-refreshed>10000){latest=await detect();refreshed=Date.now();}return latest;};
   async function synchronizePanelWebsite(id,result,log=()=>{}){const existing=/^[a-f0-9]{16}$/.test(String(id));const site=await (existing?websites.existing:websites).details(id);const upstream=existing?site.upstreams?.[0]:site.upstream;if(!panelUpstream(upstream,server.address()?.port||port))return result;const domain=site.domains?.find(d=>!d.includes('*'));if(!domain)return result;try{const access=await panelAccess.apply('https://'+domain);log('Panel HTTPS address verified and applied to authentication, APIs and terminal.');return {...result,panelAccess:access};}catch(e){log('Website routing saved; panel address verification needs attention: '+e.message);return {...result,panelAccess:{warning:e.message}};}}
   const mcpInternalTokens=new Map();
@@ -504,7 +505,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
       }
       if(url.pathname.startsWith('/api/applications')){
         admin();
-        if(req.method==='GET'&&url.pathname==='/api/applications')return send(200,await scanApplications());
+        if(req.method==='GET'&&url.pathname==='/api/applications'){if(!applicationsCache||Date.now()-applicationsAt>30000){applicationsCache=await scanApplications();applicationsAt=Date.now();}return send(200,applicationsCache);}
         if(req.method==='GET'&&url.pathname==='/api/applications/config'){
           const id=url.searchParams.get('id'),file=url.searchParams.get('file'),unmask=url.searchParams.get('unmask')==='true';
           if(!id||!file)throw bad('id and file parameters are required');
@@ -828,7 +829,7 @@ export async function createPanel({dataDir=process.env.PANEL_DATA_DIR||path.join
       if(req.method==='GET'&&url.pathname==='/api/capacity'){admin();await capacityForecast.observe().catch(()=>{});return send(200,await capacityForecast.forecast());}
       if(req.method==='GET'&&url.pathname==='/api/capacity/history'){admin();const samples=await capacityForecast.readSamples();return send(200,{samples:samples.slice(-Number(url.searchParams.get('limit')||200))});}
       if(req.method==='GET'&&url.pathname==='/api/gpus')return send(200,await gpuMetrics());
-      if(req.method==='GET'&&url.pathname==='/api/cloudflare/summary'){const s=await cloudflare.status();return send(200,{installed:s.installed,health:s.health,connections:s.metrics.reduce((n,m)=>n+m.connections,0),verified:s.metrics.length>0});}
+      if(req.method==='GET'&&url.pathname==='/api/cloudflare/summary'){if(!cloudflareSummaryCache||Date.now()-cloudflareSummaryAt>30000){const s=await cloudflare.status();cloudflareSummaryCache={installed:s.installed,health:s.health,connections:s.metrics.reduce((n,m)=>n+m.connections,0),verified:s.metrics.length>0};cloudflareSummaryAt=Date.now();}return send(200,cloudflareSummaryCache);}
       if(url.pathname.startsWith('/api/cloudflare/')){
         admin();const endpoint=url.pathname.slice('/api/cloudflare/'.length);
         if(endpoint.startsWith('dns/')){
