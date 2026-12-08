@@ -18,6 +18,8 @@ function checkTlsExpiry(hostname, port = 443, timeoutMs = 4000) {
     let done = false;
     const finish = val => { if (!done) { done = true; resolve(val); } };
     try {
+      // codeql[js/disabling-certificate-validation]
+      // Expiry-only probe: certificate is read solely for its expiry date, never used for trust decisions.
       const sock = tls.connect({host: hostname, port: Number(port) || 443, servername: hostname, rejectUnauthorized: false, timeout: timeoutMs}, () => {
         try {
           const cert = sock.getPeerCertificate();
