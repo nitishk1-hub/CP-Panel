@@ -83,6 +83,7 @@ commit_and_push() {
 
 gitea_release_create() {
   local tag="$1" name="$2" body="$3"
+  local pre=false; case "$tag" in *-*) pre=true;; esac
   local json
   json=$(curl -s -X POST "${GITEA_BASE_URL}/api/v1/repos/${GITEA_REPO}/releases" \
     -H "Authorization: token ${GITEA_TOKEN}" \
@@ -93,7 +94,7 @@ gitea_release_create() {
       \"name\": \"${name}\",
       \"body\": \"${body}\",
       \"draft\": false,
-      \"prerelease\": true
+      \"prerelease\": ${pre}
     }")
   echo "$json" | python3 -c "import sys,json; print(json.load(sys.stdin)['id'])" 2>/dev/null || die "Failed to create Gitea release: $json"
 }
@@ -108,6 +109,7 @@ gitea_asset_upload() {
 
 github_release_create() {
   local tag="$1" name="$2" body="$3"
+  local pre=false; case "$tag" in *-*) pre=true;; esac
   local json
   json=$(curl -s -X POST "https://api.github.com/repos/${GITHUB_REPO}/releases" \
     -H "Authorization: Bearer ${GITHUB_TOKEN}" \
@@ -119,7 +121,7 @@ github_release_create() {
       \"name\": \"${name}\",
       \"body\": \"${body}\",
       \"draft\": false,
-      \"prerelease\": true
+      \"prerelease\": ${pre}
     }")
   echo "$json" | python3 -c "import sys,json; print(json.load(sys.stdin)['id'])" 2>/dev/null || die "Failed to create GitHub release: $json"
 }
