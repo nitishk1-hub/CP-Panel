@@ -11,7 +11,7 @@ test('AI read scope may read ordinary panel state',()=>{
 });
 
 test('AI credentials cannot read secret-bearing endpoints even with read scope',()=>{
-  for(const path of ['/api/operations/secrets','/api/audit','/api/audit/verify','/api/ai-engine/keys','/api/grafana/settings']){
+  for(const path of ['/api/audit','/api/audit/verify','/api/ai-engine/keys','/api/grafana/settings']){
     assert.throws(()=>authorizeAI(connection,'GET',path),/signed-in person/,path+' must be denied to AI connections');
   }
 });
@@ -20,9 +20,10 @@ test('documented scoped file tool remains available to AI connections',()=>{
   assert.doesNotThrow(()=>authorizeAI(connection,'GET','/api/operations/file'));
 });
 
-test('deny-list still allows AI manage/command where scopes permit',()=>{
-  assert.doesNotThrow(()=>authorizeAI(connection,'POST','/api/operations/secrets'));
+test('deny-list blocks sensitive API paths for AI but non-deny manage routes still follow scope rules',()=>{
   assert.throws(()=>authorizeAI(connection,'GET','/api/wireguard'),/signed-in person/);
+  assert.throws(()=>authorizeAI({scopes:['read','manage'],user:{username:'ai'},credential:'t'},'POST','/api/ai/command'),/command permission/);
+  assert.doesNotThrow(()=>authorizeAI(connection,'GET','/api/operations/health'));
 });
 
 test('AI without command scope cannot run host commands',()=>{

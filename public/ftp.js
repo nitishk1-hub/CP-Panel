@@ -28,7 +28,7 @@ function ftpCopyText(text, label = 'Value') {
   if (!text) return;
   if (navigator.clipboard) {
     navigator.clipboard.writeText(text)
-      .then(() => notify(`Copied ${label}: ${text}`))
+      .then(() => notify(`Copied ${label}.`))
       .catch(() => prompt(`Copy ${label}:`, text));
   } else {
     prompt(`Copy ${label}:`, text);
@@ -171,6 +171,7 @@ async function ftpAccountsView(id) {
 
   content.innerHTML = `
     <div class="ftp-page">
+      <div class="ftp-workspace-heading"><div><span class="eyebrow">FILE TRANSFER</span><h2>Accounts &amp; folder access</h2><p>Manage who can connect, where files are stored, and how they transfer.</p></div></div>
       <div class="ftp-header-bar">
         <div class="ftp-header-meta">
           ${pill(s.active ? 'Pure-FTPd Running' : 'Pure-FTPd Stopped', s.active ? 'green' : 'amber')}
@@ -203,6 +204,7 @@ async function ftpAccountsView(id) {
       </div>
 
       <div class="card management-card">
+        <div class="ftp-account-heading"><div><h3>Transfer accounts</h3><p>Each account has its own folder, permissions and transfer limits.</p></div></div>
         <div class="ftp-filter-bar">
           <div class="ftp-filter-pills" role="tablist" aria-label="Filter FTP accounts">
             <button type="button" role="tab" aria-selected="${ftpAccountFilter === 'all' ? 'true' : 'false'}" class="ftp-filter-btn ${ftpAccountFilter === 'all' ? 'active' : ''}" data-ftp-filter="all">All (${accounts.length})</button>
@@ -230,13 +232,8 @@ async function ftpAccountsView(id) {
         </div>
       </div>
 
-      <div class="card management-card">
-        <div class="toolbar">
-          <div class="section-table-heading">
-            <h2>Managed Connection Endpoints</h2>
-            <span class="count-inline">Nginx Stream + HTTPS Reverse Proxy · Zero Docker</span>
-          </div>
-        </div>
+      <details class="card management-card ftp-connections">
+        <summary><span><strong>Connection details</strong><small>Browser portal, network drive and FTPS addresses</small></span><span class="pill">6 endpoints</span></summary>
         <div class="ftp-endpoints-grid">
           ${endpointCards.map(item => `
             <div class="ftp-endpoint-card">
@@ -252,7 +249,7 @@ async function ftpAccountsView(id) {
             </div>
           `).join('')}
         </div>
-      </div>
+      </details>
     </div>
   `;
 

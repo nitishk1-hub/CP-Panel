@@ -24,6 +24,7 @@ export async function handleAiEngineRoutes({
   gpuMetrics,
   dockerSnapshot,
   aiEngine,
+  hfRepos,
   knowledge,
   aiChatStore,
   sandbox,
@@ -408,6 +409,22 @@ export async function handleAiEngineRoutes({
 
   // --- Administrator-only AI Engine, Sandbox Control & Host Telemetry routes ---
   admin();
+  // Hugging Face repositories: mirror/sync whole repos locally (offline-usable).
+  // Reads degrade to the local mirror when the Hub is unreachable.
+  const requireHfRepos = () => { if (!hfRepos) throw bad('Hugging Face repositories service is unavailable', 503); };
+  if (req.method === 'GET' && ep === '/hf-repos/status') { requireHfRepos(); send(200, await hfRepos.status()); return true; }
+  if (req.method === 'GET' && ep === '/hf-repos/drives') { requireHfRepos(); send(200, {drives: await hfRepos.drives(), mirrorDir: hfRepos.mirrorDir}); return true; }
+  if (req.method === 'POST' && ep === '/hf-repos/token') { requireHfRepos(); const b = await body(req); if (b.confirm !== true) throw bad('Confirm saving the Hugging Face token'); const r = await hfRepos.setToken(b.token); await audit('ai_engine.hf_repo.token_saved'); send(200, r); return true; }
+  if (req.method === 'POST' && ep === '/hf-repos/token/clear') { requireHfRepos(); const b = await body(req); if (b.confirm !== true) throw bad('Confirm clearing the saved Hugging Face token'); const r = await hfRepos.clearToken(); await audit('ai_engine.hf_repo.token_cleared'); send(200, r); return true; }
+  if (req.method === 'GET' && ep === '/hf-repos/catalog') { requireHfRepos(); send(200, await hfRepos.catalog()); return true; }
+  if (req.method === 'GET' && ep === '/hf-repos/search') { requireHfRepos(); send(200, await hfRepos.search(url.searchParams.get('q') || '', {limit: url.searchParams.get('limit') || 20})); return true; }
+  if (req.method === 'GET' && ep === '/hf-repos/repo') { requireHfRepos(); send(200, await hfRepos.repoInfo(url.searchParams.get('repo') || '', {revision: url.searchParams.get('revision') || undefined})); return true; }
+  if (req.method === 'GET' && ep === '/hf-repos/check') { requireHfRepos(); send(200, await hfRepos.checkSync(url.searchParams.get('repo') || null)); return true; }
+  if (req.method === 'POST' && ep === '/hf-repos/sync') { requireHfRepos(); const b = await body(req); if (b.confirm !== true) throw bad('Confirm repository mirror/sync'); if (!b.repoId) throw bad('Repository id required (owner/name)'); send(202, jobs.start('Mirror Hugging Face repo ' + b.repoId, log => hfRepos.syncRepo(b.repoId, {revision: b.revision, filenames: Array.isArray(b.filenames) ? b.filenames : null, storageBase: b.storageBase || null, log}))); return true; }
+  if (req.method === 'POST' && ep === '/hf-repos/sync-many') { requireHfRepos(); const b = await body(req); if (b.confirm !== true) throw bad('Confirm repository mirror/sync'); if (!Array.isArray(b.repoIds) || !b.repoIds.length) throw bad('Select at least one repository'); send(202, jobs.start('Mirror ' + b.repoIds.length + ' Hugging Face repos', log => hfRepos.syncMany(b.repoIds, {storageBase: b.storageBase || null, concurrency: b.concurrency, log}))); return true; }
+  if (req.method === 'POST' && ep === '/hf-repos/import-cache') { requireHfRepos(); const b = await body(req); if (b.confirm !== true) throw bad('Confirm importing repositories from the local HF cache'); send(202, jobs.start('Import Hugging Face repos from local cache', log => hfRepos.importFromCache({repoId: b.repoId || null, storageBase: b.storageBase || null, log}))); return true; }
+  if (req.method === 'POST' && ep === '/hf-repos/delete') { requireHfRepos(); const b = await body(req); if (b.confirm !== true) throw bad('Confirm repository mirror deletion'); if (!b.repoId) throw bad('Repository id required (owner/name)'); const r = await hfRepos.deleteRepo(b.repoId); await audit('ai_engine.hf_repo.deleted'); send(200, r); return true; }
+  if (req.method === 'POST' && ep === '/hf-repos/expose') { requireHfRepos(); const b = await body(req); if (b.confirm !== true) throw bad('Confirm exposing model file to the AI Engine'); if (!b.repoId || !b.filename) throw bad('Repository id and filename required'); const r = await hfRepos.exposeModel(b.repoId, b.filename); await audit('ai_engine.hf_repo.model_exposed'); send(200, r); return true; }
   if (req.method === 'GET' && ep === '/service') { send(200, await aiEngine.serviceStatus()); return true; }
   if (req.method === 'POST' && ep === '/service') { const b = await body(req); if (b.confirm !== true) throw bad('Confirm the CP-LGB service operation'); const r = await aiEngine.serviceAction(b.action); await audit('ai_engine.service.' + b.action); send(200, r); return true; }
   if (req.method === 'POST' && ep === '/install') { const b = await body(req); if (b.confirm !== true) throw bad('Confirm CP-LGB service installation'); await audit('ai_engine.install'); send(202, jobs.start('Install CP-LGB AI Engine Service', log => aiEngine.installService(log))); return true; }

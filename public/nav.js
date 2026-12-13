@@ -3,9 +3,9 @@
 // Loaded before app.js; exposes globals used by the app boot sequence.
 // ==========================================================================
 // Collapsible navigation tree: main menus + submenus, grouped sections.
-// State persists in localStorage; navigating into a section always expands it.
+// All branches start collapsed and open only through explicit user controls.
 // ==========================================================================
-const NAV_TREE_KEY='panel-nav-tree';
+const NAV_TREE_KEY='panel-nav-tree-manual';
 const NAV_CHEV='<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 function navJSON(key){try{const v=JSON.parse(localStorage.getItem(key));return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch{return{}}}
 function navSave(key,value){try{localStorage.setItem(key,JSON.stringify(value))}catch{}}
@@ -32,23 +32,29 @@ function initNavTree(){
     link.appendChild(chev);
   });
 
-  const collapsed=()=>navJSON(NAV_TREE_KEY);
+  // Keyboard and chevron controls share the persisted visibility state.
+  nav.addEventListener('keydown',e=>{
+    if(!['ArrowRight','ArrowLeft'].includes(e.key))return;
+    const link=e.target.closest('.nav-link[aria-controls]');
+    if(!link)return;
+    e.preventDefault();
+    toggleSubnav(link.dataset.view,e.key==='ArrowRight');
+  });
 
-  // Chevron click: toggle submenu open/closed state (persisted).
   nav.addEventListener('click',e=>{
-    const chev=e.target.closest('.nav-tree-toggle');
-    if(chev){e.preventDefault();e.stopPropagation();toggleSubnav(chev.dataset.for);return;}
+    const link=e.target.closest('.nav-link[aria-controls]');
+    if(link){e.preventDefault();e.stopPropagation();toggleSubnav(link.dataset.view);}
   },true);
 
-  // Keep submenus open for the currently active view.
-  const col=collapsed();
+  // Reloading or deep-linking never automatically opens a branch.
+  navSave(NAV_TREE_KEY,{});
   const subs=nav.querySelectorAll('[class$="-subnav"]');
   subs.forEach(sub=>{
     const view=sub.className.match(/([a-z-]+)-subnav/);
     if(!view)return;
     const v=view[1];
     const link=parentLinkFor(v);if(!link)return;
-    const show=!col[v];
+    const show=false;
     sub.classList.toggle('nav-open',show);
     sub.classList.toggle('nav-closed',!show);
     link.setAttribute('aria-expanded',show?'true':'false');
@@ -57,9 +63,8 @@ function initNavTree(){
 
 
 function toggleSubnav(view,force){
-  const col=collapsed();
-  const isCol=col[view]===true;
-  const next=typeof force==='boolean'?force:!isCol;
+  const col=navJSON(NAV_TREE_KEY);
+  const next=typeof force==='boolean'?force:col[view]!==true;
   if(next)col[view]=true;else delete col[view];
   navSave(NAV_TREE_KEY,col);
   const sub=document.getElementById(`subnav-${view}`);
@@ -74,7 +79,7 @@ function initRailFlyouts(){
   const nav=document.querySelector('#sidebar nav');
   if(!nav||nav.dataset.flyoutsReady)return;
   nav.dataset.flyoutsReady='1';
-  const subOf=g=>g.querySelector('[class$="-subnav"]');
+  const subOf=g=>g.querySelector('[class*="-subnav"]');
   const place=g=>{
     const sub=subOf(g);if(!sub)return;
     const r=g.getBoundingClientRect();
@@ -84,12 +89,8 @@ function initRailFlyouts(){
     sub.style.left=(r.right+10)+'px';
   };
   let active=null;
-  const clear=g=>{const sub=subOf(g);if(sub){sub.style.position='';sub.style.top='';sub.style.left='';}if(active===g)active=null;};
   const rail=()=>document.body.classList.contains('nav-compact')||document.body.classList.contains('sidebar-collapsed');
-  nav.addEventListener('mouseover',e=>{if(!rail())return;const g=e.target.closest('.nav-item-group');if(g){active=g;place(g);}});
-  nav.addEventListener('mouseout',e=>{const g=e.target.closest('.nav-item-group');if(g&&!g.contains(e.relatedTarget))clear(g);});
-  nav.addEventListener('focusin',e=>{if(!rail())return;const g=e.target.closest('.nav-item-group');if(g){active=g;place(g);}});
-  nav.addEventListener('focusout',e=>{const g=e.target.closest('.nav-item-group');if(g&&!g.contains(e.relatedTarget))clear(g);});
+  nav.addEventListener('click',e=>{if(!rail())return;const g=e.target.closest('.nav-item-group');if(g){active=g;place(g);}},true);
   const reposition=()=>{if(active&&rail())place(active);};
   window.addEventListener('resize',reposition);
   document.querySelector('#sidebar').addEventListener('scroll',reposition,{passive:true});

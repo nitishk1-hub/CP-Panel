@@ -32,23 +32,8 @@ for (const c of containers) {
   )
     throw Error("SSO ownership is ambiguous; unrelated deployment preserved");
 }
-const vaultIds = (
-  await docker(["ps", "-aq", "--filter", "name=^/server-panel-vault$"])
-).trim();
-let vault = null;
-if (vaultIds) {
-  if (!/^[a-f0-9]{12,64}$/.test(vaultIds))
-    throw Error("Ambiguous Vault container");
-  vault = JSON.parse(await docker(["inspect", vaultIds]))[0];
-  if (
-    vault.Config?.Labels?.["org.server-panel.security"] !== "vault" ||
-    vault.Config.Labels["org.server-panel.directory"] !==
-      path.join(dataDir, "vault")
-  )
-    throw Error("Vault ownership mismatch; preserved");
-}
 // Preflight every identity before stopping any service. Never remove data volumes.
-for (const c of [...containers, ...(vault ? [vault] : [])]) {
+for (const c of containers) {
   for (const mount of c.Mounts || [])
     if (mount.Type === "volume") preserved.push(mount.Name);
   if (c.State.Running) await docker(["stop", "--timeout", "45", c.Id]);
@@ -69,7 +54,7 @@ const networkNames = (
   .trim()
   .split("\n")
   .filter(Boolean);
-networkNames.push("server-panel-vault");
+
 for (const name of [...new Set(networkNames)]) {
   let n;
   try {
@@ -78,14 +63,12 @@ for (const name of [...new Set(networkNames)]) {
     continue;
   }
   const owner =
-    n.Labels?.["com.docker.compose.project"] === "server-panel-sso" ||
-    (name === "server-panel-vault" &&
-      n.Labels?.["org.server-panel.security"] === "vault");
+    n.Labels?.["com.docker.compose.project"] === "server-panel-sso";
   if (!owner || Object.keys(n.Containers || {}).length) continue;
   await docker(["network", "rm", name]);
 }
 await fs.mkdir(archive, { recursive: true, mode: 0o700 });
-for (const name of ["hosted-sso", "vault", "sso.json"]) {
+for (const name of ["hosted-sso", "sso.json"]) {
   const from = path.join(dataDir, name);
   const st = await fs.lstat(from).catch(() => null);
   if (!st) continue;

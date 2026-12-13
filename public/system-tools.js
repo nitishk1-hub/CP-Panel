@@ -1,5 +1,16 @@
 let systemToolCleanup=null,fileDirectory='.',editorHandle=null;
 function disposeSystemTools(){if(systemToolCleanup){systemToolCleanup();systemToolCleanup=null;}}
+function terminalSuggestedCommand(answer) {
+ const text=String(answer||'');
+ const fence=/```(?:bash|sh|shell)?[ \t]*\r?\n([\s\S]*?)```/i.exec(text);
+ const command=(fence?fence[1]:/(?:^|[^`])`([^`\r\n]+)`(?!`)/.exec(text)?.[1]||'').trim();
+ return command&&!/[\r\n]/.test(command)?command:null;
+}
+function terminalResizeFonts(sessions,current,delta) {
+ const next=Math.max(10,Math.min(24,(Number(current)||14)+delta));
+ sessions.forEach(s=>s.widget.setFontSize(next));
+ return next;
+}
 async function terminalPage(){
  const target=$('#system-content');
  let savedTheme='cyberdark',savedCursor='block',savedFont=14,customSnippets=[];
@@ -7,7 +18,8 @@ async function terminalPage(){
   savedTheme=localStorage.getItem('panel-term-theme')||'cyberdark';
   savedCursor=localStorage.getItem('panel-term-cursor')||'block';
   savedFont=Number(localStorage.getItem('panel-term-font'))||14;
-  customSnippets=JSON.parse(localStorage.getItem('panel-term-snippets')||'[]');
+  const storedSnippets=JSON.parse(localStorage.getItem('panel-term-snippets')||'[]');
+  customSnippets=Array.isArray(storedSnippets)?storedSnippets.filter(s=>s&&typeof s.title==='string'&&typeof s.cmd==='string'):[];
  }catch{}
  const defaultRunbooks=[
   {cat:'Process & Load',title:'Interactive Process Viewer',cmd:'htop || top'},
@@ -93,6 +105,15 @@ async function terminalPage(){
 
  let sessions=[],activeId=null,splitMode=false,broadcastMode=false,disposed=false,seq=1;
  const panesEl=$('#term-panes'),tabsEl=$('#term-tabs');
+ tabsEl.addEventListener('keydown',e=>{
+  if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)||!e.target.closest('[role=tab]'))return;
+  e.preventDefault();
+  const index=sessions.findIndex(s=>s.id===activeId);
+  const next=e.key==='Home'?0:e.key==='End'?sessions.length-1:(index+(e.key==='ArrowRight'?1:-1)+sessions.length)%sessions.length;
+  if(!sessions[next])return;
+  activeId=sessions[next].id;renderTabsAndPanes();
+  $('#term-session-tab-'+activeId)?.focus();
+ });
 
  function closePopovers(){
   const tm=$('#term-target-menu'),sp=$('#term-settings-popover');
@@ -128,7 +149,7 @@ async function terminalPage(){
   if(disposed)return;
   const vis=visibleSessions();
   const visIds=new Set(vis.map(v=>v.id));
-  tabsEl.innerHTML=sessions.map(s=>`<div class="term-tab ${s.id===activeId?'active':''} ${visIds.has(s.id)&&splitMode&&s.id!==activeId?'split-peer':''}" data-tab-id="${s.id}"><span class="term-tab-dot ${s.connected?'online':''}"></span><button type="button" class="term-tab-select" data-select-id="${s.id}">${esc(s.title)}</button>${sessions.length>1?`<button type="button" class="term-tab-close" data-close-id="${s.id}" title="Close session">✕</button>`:''}</div>`).join('');
+  tabsEl.innerHTML=sessions.map(s=>`<div class="term-tab ${s.id===activeId?'active':''} ${visIds.has(s.id)&&splitMode&&s.id!==activeId?'split-peer':''}" data-tab-id="${s.id}"><span class="term-tab-dot ${s.connected?'online':''}"></span><button type="button" role="tab" id="term-session-tab-${s.id}" aria-controls="term-session-pane-${s.id}" aria-selected="${s.id===activeId}" tabindex="${s.id===activeId?0:-1}" class="term-tab-select" data-select-id="${s.id}">${esc(s.title)}</button>${sessions.length>1?`<button type="button" class="term-tab-close" data-close-id="${s.id}" title="Close session">✕</button>`:''}</div>`).join('');
   panesEl.classList.toggle('is-split',splitMode&&vis.length>1);
   sessions.forEach(s=>{
    const isVis=visIds.has(s.id);
@@ -186,6 +207,9 @@ async function terminalPage(){
   const id=seq++;
   const paneEl=document.createElement('div');
   paneEl.className='term-pane';
+  paneEl.id='term-session-pane-'+id;
+  paneEl.setAttribute('role','tabpanel');
+  paneEl.setAttribute('aria-labelledby','term-session-tab-'+id);
   paneEl.onmousedown=()=>{if(activeId!==id){activeId=id;renderTabsAndPanes();}};
   panesEl.appendChild(paneEl);
   const widget=PanelTools.terminal(paneEl,{theme:savedTheme,cursorStyle:savedCursor,fontSize:savedFont});
@@ -314,8 +338,9 @@ async function terminalPage(){
   sug.hidden=false;
   sug.innerHTML='<span class="muted">Synthesizing shell command…</span>';
   const r=await post('/api/grafana/ai',{prompt:`Provide a single safe Linux bash one-liner command for Ubuntu server administration to accomplish: "${q}". Include the command inside backticks.`,confirm:true});
-  const match=/`([^`\n]+)`/.exec(r.answer);
-  const cmd=match?match[1]:q;
+  if(disposed||!sug.isConnected)return;
+  const cmd=terminalSuggestedCommand(r.answer);
+  if(!cmd){sug.textContent='No single-line command was returned. Refine your request and try again.';return;}
   sug.innerHTML=`<div class="term-ai-card"><div><strong>AI Suggested Command:</strong><code>${esc(cmd)}</code><p class="field-help">${esc(r.answer)}</p></div><div class="row-actions"><button type="button" id="term-ai-run" class="button primary small">${icon('play')}Run in Terminal</button></div></div>`;
   bind('term-ai-run',()=>{$('#term-palette-overlay').hidden=true;sendToActive(cmd,true);});
  });
@@ -361,7 +386,7 @@ async function terminalPage(){
   try{localStorage.setItem('panel-term-cursor',savedCursor);}catch{}
  };
  const changeFont=delta=>{
-  sessions.forEach(s=>{savedFont=s.widget.setFontSize(savedFont+delta);});
+  savedFont=terminalResizeFonts(sessions,savedFont,delta);
   if($('#term-font-label'))$('#term-font-label').textContent=savedFont+'px';
   updateFooter();
   try{localStorage.setItem('panel-term-font',String(savedFont));}catch{}

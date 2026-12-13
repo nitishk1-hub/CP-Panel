@@ -4,7 +4,7 @@ import {authorizeAI} from '../src/ai-access.mjs';
 
 test('AI credentials cannot read sensitive audit/timeline/notification endpoints', () => {
   const conn = {scopes: ['read','manage']};
-  for (const p of ['/api/audit','/api/audit/verify','/api/audit/export','/api/timeline','/api/notifications/config','/api/notifications/history','/api/operations/secrets']) {
+  for (const p of ['/api/audit','/api/audit/verify','/api/audit/export','/api/timeline','/api/notifications/config','/api/notifications/history']) {
     assert.throws(() => authorizeAI(conn, 'GET', p), /requires a signed-in person|not permitted/);
   }
   // normal read endpoint remains allowed

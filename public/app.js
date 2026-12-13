@@ -425,9 +425,13 @@ function recentAuthentication(mfaEnabled){
 
 /* --- Phase 1-5 Strategic Extensions: App Store, Cloud Backups, Crontab & AI Assistant --- */
 async function appStorePanel(){
-  $('#docker-panel').innerHTML='<div class="loading-state">Loading application catalog…</div>';
+  const requestGeneration=generation;
+  const target=$('#docker-panel');
+  if(!target)return;
+  target.innerHTML='<div class="loading-state">Loading application catalog…</div>';
   try{
     const apps=await api('/api/apps/catalog');
+    if(requestGeneration!==generation||!target.isConnected)return;
     if(!apps||!apps.length){
       $('#docker-panel').innerHTML=empty('No applications available','Unable to read application catalog.','docker');
       return;
@@ -442,7 +446,7 @@ async function appStorePanel(){
       ${apps.map(a=>`
         <div class="app-card" data-app="${esc(a.id)}">
           <div class="app-card-head">
-            <div class="app-icon">${a.icon||'📦'}</div>
+            <div class="app-icon">${esc(a.icon||'📦')}</div>
             <div class="app-title-group">
               <h3>${esc(a.name)}</h3>
               <small class="muted">${esc(a.category)} · Port ${a.defaultPort}</small>
@@ -466,7 +470,8 @@ async function appStorePanel(){
       });
     });
   }catch(e){
-    $('#docker-panel').innerHTML=empty('Catalog unavailable',e.message,'docker');
+    if(requestGeneration!==generation||!target.isConnected)return;
+    target.innerHTML=empty('Catalog unavailable',e.message,'docker');
   }
 }
 
@@ -2269,7 +2274,7 @@ function initCommandPalette(){
       dyn.push({group:'Git Repositories',title:r.fullName||r.name,sub:r.mirror?'GitHub mirror':'Local Gitea repo',run:()=>route('git')});
     }
     for(const u of (up.items||[]).slice(0,15)){
-      dyn.push({group:'Uptime Probes',title:u.name,sub:`${u.lastStatus.toUpperCase()} · ${u.target}`,run:()=>{monitoringCategory='uptime';route('monitoring');}});
+      dyn.push({group:'Uptime Probes',title:u.name,sub:`${String(u.lastStatus||'unknown').toUpperCase()} · ${u.target}`,run:()=>{monitoringCategory='uptime';route('monitoring');}});
     }
     liveCache=dyn;
     liveStamp=Date.now();

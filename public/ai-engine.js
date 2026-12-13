@@ -1,4 +1,6 @@
 let aiEngineTab = 'overview';
+let aiModelsTab = 'local';
+let hfSearchCache = {q: '', results: null, offline: false, reason: null, mirrored: {}, selected: []};
 
 function aiFmtBytes(v) {
   if (v === null || v === undefined || !Number.isFinite(v)) return 'N/A';
@@ -14,6 +16,15 @@ function aiFmtUptime(secs) {
   if (secs === null || secs === undefined) return 'N/A';
   const d = Math.floor(secs / 86400), h = Math.floor((secs % 86400) / 3600), m = Math.floor((secs % 3600) / 60);
   return d ? `${d}d ${h}h ${m}m` : h ? `${h}h ${m}m` : `${m}m ${secs % 60}s`;
+}
+function aiFmtAgo(iso) {
+  if (!iso) return 'never';
+  const s = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
+  if (!Number.isFinite(s) || s < 0) return 'unknown';
+  if (s < 60) return 'just now';
+  if (s < 3600) return Math.floor(s / 60) + 'm ago';
+  if (s < 86400) return Math.floor(s / 3600) + 'h ago';
+  return Math.floor(s / 86400) + 'd ago';
 }
 function aiOfflineBanner(svc, detail = '') {
   const notInstalled = svc && !svc.installed;
@@ -222,20 +233,48 @@ async function aiEngineOverview(id) {
 
 // 2. MODELS
 async function aiEngineModels(id) {
-  let d;
+  let d = null, gatewayError = null;
   try {
     d = await api('/api/ai-engine/models');
   } catch (e) {
-    const svc = await api('/api/ai-engine/service').catch(() => ({}));
-    content.innerHTML = aiOfflineBanner(svc, e.message);
-    bindAiOfflineBanner();
-    return;
+    gatewayError = e;
   }
+  const [hfStatus, hfCatalog] = await Promise.all([
+    api('/api/ai-engine/hf-repos/status').catch(() => null),
+    api('/api/ai-engine/hf-repos/catalog').catch(() => null)
+  ]);
   if (id !== generation) return;
+  if (!d) {
+    const svc = await api('/api/ai-engine/service').catch(() => ({}));
+    if (id !== generation) return;
+    d = {storage_dir: hfCatalog?.modelDir || '—', models: [], downloads: [], active_model: null, _offlineSvc: svc};
+  }
   const models = d.models || [];
   const downloads = d.downloads || [];
+  const hfRepos = hfCatalog?.repos || [];
+  const hfCached = (hfCatalog?.cachedRepos || []).filter(c => !c.alreadyMirrored);
+  const hfOffline = !hfStatus || hfStatus.offlineMode || !hfStatus.online;
+  const hfDrives = hfStatus?.drives || [];
+  let hfDriveMount = hfDrives.find(dv => dv.isDefault)?.mountPoint || hfDrives.find(dv => dv.selectable)?.mountPoint || '';
+  let hfDriveSub = 'cp-panel-hf-repos';
+  try {
+    const savedMount = localStorage.getItem('cp-panel-hf-drive');
+    const savedSub = localStorage.getItem('cp-panel-hf-drive-sub');
+    if (savedMount && hfDrives.some(dv => dv.mountPoint === savedMount && dv.selectable)) hfDriveMount = savedMount;
+    if (savedSub) hfDriveSub = savedSub;
+  } catch {}
+  const hfStorageBase = () => {
+    if (!hfDriveMount) return null;
+    const clean = String(hfDriveSub || '').trim().replace(/^\/+|\/+$/g, '').split('/').filter(p => p && p !== '.' && p !== '..').join('/');
+    return hfDriveMount.replace(/\/+$/, '') + (clean ? '/' + clean : '');
+  };
+  try {
+    const savedTab = localStorage.getItem('cp-panel-models-tab');
+    if (savedTab === 'hf' || savedTab === 'local') aiModelsTab = savedTab;
+  } catch {}
 
   content.innerHTML = `
+    ${gatewayError ? aiOfflineBanner(d._offlineSvc || {}, gatewayError.message) : ''}
     <div class="system-status-strip">
       <div><span>Managed Model Directory</span><strong><code>${esc(d.storage_dir)}</code></strong></div>
       <div><span>Discovered GGUF Models</span><strong>${models.length}</strong></div>
@@ -243,12 +282,19 @@ async function aiEngineModels(id) {
       <div><span>Active Downloads</span><strong>${downloads.filter(x => x.status === 'downloading' || x.status === 'verifying').length}</strong></div>
     </div>
 
-    <div class="card management-card">
+    <div class="row-actions u-mb-12" role="tablist" aria-label="Model source">
+      <button type="button" id="ai-models-tab-local" role="tab" aria-selected="${aiModelsTab === 'local'}" class="button ${aiModelsTab === 'local' ? 'primary' : 'secondary'} small">${icon('layers')} Local GGUF Models (${models.length})</button>
+      <button type="button" id="ai-models-tab-hf" role="tab" aria-selected="${aiModelsTab === 'hf'}" class="button ${aiModelsTab === 'hf' ? 'primary' : 'secondary'} small">${icon('download')} Hugging Face Repos (${hfRepos.length})</button>
+      ${hfCached.length ? `<span class="muted tiny">${hfCached.length} repo(s) in HF cache ready to import</span>` : ''}
+    </div>
+    ${aiModelsTab === 'hf' && !hfCatalog ? '<div class="notice warning u-mb-12">Hugging Face repositories unavailable (status check failed). Local GGUF models still work.</div>' : ''}
+
+    ${aiModelsTab === 'local' ? `<div class="card management-card">
       <div class="toolbar">
         <div class="section-table-heading"><h2>Local GGUF Model Registry</h2><span class="count-inline">${models.length} models</span></div>
         <div class="row-actions">
-          ${button('ai-models-unload', 'Unload All Workers', 'stop', 'secondary small')}
-          ${button('ai-models-download-open', 'Download GGUF Model', 'download', 'primary small')}
+          ${gatewayError ? '' : button('ai-models-unload', 'Unload All Workers', 'stop', 'secondary small')}
+          ${gatewayError ? '' : button('ai-models-download-open', 'Download GGUF Model', 'download', 'primary small')}
         </div>
       </div>
       <div class="table-wrap">
@@ -270,16 +316,54 @@ async function aiEngineModels(id) {
         </table>
       </div>
       <div class="table-footer"><span>All model paths are strictly confined to managed storage. Symlinks and path traversal are blocked.</span><span>Active models cannot be deleted.</span></div>
-    </div>
+    </div>` : ''}
 
-    ${downloads.length ? `<div class="card management-card">
+    ${hfCatalog && aiModelsTab === 'hf' ? `<div class="card management-card">
+      <div class="toolbar">
+        <div class="section-table-heading"><h2>Hugging Face Repositories</h2><span class="count-inline">${hfRepos.length} mirrored</span> ${hfStatus ? pill(hfOffline ? 'Offline · local mirror only' : 'Hub online', hfOffline ? 'amber' : 'green') : ''}</div>
+        <div class="row-actions">
+          ${button('hf-open-search', 'Add Repository', 'plus', 'primary small')}
+          ${hfCached.length ? button('hf-open-import', 'Import from Cache', 'download', 'secondary small') : ''}
+          <button type="button" id="hf-sync-selected" class="button secondary small" disabled>Sync Selected (0)</button>
+          ${button('hf-sync-all', 'Sync All', 'refresh', 'secondary small')}
+          ${button('hf-check-all', 'Check Sync', 'check', 'secondary small')}
+          ${button('hf-open-storage', 'Storage & Token', 'server', 'secondary small')}
+        </div>
+      </div>
+      <div class="card-pad">
+        <p class="field-help u-m-0">Stored in <code>${esc(hfStorageBase() || hfCatalog.mirrorDir)}</code> · ${hfRepos.length} repo(s) · ${aiFmtBytes(hfRepos.reduce((s, r) => s + (r.totalBytes || 0), 0))} on disk · Token ${hfStatus?.hasToken ? esc(hfStatus.tokenSource === 'panel' ? 'in panel' : 'via environment') : 'not set (public only)'} <button type="button" class="text-button hf-open-storage">Change settings ${icon('arrow')}</button></p>
+        ${hfOffline && hfStatus?.reason ? `<div class="notice warning u-mt-10">Hugging Face unavailable (${esc(hfStatus.reason)}). Mirrored repositories below remain fully usable locally; inference is unaffected.</div>` : ''}
+      </div>
+      <div class="table-wrap"><table class="management-table">
+        <thead><tr><th></th><th>REPOSITORY</th><th>SIZE</th><th>LAST SYNC</th><th class="actions-column">ACTIONS</th></tr></thead>
+        <tbody>
+          ${hfRepos.map(r => `<tr>
+            <td><input type="checkbox" class="hf-repo-check" value="${esc(r.repoId)}" aria-label="Select ${esc(r.repoId)} for batch sync"></td>
+            <td><div class="table-name"><span class="table-icon">${icon('layers')}</span><span><strong>${esc(r.repoId)}</strong> ${pill(r.source === 'cache' ? 'Cached import' : 'Hub mirror', r.source === 'cache' ? 'blue' : 'green')} ${r.syncStatus === 'mirroring' ? pill('Downloading…', 'blue') : r.syncStatus === 'failed' ? pill('Failed — Sync to resume', 'red') : ''}<small>${esc(r.commitSha ? r.commitSha.slice(0, 10) : r.revision || 'main')} · ${r.files.length}${r.expectedFiles && r.expectedFiles !== r.files.length ? '/' + r.expectedFiles : ''} files · ${esc((r.mirrorBase || '').replace(/\/cp-panel-hf-repos$/, '') || 'default drive')}</small></span></div></td>
+            <td>${aiFmtBytes(r.totalBytes)}${r.syncStatus === 'mirroring' && r.expectedBytes ? `<div class="meter"><div class="meter-fill" data-meter-pct="${Math.min(100, Math.round((r.totalBytes / r.expectedBytes) * 100))}"></div></div><small>${Math.min(100, Math.round((r.totalBytes / r.expectedBytes) * 100))}% of ${aiFmtBytes(r.expectedBytes)}</small>` : r.syncStatus === 'failed' && r.lastError ? `<small class="u-text-red">${esc(r.lastError.slice(0, 120))}</small>` : ''}</td>
+            <td>${r.lastSyncAt ? esc(aiFmtAgo(r.lastSyncAt)) : 'Never'}<small>${esc(r.lastSyncStatus || '')}</small></td>
+            <td class="actions-column"><div class="row-actions">
+              <button type="button" class="icon-button hf-repo-files" data-repo="${esc(r.repoId)}" title="Browse files" aria-label="Browse files in ${esc(r.repoId)}">${icon('folder')}</button>
+              <button type="button" class="icon-button hf-repo-sync" data-repo="${esc(r.repoId)}" data-base="${esc(r.mirrorBase || '')}" title="Sync repository" aria-label="Sync ${esc(r.repoId)}">${icon('refresh')}</button>
+              <button type="button" class="icon-button danger hf-repo-delete" data-repo="${esc(r.repoId)}" title="Delete local mirror" aria-label="Delete local mirror of ${esc(r.repoId)}">${icon('trash')}</button>
+            </div></td>
+          </tr>`).join('') || `<tr><td colspan="5">${empty('No repositories mirrored yet', 'Use Search Hub or Mirror by ID to add your first repository backup.', 'layers')}</td></tr>`}
+        </tbody>
+      </table></div>
+      ${hfCached.length ? `<div class="table-footer"><span>${hfCached.length} repo(s) ready in the local HF cache (${esc(hfCatalog.cacheDir)}) — no network needed.</span><button type="button" class="text-button hf-open-import">Import from Cache ${icon('arrow')}</button></div>` : ''}
+    </div>` : ''}
+
+    ${aiModelsTab === 'local' && downloads.length ? `<div class="card management-card">
       <div class="toolbar"><div class="section-table-heading"><h2>Model Download Queue</h2><span class="count-inline">${downloads.length}</span></div>${button('ai-dl-refresh', 'Refresh', 'refresh', 'secondary small')}</div>
       <div class="table-wrap"><table class="management-table"><thead><tr><th>FILENAME</th><th>STATUS</th><th>PROGRESS</th><th>CHECKSUM / ERROR</th></tr></thead><tbody>
         ${downloads.map(j => `<tr><td><strong>${esc(j.filename)}</strong><small>${esc(j.url)}</small></td><td>${pill(j.status, j.status === 'completed' ? 'green' : j.status === 'failed' ? 'red' : 'blue')}</td><td>${aiFmtBytes(j.bytes_downloaded)}${j.total_bytes ? ' / ' + aiFmtBytes(j.total_bytes) : ''}${j.progress_percent !== null ? ` (${j.progress_percent}%)` : ''}</td><td>${j.error ? `<span class="u-text-red">${esc(j.error)}</span>` : j.actual_sha256 ? `<code class="mono">${esc(j.actual_sha256.slice(0, 16))}…</code>` : 'Pending'}</td></tr>`).join('')}
       </tbody></table></div>
     </div>` : ''}
   `;
+  $$('[data-meter-pct]').forEach(el => { el.style.width = `${el.dataset.meterPct || 0}%`; });
 
+  bind('ai-models-tab-local', () => { aiModelsTab = 'local'; try { localStorage.setItem('cp-panel-models-tab', 'local'); } catch {} aiEngineModels(generation); });
+  bind('ai-models-tab-hf', () => { aiModelsTab = 'hf'; try { localStorage.setItem('cp-panel-models-tab', 'hf'); } catch {} aiEngineModels(generation); });
   bind('ai-models-unload', async () => {
     if (!await confirmOperation('Unload all workers?', 'Stops all active inference workers and releases RAM/VRAM until a model is activated again.', 'Unload')) return;
     await post('/api/ai-engine/models/unload', {confirm: true});
@@ -323,6 +407,283 @@ async function aiEngineModels(id) {
     notify(`Deleted ${fn}.`);
     await aiEngineModels(generation);
   }));
+
+  if (gatewayError) bindAiOfflineBanner();
+  if (hfCatalog) {
+    const hfOpenStorage = () => {
+      openModal('Storage & Token', `<div class="modal-body">
+        <form id="hf-storage-form">
+          <div class="form-grid">
+            <label>Storage drive<select id="hf-drive" aria-label="Storage drive for mirrored repositories">
+              ${hfDrives.map(dv => `<option value="${esc(dv.mountPoint)}" ${dv.mountPoint === hfDriveMount ? 'selected' : ''} ${dv.selectable ? '' : 'disabled'}>${esc(dv.mountPoint)} · ${esc(dv.fstype)}${dv.freeBytes !== null ? ' · ' + aiFmtBytes(dv.freeBytes) + ' free / ' + aiFmtBytes(dv.totalBytes) : ''}${dv.isDefault ? ' · default' : ''}${dv.selectable ? '' : ' · unavailable'}</option>`).join('') || '<option value="">No drives detected</option>'}
+            </select></label>
+            <label>Subfolder on drive<input id="hf-drive-sub" value="${esc(hfDriveSub)}"></label>
+          </div>
+          <p class="field-help">New mirrors are stored under <code id="hf-storage-preview">${esc(hfStorageBase() || '—')}</code>. Repos already mirrored stay on their current drive. Free space is checked before downloading.</p>
+          <p class="form-error" role="alert"></p>
+          <div class="form-actions"><button type="submit" class="button primary small">Apply Storage Settings</button></div>
+        </form>
+        <form id="hf-token-form" class="u-mt-16">
+          <label>Hugging Face access token<input id="hf-token-input" type="password" autocomplete="off" placeholder="hf_… — only needed for gated/private repos"></label>
+          <p class="field-help">Public repos download with no token. Stored owner-only on this server; never shown again. Status: <strong>${hfStatus?.hasToken ? esc(hfStatus.tokenSource === 'panel' ? 'Configured in panel' : 'Configured via environment') : 'Not set'}</strong></p>
+          <p class="form-error" role="alert"></p>
+          <div class="form-actions u-mt-8">
+            <button type="submit" class="button secondary small">Save Token</button>
+            ${hfStatus?.tokenSource === 'panel' ? button('hf-token-clear', 'Clear Saved Token', 'trash', 'secondary small') : ''}
+          </div>
+        </form>
+      </div>`);
+      const updPreview = () => {
+        const m = ($('#hf-drive')?.value || '').trim();
+        const s = ($('#hf-drive-sub')?.value || '').trim().replace(/^\/+|\/+$/g, '').split('/').filter(p => p && p !== '.' && p !== '..').join('/');
+        const el = $('#hf-storage-preview');
+        if (el) el.textContent = m ? m.replace(/\/+$/, '') + (s ? '/' + s : '') : '—';
+      };
+      $('#hf-drive')?.addEventListener('change', updPreview);
+      $('#hf-drive-sub')?.addEventListener('input', updPreview);
+      form('hf-storage-form', async () => {
+        hfDriveMount = $('#hf-drive').value;
+        hfDriveSub = $('#hf-drive-sub').value.trim() || 'cp-panel-hf-repos';
+        try { localStorage.setItem('cp-panel-hf-drive', hfDriveMount); localStorage.setItem('cp-panel-hf-drive-sub', hfDriveSub); } catch {}
+        modal.close();
+        notify('Storage settings updated: ' + (hfStorageBase() || hfDriveMount));
+        await aiEngineModels(generation);
+      });
+      form('hf-token-form', async () => {
+        const token = $('#hf-token-input').value.trim();
+        if (!token) throw new Error('Paste a token first');
+        await post('/api/ai-engine/hf-repos/token', {token, confirm: true});
+        modal.close();
+        notify('Hugging Face token saved.');
+        await aiEngineModels(generation);
+      });
+      bind('hf-token-clear', async () => {
+        if (!await confirmOperation('Clear saved token?', 'Removes the token stored in the panel. An environment token, if set, will be used instead.', 'Clear')) return;
+        await post('/api/ai-engine/hf-repos/token/clear', {confirm: true});
+        modal.close();
+        notify('Saved token cleared.');
+        await aiEngineModels(generation);
+      });
+    };
+    bind('hf-open-storage', hfOpenStorage);
+    $$('.hf-open-storage').forEach(b => b.onclick = action(async () => hfOpenStorage()));
+    const hfConfirmMirror = async repoId => {
+      let detail = '';
+      try {
+        const info = await api('/api/ai-engine/hf-repos/repo?repo=' + encodeURIComponent(repoId));
+        const files = info.files || [];
+        const total = files.reduce((s, f) => s + (f.size || 0), 0);
+        const gguf = files.filter(f => f.path.toLowerCase().endsWith('.gguf')).length;
+        detail = 'Size: ~' + aiFmtBytes(total) + ' · ' + files.length + ' file(s) · ' + gguf + ' GGUF.';
+        if (!gguf) detail += ' Note: this repo has no .gguf files — CP-LGB cannot run it directly; mirroring only stores the files locally.';
+      } catch {}
+      return confirmOperation('Mirror repository?', 'Downloads ' + repoId + ' from Hugging Face into ' + (hfStorageBase() || 'the default mirror directory') + '. ' + detail + ' Progress and errors appear in Tasks; downloaded files appear here as they complete.', 'Mirror');
+    };
+    const hfOpenFiles = (repoId, files, sourceLabel, storageBaseForMirror = null) => {
+      const ggufCount = files.filter(f => f.path.toLowerCase().endsWith('.gguf')).length;
+      openModal('Repository Files · ' + repoId, `<div class="modal-body">
+        <p class="field-help">${esc(sourceLabel)} · ${files.length} file(s)${ggufCount ? ' · ' + ggufCount + ' GGUF' : ''}. Exposing a GGUF hardlinks/copies it into the AI Engine model directory so it can be activated like any local model.</p>
+        <div class="table-wrap"><table class="management-table"><thead><tr><th>FILE</th><th>SIZE</th><th>SHA-256</th><th class="actions-column">ACTIONS</th></tr></thead><tbody>
+        ${files.map(f => `<tr><td><strong>${esc(f.path)}</strong></td><td>${aiFmtBytes(f.size)}</td><td><code class="mono">${f.sha256 ? esc(f.sha256.slice(0, 12)) + '…' : '—'}</code></td><td class="actions-column"><div class="row-actions">
+          ${f.path.toLowerCase().endsWith('.gguf') ? `<button class="button primary small hf-file-expose" data-repo="${esc(repoId)}" data-file="${esc(f.path)}">Expose to AI Engine</button>` : ''}
+          <button class="button secondary small hf-file-mirror" data-repo="${esc(repoId)}" data-file="${esc(f.path)}">Mirror File</button>
+        </div></td></tr>`).join('') || '<tr><td colspan="4" class="u-empty-cell">No files.</td></tr>'}
+        </tbody></table></div>
+      </div>`);
+      $$('.hf-file-expose').forEach(b => b.onclick = action(async () => {
+        if (!await confirmOperation('Expose model file?', 'Makes ' + b.dataset.file + ' available in the AI Engine model registry (hardlink/copy from the local mirror).', 'Expose')) return;
+        await post('/api/ai-engine/hf-repos/expose', {repoId: b.dataset.repo, filename: b.dataset.file, confirm: true});
+        modal.close(); notify('Model exposed to the AI Engine registry.'); await aiEngineModels(generation);
+      }));
+      $$('.hf-file-mirror').forEach(b => b.onclick = action(async () => {
+        if (!await confirmOperation('Mirror file?', 'Downloads ' + b.dataset.file + ' from ' + b.dataset.repo + ' into the local mirror.', 'Mirror')) return;
+        await post('/api/ai-engine/hf-repos/sync', {repoId: b.dataset.repo, filenames: [b.dataset.file], ...(storageBaseForMirror ? {storageBase: storageBaseForMirror} : {}), confirm: true});
+        modal.close(); notify('Repository file mirror started in background.'); await aiEngineModels(generation);
+      }));
+    };
+    $$('.hf-repo-files').forEach(b => b.onclick = action(async () => {
+      const local = hfRepos.find(r => r.repoId === b.dataset.repo);
+      hfOpenFiles(b.dataset.repo, local?.files || [], 'Local mirror', local?.mirrorBase || null);
+    }));
+    $$('.hf-repo-sync').forEach(b => b.onclick = action(async () => {
+      if (!await confirmOperation('Sync repository?', 'Downloads any changed files for ' + b.dataset.repo + ' from Hugging Face into the local mirror. Already-current files are skipped.', 'Sync')) return;
+      await post('/api/ai-engine/hf-repos/sync', {repoId: b.dataset.repo, storageBase: b.dataset.base || null, confirm: true});
+      notify('Repository sync started in background.'); await aiEngineModels(generation);
+    }));
+    $$('.hf-repo-delete').forEach(b => b.onclick = action(async () => {
+      if (!await confirmOperation('Delete local mirror?', 'Permanently deletes the local mirror of ' + b.dataset.repo + ' (and files exposed from it to the AI Engine). The Hub copy is unaffected.', 'Delete')) return;
+      await post('/api/ai-engine/hf-repos/delete', {repoId: b.dataset.repo, confirm: true});
+      notify('Local mirror deleted.'); await aiEngineModels(generation);
+    }));
+    const hfOpenImport = () => {
+      openModal('Import from HF Cache', `<div class="modal-body">
+        <p class="field-help">Repositories already in the local HF cache at <code>${esc(hfCatalog.cacheDir)}</code> can be mirrored without network. Stored in <code>${esc(hfStorageBase() || hfCatalog.mirrorDir)}</code>.</p>
+        ${hfCached.length ? `<div class="table-wrap"><table class="management-table"><thead><tr><th>REPOSITORY</th><th>REVISION</th><th>FILES</th><th>SIZE</th><th class="actions-column">ACTIONS</th></tr></thead><tbody>
+        ${hfCached.map(c => `<tr><td><strong>${esc(c.repoId)}</strong></td><td>${esc(c.revision || 'main')}</td><td>${c.fileCount}</td><td>${aiFmtBytes(c.totalBytes)}</td><td class="actions-column"><button class="button primary small hf-import-one" data-repo="${esc(c.repoId)}">Import</button></td></tr>`).join('')}
+        </tbody></table></div>
+        <div class="form-actions u-mt-12"><button type="button" class="button secondary small" id="hf-import-all">Import All (${hfCached.length})</button></div>` : '<p class="muted">No unmirrored repositories found in the local HF cache.</p>'}
+      </div>`);
+      $$('.hf-import-one').forEach(b => b.onclick = action(async () => {
+        if (!await confirmOperation('Import repository?', 'Mirrors ' + b.dataset.repo + ' from the local HF cache. No network is used.', 'Import')) return;
+        await post('/api/ai-engine/hf-repos/import-cache', {repoId: b.dataset.repo, storageBase: hfStorageBase(), confirm: true});
+        modal.close(); notify('Cache import started in background.'); await aiEngineModels(generation);
+      }));
+      const importAll = $('#hf-import-all');
+      if (importAll) importAll.onclick = action(async () => {
+        if (!await confirmOperation('Import all cached repositories?', 'Mirrors every unmirrored repository found in the local HF cache. No network is used.', 'Import All')) return;
+        await post('/api/ai-engine/hf-repos/import-cache', {storageBase: hfStorageBase(), confirm: true});
+        modal.close(); notify('Cache import started in background.'); await aiEngineModels(generation);
+      });
+    };
+    bind('hf-open-import', hfOpenImport);
+    $$('.hf-open-import').forEach(b => b.onclick = action(async () => hfOpenImport()));
+    const updSyncSelBtn = () => {
+      const n = [...$$('.hf-repo-check')].filter(c => c.checked).length;
+      const btn = $('#hf-sync-selected');
+      if (btn) { btn.disabled = n === 0; btn.textContent = 'Sync Selected (' + n + ')'; }
+    };
+    $$('.hf-repo-check').forEach(c => c.addEventListener('change', updSyncSelBtn));
+    bind('hf-sync-selected', async () => {
+      const ids = [...$$('.hf-repo-check')].filter(c => c.checked).map(c => c.value);
+      if (!ids.length) { notify('Tick at least one mirrored repository first.'); return; }
+      if (!await confirmOperation('Sync selected repositories?', 'Syncs ' + ids.length + ' repositories on their current drives — up to 2 at a time.', 'Sync Selected')) return;
+      await post('/api/ai-engine/hf-repos/sync-many', {repoIds: ids, storageBase: null, confirm: true});
+      notify('Sync started for ' + ids.length + ' repositories in background.');
+      await aiEngineModels(generation);
+    });
+    bind('hf-sync-all', async () => {
+      if (!hfRepos.length) { notify('No mirrored repositories to sync yet.'); return; }
+      if (!await confirmOperation('Sync all repositories?', 'Checks every mirrored repository against Hugging Face and downloads changed files into the local mirrors.', 'Sync All')) return;
+      for (const r of hfRepos) await post('/api/ai-engine/hf-repos/sync', {repoId: r.repoId, storageBase: r.mirrorBase || null, confirm: true});
+      notify('Sync started for ' + hfRepos.length + ' repositories in background.');
+      await aiEngineModels(generation);
+    });
+    bind('hf-check-all', async () => {
+      const r = await api('/api/ai-engine/hf-repos/check');
+      openModal('Repository sync status', `<div class="modal-body">
+        ${r.offline ? '<div class="notice warning u-mb-12">Offline mode: sync state cannot be checked against the Hub; local mirrors remain usable.</div>' : ''}
+        <div class="table-wrap"><table class="management-table"><thead><tr><th>REPOSITORY</th><th>SYNC STATUS</th><th>CHANGED FILES</th></tr></thead><tbody>
+        ${(r.results || []).map(x => `<tr><td><strong>${esc(x.repoId)}</strong></td><td>${pill(x.status, x.status === 'up-to-date' ? 'green' : x.status === 'update-available' ? 'amber' : 'blue')}</td><td>${(x.changedFiles || []).length ? esc((x.changedFiles || []).slice(0, 3).join(', ')) + ((x.changedFiles || []).length > 3 ? '…' : '') : '—'}</td></tr>`).join('') || '<tr><td colspan="3" class="u-empty-cell">No mirrored repositories yet.</td></tr>'}
+        </tbody></table></div>
+      </div>`);
+    });
+    bind('hf-open-search', () => {
+      let searchDirty = false;
+      const hfInlineConfirm = (title, text, label) => new Promise(resolve => {
+        const zone = $('#hf-inline-confirm');
+        if (!zone) { resolve(false); return; }
+        zone.innerHTML = `<div class="notice warning"><strong>${esc(title)}</strong> ${esc(text)}<div class="form-actions u-mt-8"><button type="button" class="button primary small" id="hf-inline-go">${esc(label)}</button><button type="button" class="button secondary small" id="hf-inline-cancel">Cancel</button></div></div>`;
+        zone.hidden = false;
+        const done = v => { zone.hidden = true; zone.innerHTML = ''; resolve(v); };
+        $('#hf-inline-go').onclick = () => done(true);
+        $('#hf-inline-cancel').onclick = () => done(false);
+        $('#hf-inline-go')?.focus();
+      });
+      const hfConfirmMirrorInline = async repoId => {
+        let detail = '';
+        try {
+          const info = await api('/api/ai-engine/hf-repos/repo?repo=' + encodeURIComponent(repoId));
+          const files = info.files || [];
+          const total = files.reduce((s, f) => s + (f.size || 0), 0);
+          const gguf = files.filter(f => f.path.toLowerCase().endsWith('.gguf')).length;
+          detail = 'Size: ~' + aiFmtBytes(total) + ' · ' + files.length + ' file(s) · ' + gguf + ' GGUF.';
+          if (!gguf) detail += ' Note: no .gguf files — CP-LGB cannot run it directly.';
+        } catch {}
+        return hfInlineConfirm('Mirror repository?', 'Downloads ' + repoId + ' into ' + (hfStorageBase() || 'the default mirror directory') + '. ' + detail, 'Mirror');
+      };
+      const renderSearchResults = () => {
+        const box = $('#hf-search-results');
+        if (!box) return;
+        const results = hfSearchCache.results || [];
+        box.innerHTML = (hfSearchCache.offline ? `<div class="notice warning u-mb-12">Hub unavailable · showing local results (${esc(hfSearchCache.reason || 'offline')}).</div>` : '') +
+          '<div class="table-wrap"><table class="management-table"><thead><tr><th><input type="checkbox" id="hf-search-check-all" aria-label="Select all search results"></th><th>REPOSITORY</th><th>DOWNLOADS</th><th>LIKES</th><th>ACTIONS</th></tr></thead><tbody>' +
+          results.map(m => `<tr><td><input type="checkbox" class="hf-search-check" value="${esc(m.id)}" ${hfSearchCache.mirrored[m.id] ? 'disabled' : ''} ${hfSearchCache.selected.includes(m.id) ? 'checked' : ''} aria-label="Select ${esc(m.id)}"></td><td><strong>${esc(m.id)}</strong><small>${esc(m.pipelineTag || '')}</small></td><td>${m.downloads ?? '—'}</td><td>${m.likes ?? '—'}</td><td><div class="row-actions"><button type="button" class="button secondary small hf-search-files" data-repo="${esc(m.id)}">Files</button>${hfSearchCache.mirrored[m.id] ? '<span class="badge">Queued ✓</span>' : `<button type="button" class="button primary small hf-search-mirror" data-repo="${esc(m.id)}">Mirror</button>`}</div></td></tr>`).join('') +
+          (results.length ? '' : '<tr><td colspan="5" class="u-empty-cell">No repositories found.</td></tr>') + '</tbody></table></div>' +
+          (results.length ? '<div class="form-actions u-mt-8"><button type="button" class="button primary small" id="hf-search-mirror-selected" disabled>Mirror selected (0)</button></div>' : '');
+        const updSearchSel = () => {
+          hfSearchCache.selected = [...$$('.hf-search-check')].filter(c => c.checked).map(c => c.value);
+          const btn = $('#hf-search-mirror-selected');
+          if (btn) { btn.disabled = hfSearchCache.selected.length === 0; btn.textContent = 'Mirror selected (' + hfSearchCache.selected.length + ')'; }
+        };
+        $$('.hf-search-check').forEach(c => c.addEventListener('change', updSearchSel));
+        const searchAll = $('#hf-search-check-all');
+        if (searchAll) searchAll.addEventListener('change', () => { $$('.hf-search-check').forEach(c => { if (!c.disabled) c.checked = searchAll.checked; }); updSearchSel(); });
+        $$('.hf-search-files').forEach(b => b.onclick = action(async () => {
+          const info = await api('/api/ai-engine/hf-repos/repo?repo=' + encodeURIComponent(b.dataset.repo));
+          hfOpenFiles(b.dataset.repo, info.files || [], info.source === 'local' ? 'Local mirror (Hub unavailable)' : 'Hugging Face Hub', info.source === 'local' ? (hfRepos.find(r => r.repoId === b.dataset.repo)?.mirrorBase || null) : hfStorageBase());
+        }));
+        $$('.hf-search-mirror').forEach(b => b.onclick = action(async () => {
+          if (!await hfConfirmMirrorInline(b.dataset.repo)) return;
+          await post('/api/ai-engine/hf-repos/sync', {repoId: b.dataset.repo, storageBase: hfStorageBase(), confirm: true});
+          hfSearchCache.mirrored[b.dataset.repo] = true;
+          searchDirty = true;
+          renderSearchResults();
+          notify('Mirror started for ' + b.dataset.repo + ' — progress in Tasks; the repos list refreshes when you close this popup.');
+        }));
+        const selBtn = $('#hf-search-mirror-selected');
+        if (selBtn) selBtn.onclick = action(async () => {
+          const ids = [...hfSearchCache.selected];
+          if (!ids.length) return;
+          if (!await hfInlineConfirm('Mirror selected repositories?', 'Downloads ' + ids.length + ' repositories into ' + (hfStorageBase() || 'the default mirror directory') + ' — up to 2 at a time.', 'Mirror All')) return;
+          await post('/api/ai-engine/hf-repos/sync-many', {repoIds: ids, storageBase: hfStorageBase(), confirm: true});
+          ids.forEach(id => { hfSearchCache.mirrored[id] = true; });
+          hfSearchCache.selected = [];
+          searchDirty = true;
+          renderSearchResults();
+          notify(ids.length + ' repository mirrors started — progress in Tasks.');
+        });
+        updSearchSel();
+      };
+      openModal('Add Repositories', `<div class="modal-body">
+        <form id="hf-add-form">
+          <label>Repository ids — one or more, separated by spaces or commas<input id="hf-add-id" placeholder="owner/name · e.g. Qwen/Qwen2.5-1.5B-Instruct-GGUF"></label>
+          <div class="form-actions u-mt-8"><button type="submit" class="button primary small">${icon('download')}Mirror by ID</button></div>
+          <p class="form-error" role="alert"></p>
+        </form>
+        <div class="u-mt-16"><strong>…or search the Hub</strong></div>
+        <form id="hf-search-form" class="u-mt-8">
+          <label>Search Hugging Face (GGUF)<input id="hf-search-q" placeholder="e.g. qwen2.5 coder gguf" value="${esc(hfSearchCache.q || '')}"></label>
+          <div class="form-actions u-mt-8"><button type="submit" class="button secondary small">${icon('search')}Search Hub</button></div>
+        </form>
+        <div id="hf-search-results" class="u-mt-12"></div>
+        <div id="hf-inline-confirm" hidden></div>
+        <p class="field-help u-mt-12">Stored in <code>${esc(hfStorageBase() || hfCatalog.mirrorDir)}</code> — change drive/token under <strong>Storage &amp; Token</strong>. This popup stays open while you select; the repos list behind it refreshes when you close it. Full progress is in <strong>Tasks</strong>.</p>
+      </div>`);
+      if (hfSearchCache.results) renderSearchResults();
+      modal.addEventListener('close', () => { if (searchDirty) aiEngineModels(generation); }, {once: true});
+      form('hf-add-form', async () => {
+        const repoIds = $('#hf-add-id').value.split(/[\s,]+/).map(s => s.trim()).filter(Boolean);
+        if (!repoIds.length) return;
+        if (repoIds.length === 1) {
+          if (!await hfConfirmMirrorInline(repoIds[0])) return;
+          await post('/api/ai-engine/hf-repos/sync', {repoId: repoIds[0], storageBase: hfStorageBase(), confirm: true});
+          hfSearchCache.mirrored[repoIds[0]] = true;
+          notify('Mirror started for ' + repoIds[0] + ' — progress in Tasks.');
+        } else {
+          if (!await hfInlineConfirm('Mirror repositories?', 'Downloads ' + repoIds.length + ' repositories into ' + (hfStorageBase() || 'the default mirror directory') + ' — up to 2 at a time.', 'Mirror All')) return;
+          await post('/api/ai-engine/hf-repos/sync-many', {repoIds, storageBase: hfStorageBase(), confirm: true});
+          repoIds.forEach(id => { hfSearchCache.mirrored[id] = true; });
+          notify(repoIds.length + ' repository mirrors started — progress in Tasks.');
+        }
+        searchDirty = true;
+        $('#hf-add-id').value = '';
+        renderSearchResults();
+      });
+      form('hf-search-form', async () => {
+        const q = $('#hf-search-q').value.trim();
+        const box = $('#hf-search-results');
+        if (!box) return;
+        box.innerHTML = '<p class="muted">Searching Hugging Face…</p>';
+        const r = await api('/api/ai-engine/hf-repos/search?q=' + encodeURIComponent(q) + '&limit=25');
+        hfSearchCache = {q, results: r.results || [], offline: !!r.offline, reason: r.reason || null, mirrored: hfSearchCache.mirrored || {}, selected: []};
+        renderSearchResults();
+      });
+    });
+    if (hfRepos.some(r => r.syncStatus === 'mirroring')) {
+      try { clearInterval(poll); } catch {}
+      poll = setInterval(() => { if (!document.hidden && id === generation) aiEngineModels(id).catch(() => {}); }, 10000);
+    }
+  }
 }
 
 // 3. HARDWARE

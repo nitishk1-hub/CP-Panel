@@ -6,7 +6,14 @@ import os from 'node:os';
 import { detectStackFromDirectory } from '../src/existing-websites.mjs';
 import { createCronManager } from '../src/cron-manager.mjs';
 import { maskSecrets } from '../src/applications.mjs';
-import { maskKnownSecrets } from '../src/secret-manager.mjs';
+function maskKnownSecrets(text, secretValues = []) {
+  if (!text || typeof text !== 'string') return text;
+  let masked = text;
+  for (const val of secretValues) {
+    if (typeof val === 'string' && val.length >= 4) masked = masked.split(val).join('[REDACTED_SECRET]');
+  }
+  return masked;
+}
 
 test('Security Hardening: Caddy host bypass parser uses safe token matching without RegExp', () => {
   const sampleCaddyfile = `

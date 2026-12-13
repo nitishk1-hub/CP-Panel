@@ -1,7 +1,14 @@
 import fs from 'node:fs/promises';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {maskKnownSecrets} from './secret-manager.mjs';
+function maskKnownSecrets(text, secretValues = []) {
+  if (!text || typeof text !== 'string') return text;
+  let masked = text;
+  for (const val of secretValues) {
+    if (typeof val === 'string' && val.length >= 4) masked = masked.split(val).join('[REDACTED_SECRET]');
+  }
+  return masked;
+}
 
 const exec = promisify(execFile);
 

@@ -63,6 +63,9 @@ export GITEA_REPO="cyber/CP-Panel"                          # Gitea repo
 
 ## Command 3: Check (say: "check")
 
+**No nightly builds.** There is no scheduled/automatic nightly workflow. Releases are created only when the user explicitly asks the AI to release (Command 2). Never run or recreate a nightly build.
+
+
 **Behavior:** Runs tests + lint + source check only.
 
 ```

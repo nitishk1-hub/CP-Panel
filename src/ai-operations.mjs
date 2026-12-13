@@ -10,7 +10,6 @@ import {scanApplications} from './applications.mjs';
 
 // Export sub-modules for modular architecture
 export {handleProjectRead, handleProjectEdit} from './project-editor.mjs';
-export {handleSecrets} from './secret-manager.mjs';
 export {handleDeploy} from './deployment-controller.mjs';
 export {handleDockerSecurityInspect} from './docker-security-audit.mjs';
 export {handleLogsCorrelate} from './log-correlator.mjs';

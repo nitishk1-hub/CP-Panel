@@ -164,7 +164,7 @@ export async function handleSecurityScan({directory = '', target = 'all', image 
         else if (f.severity === 'HIGH') report.summary.high++;
       }
       if (secResult.findings.length > 0) {
-        report.recommendations.push('Remove hardcoded secrets from project files. Store credentials using panel_secrets and inject them via environment variables.');
+        report.recommendations.push('Remove hardcoded secrets from project files. Store credentials in OpenBao (Vault) and inject them via environment variables or secret references.');
       }
       if (secResult.truncated) {
         report.recommendations.push(`Secret scan stopped at ${secResult.maxFiles} files (partial coverage). Increase maxFiles or scan specific subdirectories.`);
